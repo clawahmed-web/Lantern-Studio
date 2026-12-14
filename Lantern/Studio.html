@@ -4218,7 +4218,7 @@ function validPlaces(list){
  return list==null||Array.isArray(list)&&list.every(x=>x&&typeof x.name==='string'&&x.data&&[0,1,2].includes(x.data.theme)&&typeof x.data.bg==='string'&&(!x.data.bg||x.data.bg.startsWith('data:image/'))&&layerValid(x.data.layers)&&validDrawing(x.data.paths)&&[x.data.world,x.data.param,x.data.rig].every(v=>v==null||typeof v==='string'||typeof v==='number'))
 }
 
-let layerId=null
+let layerId=null,groupIds=new Set()
 function layerValid(arr){
  return arr==null||Array.isArray(arr)&&arr.every(l=>l&&typeof l.id==='string'&&typeof l.name==='string'&&typeof l.src==='string'&&l.src.startsWith('data:image/')&&[l.x,l.y,l.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100)&&[0,1].includes(l.front))
 }
@@ -4232,13 +4232,15 @@ function layerView(s,front){
    img.style.transform='translate(-50%,'+(l.pivot===1?'-100%':'-50%')+') rotate('+((l.rotation??50)-50)*3.6+'deg)'
    img.style.left=(l.x+((s.pan??50)-50)*(l.depth??50)/250)+'%';img.style.top=l.y+'%';const ratio=l.perspective?Math.max(.15,Math.min(1,(l.y-30)/65)):1
    img.style.height=l.size*ratio+'%'}
-  place()
+  img.place=place;place()
   img.style.opacity=Math.max(0,Math.min(100,l.opacity??100))/100
   if(playing||brush||l.locked){img.style.pointerEvents='none';continue}
   img.classList.toggle('selected',tab===1&&l.id===layerId)
-  let origin
+  let origin,members
   img.onpointerdown=e=>{
    origin=[e.clientX,e.clientY,l.x,l.y]
+   members=groupIds.has(l.id)?s.layers.filter(x=>groupIds.has(x.id)&&!x.locked&&!x.hidden):[l]
+   members=members.map(x=>[x,x.x,x.y])
    img.setPointerCapture(e.pointerId);layerId=l.id
    for(const x of $('sky').querySelectorAll('.prop'))x.classList.toggle('selected',x===img)
    tab=1;edit()
@@ -4246,9 +4248,10 @@ function layerView(s,front){
   img.onpointermove=e=>{
    if(!origin||!img.hasPointerCapture(e.pointerId))return
    const r=$('sky').getBoundingClientRect()
-   l.x=Math.max(0,Math.min(100,origin[2]+100*(e.clientX-origin[0])/r.width))
-   l.y=Math.max(0,Math.min(100,origin[3]+100*(e.clientY-origin[1])/r.height))
-   place()
+   const move=(delta,i)=>Math.max(-Math.min(...members.map(m=>m[i])),Math.min(100-Math.max(...members.map(m=>m[i])),delta))
+   const dx=move(100*(e.clientX-origin[0])/r.width,1),dy=move(100*(e.clientY-origin[1])/r.height,2)
+   for(const [item,x,y] of members){item.x=x+dx;item.y=y+dy}
+   for(const pic of $('sky').querySelectorAll('.prop'))pic.place()
   }
   img.onlostpointercapture=()=>{origin=null;persist()}
  }
@@ -4273,6 +4276,16 @@ function layersPanel(p,s,field,button){
   }catch{$('msg').textContent='تعذر تحميل صورة الديكور'}
  }
  if(!list.length)return
+ if(list.length>1){
+  const group=el('details',box);group.id='propGroup'
+  el('summary',group,'تحريك مجموعة')
+  el('small',group,'علّم الصور ثم اسحب أي صورة محددة. الاختيار مؤقت، والمواضع تتحفظ.')
+  for(const item of list){
+   let cb=el('input',el('label',group,item.name));cb.type='checkbox';cb.style.width='auto'
+   cb.disabled=item.locked||item.hidden;cb.checked=groupIds.has(item.id)
+   cb.onchange=()=>cb.checked?groupIds.add(item.id):groupIds.delete(item.id)
+  }
+ }
  s.pan??=50
  field('حركة الكاميرا عبر الديكور',s,'pan','range');p.lastChild.querySelector('input').id='pan'
  const pick=el('select',el('label',box,'الطبقة الحالية'));pick.id='layerPick'
