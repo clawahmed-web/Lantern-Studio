@@ -21,6 +21,7 @@ with sync_playwright() as w:
  tab=1;render()
  }""",names)
  def inspect():
+  if p.locator("body.play:not(.controls)").count():p.click("#toggle")
   p.evaluate('world=>{idx=project.scenes.findIndex(s=>s.world===world);render()}',world)
   assert p.locator('#sky canvas').get_attribute('data-built')=='true'
   p.select_option('#castPicker','prop-'+world+'-0')
