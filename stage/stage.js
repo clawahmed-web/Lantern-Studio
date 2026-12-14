@@ -16,19 +16,22 @@ window.makeStage=()=>{
  for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
   const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
  }
- const props=decor.children.map((group,i)=>({
+ let props=[]
+ const stageProps=decor.children.map((group,i)=>({
   group,base:group.position.clone(),yaw:group.rotation.y*180/Math.PI,id:'prop-'+i,
   name:['الفانوس الأيسر','الفانوس الأيمن','السياج الأيسر','السياج الأيمن','الصندوق'][i]
  }))
  function furniture(s){
-  if(!decor.visible)return []
-  if(!Array.isArray(s.furniture))s.furniture=[]
+  if(!props.length)return []
+  const field=decor.visible?'furniture':'fish'
+  if(!Array.isArray(s[field]))s[field]=[]
+  const values=s[field]
   return props.map((p,i)=>{
-   const old=s.furniture[i]||{}
+   const old=values[i]||{}
    const num=(k,f)=>Number.isFinite(old[k])?old[k]:f
    const data={id:p.id,name:p.name,x:num('x',50+p.base.x/.65),y:num('y',81+p.base.z/1.6),
-    size:num('size',50),lift:num('lift',0),yaw:num('yaw',p.yaw),hidden:!!old.hidden}
-   s.furniture[i]=p.data=data
+    size:num('size',(p.scale||1)*50),lift:num('lift',p.base.y),yaw:num('yaw',p.yaw),hidden:!!old.hidden}
+   values[i]=p.data=data
    p.group.position.set((data.x-50)*.65,data.lift,(data.y-81)*1.6)
    p.group.rotation.y=data.yaw*Math.PI/180;p.group.scale.setScalar(data.size/50);p.group.visible=!data.hidden
    return data
@@ -112,12 +115,12 @@ window.makeStage=()=>{
  }
  function pick(){
   const cards=[...cast.values()].filter(c=>c.card.visible)
-  const candidates=decor.visible?props.filter(p=>p.group.visible):[]
+  const candidates=props.filter(p=>p.group.visible)
   for(const hit of ray.intersectObjects([...cards.map(c=>c.card),...candidates.map(c=>c.group)],true)){
    if(!cards.some(c=>c.card===hit.object)){
     if(!hit.object.isMesh||hit.object.material?.blending===T.AdditiveBlending)continue
     let node=hit.object
-    while(node&&node.parent!==decor)node=node.parent
+    while(node&&!candidates.some(p=>p.group===node))node=node.parent
     if(node)return candidates.find(p=>p.group===node)
     continue
    }
@@ -195,17 +198,19 @@ window.makeStage=()=>{
   for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
- return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot,world,amount,custom){
+ return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+  props=[]
   if(world==='sea'&&!custom){
    if(!sea){sea=reef();scene.add(sea)}
    sea.visible=true
-   sea.userData.setCount(amount??50)
+   props=sea.userData.setCount(amount??50)
   }else if(sea)sea.visible=false
   canvas.dataset.reef=String(!!sea?.visible)
   stage.world(world);canvas.dataset.world=world
-  props=props&&world==='stage'
+  showProps=showProps&&world==='stage'
+  if(showProps)props=stageProps
   orbit.maxDistance=world==='stage'?154:96
   orbit.update()
-  stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
+  stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=showProps;stage.highlight(spot,-8,6);view()
  }}
 }

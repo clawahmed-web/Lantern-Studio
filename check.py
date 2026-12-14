@@ -217,7 +217,7 @@ with sync_playwright() as w:
  p.evaluate("project=reference();current().world='sea';tab=1;render()")
  p.evaluate("openTab(1)");p.click('#spatial')
  assert p.locator('#sky canvas').get_attribute('data-world')=='sea'
- assert p.locator('#castPicker option').count()==2
+ assert p.locator('#castPicker option').count()>2 and not p.locator('#castPicker option[value=prop-4]').count()
  p.locator('#angles button').nth(1).click()
  assert abs(int(p.locator('#sky canvas').get_attribute('data-angle')))>20
  p.locator('#angles button').first.click()
