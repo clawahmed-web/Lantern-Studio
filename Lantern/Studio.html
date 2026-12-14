@@ -3994,6 +3994,32 @@ function audioDuration(src){
   probe.src=src
  })
 }
+function trimPanel(p,s){
+ if(!s.sound||!Number.isFinite(s.soundSeconds))return
+ const box=el('div',p)
+ el('small',box,'جزء التشغيل بالثواني • الملف الأصلي محفوظ بالكامل')
+ const a=el('input',el('label',box,'من')),b=el('input',el('label',box,'إلى'))
+ a.id='clipFrom';b.id='clipTo'
+ for(const input of [a,b]){
+  input.type='number';input.min=0;input.max=s.soundSeconds;input.step='any'
+ }
+ a.value=s.clipFrom??0;b.value=s.clipTo??s.soundSeconds
+ const note=el('small',box,'')
+ const apply=el('button',box,'تطبيق القص')
+ apply.id='applyClip'
+ apply.onclick=()=>{
+  const from=a.valueAsNumber,to=b.valueAsNumber
+  if(!(from>=0&&from<to&&to<=s.soundSeconds)){
+   note.textContent='راجع البداية والنهاية • لم يتم تغيير الجزء المحفوظ'
+   return
+  }
+  stop();s.clipFrom=from;s.clipTo=to;persist()
+  note.textContent='مدة الجزء '+(to-from).toFixed(2)+' ثانية'
+ }
+ el('button',box,'استعادة التسجيل بالكامل').onclick=()=>{
+  stop();delete s.clipFrom;delete s.clipTo;persist();edit()
+ }
+}
 function library(p,s){
  const seen=new Set()
  const box=el('details',p)
@@ -4008,6 +4034,7 @@ function library(p,s){
   const apply=el('button',row,'استخدام في هذا المشهد')
   apply.disabled=other.sound===s.sound
   apply.onclick=()=>{
+   delete s.clipFrom;delete s.clipTo
    for(const k of ['sound','soundName','soundSeconds'])s[k]=other[k]
    persist();render()
   }
@@ -4024,8 +4051,10 @@ function syncCaption(s,seconds){
  const line=timed.filter(l=>l.at<=seconds).sort((a,b)=>b.at-a.at)[0]
  $('dialog').textContent=line?caption(s,line):''
 }
+let clipTimer
 function stop(){
- if(audio){audio.ontimeupdate=null;audio.onended=null;audio.pause()}
+ clearTimeout(clipTimer)
+ if(audio){audio.ontimeupdate=null;audio.onplaying=null;audio.onended=null;audio.pause()}
  if(current())$('dialog').textContent=dialogueText(current())
 window.speechSynthesis?.cancel()}
 function dialogueText(s){
@@ -4101,7 +4130,17 @@ window.speechSynthesis?.addEventListener('voiceschanged',()=>{
  }
 })
 function speak(){stop();if(current().sound){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
-track.ontimeupdate=()=>syncCaption(sceneNow,track.currentTime)
+const from=sceneNow.clipFrom??0,to=sceneNow.clipTo
+if(from>0)track.currentTime=from
+function monitor(){
+ if(track!==audio||track.paused)return
+ clearTimeout(clipTimer)
+ if(Number.isFinite(to)&&track.currentTime>=to){stop();return}
+ syncCaption(sceneNow,track.currentTime)
+ if(Number.isFinite(to))clipTimer=setTimeout(monitor,Math.max(10,Math.min(80,(to-track.currentTime)*1000)))
+}
+track.ontimeupdate=monitor
+track.onplaying=monitor
 track.onended=()=>{track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
 track.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
@@ -4356,11 +4395,11 @@ function media(label,key){
    try{duration=await audioDuration(r.result)}
    catch{if(a.isConnected&&file===a.files[0])$('msg').textContent='تسجيل غير صالح • احتفظنا بالتسجيل السابق';return}
    if(!a.isConnected||s!==current()||file!==a.files[0])return
-   s.soundSeconds=duration;s.soundName=file.name
+   delete s.clipFrom;delete s.clipTo;s.soundSeconds=duration;s.soundName=file.name
   }
   if(!a.isConnected||s!==current()||file!==a.files[0])return
   s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
- if(s[key])button('إزالة '+label,()=>{s[key]='';if(key==='sound'){delete s.soundName;delete s.soundSeconds}persist();render()})
+ if(s[key])button('إزالة '+label,()=>{s[key]='';if(key==='sound'){delete s.clipFrom;delete s.clipTo;delete s.soundName;delete s.soundSeconds}persist();render()})
 }
 const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
 if(tab===0){
@@ -4410,7 +4449,7 @@ if(tab===1){
  }
  media('الشخصية','hero')
 }
-if(tab===2){media('التسجيل الصوتي','sound');library(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
  if(s.choices.length>1){
   const limit=el('select',el('label',p,'مهلة القرار بالثواني'))
