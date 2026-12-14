@@ -4057,6 +4057,58 @@ function musicLevel(talking){
  speakingNow=talking
  if(music)music.volume=(current().musicVolume??40)/100*(talking?(current().duck??35)/100:1)
 }
+let lipFrame,lipSource,lipMeter
+function closeMouth(){
+ cancelAnimationFrame(lipFrame)
+ lipSource?.disconnect();lipMeter?.disconnect()
+ lipSource=lipMeter=null
+ $('lipOverlay')?.remove()
+}
+function placeMouth(s,energy){
+ const h=$('hero')
+ if(!h||h.hidden||s.hide||!s.lips)return
+ const rect=h.getBoundingClientRect(),sky=$('sky'),bounds=sky.getBoundingClientRect()
+ const lip=$('lipOverlay')||el('span',sky)
+ lip.id='lipOverlay'
+ lip.setAttribute('aria-hidden','true')
+ Object.assign(lip.style,{position:'absolute',pointerEvents:'none',background:'#351722',borderRadius:'50%',transform:'translate(-50%,-50%)',
+ left:(rect.left-bounds.left+rect.width*(s.lipX??50)/100)+'px',
+ top:(rect.top-bounds.top+rect.height*(s.lipY??38)/100)+'px',
+ width:rect.width*(s.lipWidth??15)/100+'px',height:(1+rect.height*.085*energy)+'px'})
+}
+function followVoice(s,track){
+ if(!s.lips||s.hide||$('hero').hidden||!window.AudioContext)return
+ try{
+  fxContext??=new AudioContext()
+  if(fxContext.state==='suspended')fxContext.resume().catch(()=>{})
+  lipMeter=fxContext.createAnalyser()
+  lipMeter.fftSize=512
+  lipSource=fxContext.createMediaElementSource(track)
+  lipSource.connect(fxContext.destination)
+  lipSource.connect(lipMeter)
+  const data=new Float32Array(lipMeter.fftSize)
+  function sample(){
+   if(track!==audio||current()!==s||!lipMeter)return
+   lipMeter.getFloatTimeDomainData(data)
+   let sum=0
+   for(const x of data)sum+=x*x
+   placeMouth(s,Math.min(1,Math.sqrt(sum/data.length)*6))
+   lipFrame=requestAnimationFrame(sample)
+  }
+  sample()
+ }catch{$('msg').textContent='تحريك الفم غير متاح'}
+}
+function mouthPanel(p,s){
+ const enabled=el('input',el('label',p,'تحريك فم الشخصية الأساسية • صورة مسطحة وتسجيل فقط'))
+ enabled.type='checkbox';enabled.id='enableLip';enabled.checked=!!s.lips
+ enabled.onchange=()=>{stop();s.lips=enabled.checked;persist();edit();placeMouth(s,.5)}
+ if(!s.lips)return
+ for(const [key,title,val] of [['lipX','أفقي',50],['lipY','رأسي',38],['lipWidth','عرض الفم',15]]){
+  const slider=el('input',el('label',p,title))
+  slider.id=key;slider.type='range';slider.value=s[key]??val
+  slider.oninput=()=>{s[key]=+slider.value;persist();placeMouth(s,.5)}
+ }
+}
 function mixPanel(p,s){
  const input=el('input',el('label',p,'موسيقى خلفية • ملف صوتي حتى ٢٠ ميجابايت'))
  input.id='musicFile';input.type='file';input.accept='audio/*'
@@ -4188,8 +4240,9 @@ function monitor(){
 track.ontimeupdate=monitor
 track.volume=(sceneNow.voiceVolume??100)/100
 track.onplaying=()=>{musicLevel(true);monitor()}
-track.onended=()=>{musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
-track.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
+track.onended=()=>{closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+followVoice(sceneNow,track)
+track.play().catch(()=>{if(session===soundSession){closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),matches=voicesFor(s)
 const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
@@ -4415,6 +4468,7 @@ const lessons=[
 function panel(open){document.body.classList.toggle('drawer',open);if(!open)$('tabs').children[tab]?.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')panel(false)})
 function edit(){
+ if(tab!==2&&!lipMeter)$('lipOverlay')?.remove()
  document.body.toggleAttribute('data-zones',tab===3)
 $('panelName').textContent=lessons[tab][0]
 let s=current(),p=$('editor');p.replaceChildren();$('guide').textContent=lessons[tab][1]
@@ -4498,7 +4552,7 @@ if(tab===1){
  }
  media('الشخصية','hero')
 }
-if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);mixPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);mixPanel(p,s);mouthPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
  if(s.choices.length>1){
   const limit=el('select',el('label',p,'مهلة القرار بالثواني'))
