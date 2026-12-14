@@ -24,3 +24,7 @@ with sync_playwright() as w:
   p.set_viewport_size(dict(width=810,height=390))
   p.wait_for_timeout(450)
   p.screenshot(path='/tmp/mobile.png')
+  p.tap('#clean')
+  assert not p.locator('#actions').is_visible()
+  p.tap('#clean')
+  assert p.locator('#actions').is_visible()
