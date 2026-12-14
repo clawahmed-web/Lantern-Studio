@@ -160,6 +160,21 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 /* Keep the stage and action buttons still when autosave status changes. */
 body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:auto;align-content:center}
 /*author*/
+#maskSheet{background:#1c1b24;color:#f5edf4;padding:0;width:min(1100px,96vw);border:1px solid #58455d;border-radius:18px;overflow:auto;max-height:94dvh}
+#maskSheet::backdrop{background:#070610d9}
+#maskSheet .boardBar{position:sticky;top:0;z-index:2}
+.cutBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,32%);gap:12px;padding:14px}
+.cutView{align-self:start;display:grid;place-items:center;background:#100f16;border-radius:14px;min-height:260px;position:sticky;top:88px}
+#cutCanvas{display:block;height:auto;max-width:100%;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#90919f 0 25%,#d7d8e1 0 50%) 0 0/24px 24px}
+#cutCanvas[data-back=light]{background:#fff}
+#cutCanvas[data-back=dark]{background:#080918}
+#cutCanvas[data-back=pink]{background:#f589ba}
+.cutTools label{display:block;margin-top:8px}
+.cutTools select,.cutTools input[type=range]{width:100%;accent-color:var(--accent)}
+.cutTools .reviewToggle{display:flex;align-items:center;gap:10px}
+.reviewToggle input{width:20px;height:20px}
+#cutCount{color:var(--aqua)}
+@media(max-width:720px){.cutBody{grid-template-columns:minmax(0,1fr)}.cutView{position:static;min-height:0}#maskSheet .boardBar b{width:auto}}
 #draftBoard{width:min(1120px,96vw);height:min(850px,94dvh);max-width:100%;max-height:100dvh;padding:0;border:1px solid #51485a;border-radius:20px;background:#16151e;color:#f5effa;overflow:hidden}
 #draftBoard[open]{display:flex;flex-direction:column}
 #draftBoard::backdrop{background:#070610c9}
@@ -4310,6 +4325,7 @@ function mediaSlots(data){
  for(const s of data.scenes){
   for(const field of ['bg','hero','sound','music'])slots.push([s,field])
   for(const a of s.cast??[])slots.push([a,'src'])
+  for(const item of [s,...s.cast??[]])if(item.cutSource)slots.push([item,'cutSource'])
   for(const l of s.layers??[])slots.push([l,'src'])
  }
  for(const {data:place} of data.places??[]){
@@ -5270,7 +5286,7 @@ chapter('المسرح والحركة','cave',[
  [1,'استورد ممثلًا حقيقي الحجم','غيّر لون الروبوت التجريبي.',[
  'من المكان افتح «الشخصيات» ثم «روبوت». اضغط لون المجسّم واختر لونًا مختلفًا. جرّب تدويره ورفعه من لوحة المسرح.',
  'لاستيراد مجسّم استخدم Robot.obj المرفق أو ملف OBJ بمحور Y رأسي، حجمه حتى ٢ ميجابايت و٥٠ ألف مثلث. الاستيراد للهندسة دون الخامات.',
- 'لشخصية مصورة اختر «إضافة ممثل» وارفع صورة شفافة. الصورة تتحرك في الفراغ لكن تظل مسطّحة عند رؤيتها من الجانب.'],
+ 'لشخصية مصورة اختر «إضافة ممثل» وارفع صورة. اضغط «تفريغ الصورة»، انقر لون الخلفية وراجع الحواف بالفرشاة قبل حفظ القص. الصورة تتحرك في الفراغ لكن تظل مسطّحة عند رؤيتها من الجانب.'],
  'عند تعذّر العرض الثلاثي يظهر رمز بديل. لو اختفت قطعة ديكور استخدم قائمة التحديد لإظهارها.',s=>s.cast?.[0]?.tint&&s.cast[0].tint!=='#ffb260'],
  [1,'انسخ الممثل بين المشاهد','انسخ الروبوت إلى جسر الريح.',[
  'من «الشخصيات» افتح الروبوت وعدّل الاسم والحجم. «نسخة مستقلة» تضيف ممثلًا في نفس المكان مع إزاحة بسيطة.',
@@ -6751,8 +6767,9 @@ function media(label,key){
    delete s.clipFrom;delete s.clipTo;s.soundSeconds=duration;s.soundName=file.name
   }
   if(!a.isConnected||s!==current()||file!==a.files[0])return
+  if(key==='hero')delete s.cutSource
   s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
- if(s[key])button('إزالة '+label,()=>{s[key]='';if(key==='sound'){delete s.clipFrom;delete s.clipTo;delete s.soundName;delete s.soundSeconds}persist();render()})
+ if(s[key])button('إزالة '+label,()=>{if(key==='hero')delete s.cutSource;s[key]='';if(key==='sound'){delete s.clipFrom;delete s.clipTo;delete s.soundName;delete s.soundSeconds}persist();render()})
 }
 const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
 if(tab===0){
@@ -6812,6 +6829,7 @@ if(tab===1){
   p.lastElementChild.querySelector('select').id='fit'
  }
  media('الشخصية','hero')
+ if(s.hero)cutButtons(p,s,'hero')
 }
 if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);mixPanel(p,s);mouthPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
@@ -6917,6 +6935,7 @@ function offlinePanel(p){
   const labels={bg:'الخلفية',hero:'الشخصية الأساسية',music:'الموسيقى',sound:'الصوت',obj:'المجسّم',src:'صورة'}
   project.scenes.forEach((s,i)=>{
    for(const [owner,key] of bundleSlots({scenes:[s]})){
+    if(key==='cutSource')continue
     const src=owner[key]
     if(src==null||src===''){
      if(key!=='src')continue
@@ -7646,6 +7665,168 @@ function showCast(s){
  }
 }
 /*author*/
+// One sampled region, connected in four directions. The review band is
+// distance from the user's threshold, not a statistical segmentation model.
+function regionMask(pixels,w,h,seed,tolerance,mask,review){
+ const count=w*h
+ mask.fill(1);review.fill(0)
+ if(seed<0)return
+ const visited=new Uint8Array(count),pending=new Uint32Array(count)
+ const base=seed*4
+ let size=0
+ function visit(i){
+  if(visited[i])return
+  visited[i]=1
+  const x=i*4
+  const distance=Math.sqrt((pixels[x]-pixels[base])**2+(pixels[x+1]-pixels[base+1])**2+(pixels[x+2]-pixels[base+2])**2)
+  if(pixels[x+3]&&Math.abs(distance-tolerance)<=16)review[i]=1
+  if(distance>tolerance&&pixels[x+3])return
+  mask[i]=0
+  pending[size++]=i
+ }
+ visit(seed)
+ for(let n=0;n<size;n++){
+  const i=pending[n],x=i%w
+  if(x)visit(i-1)
+  if(x+1<w)visit(i+1)
+  if(i>=w)visit(i-w)
+  if(i+w<count)visit(i+w)
+ }
+}
+const cutHelp=[
+ ['تفريغ الشخصية','من المكان ارفع صورة للشخصية أو افتح ممثلًا مصوّرًا. اختر «تفريغ الصورة» واضغط الخلفية المتصلة. عدّل فرق اللون وراجع البقع البرتقالية على خلفيتين مختلفتين. صحّح بالمسح أو الاسترجاع ثم احفظ. جرّب «استعادة الصورة الأصلية» للعودة إلى المصدر.']
+]
+function cutButtons(parent,owner,key){
+ const open=el('button',parent,'تفريغ الصورة')
+ open.className='cutOpen'
+ open.onclick=async()=>{
+  const src=owner.cutSource||owner[key]
+  if(!src)return
+  open.disabled=true
+  try{
+   const img=new Image();img.src=src
+   await img.decode()
+   if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>24000000)throw Error()
+   if(open.isConnected)maskEditor(owner,key,img)
+  }catch{$('msg').textContent='تعذّر تجهيز الصورة للتفريغ. جرّب ملف PNG أو JPEG أصغر.'}
+  finally{open.disabled=false}
+ }
+ if(owner.cutSource){
+  const reset=el('button',parent,'استعادة الصورة الأصلية')
+  reset.className='cutRestore'
+  reset.onclick=()=>{owner[key]=owner.cutSource;delete owner.cutSource;persist();render()}
+ }
+}
+function maskEditor(owner,key,img){
+ const ratio=Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight))
+ const w=Math.max(1,Math.round(img.naturalWidth*ratio)),h=Math.max(1,Math.round(img.naturalHeight*ratio))
+ const canvas=document.createElement('canvas')
+ canvas.id='cutCanvas';canvas.width=w;canvas.height=h
+ canvas.style.width='min(100%,'+(65*w/h)+'dvh)'
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
+ ctx.drawImage(img,0,0,w,h)
+ const original=ctx.getImageData(0,0,w,h).data
+ const out=ctx.createImageData(w,h)
+ const mask=new Uint8Array(w*h),review=new Uint8Array(w*h),paint=new Int8Array(w*h)
+ const box=el('dialog',document.body)
+ box.id='maskSheet';box.setAttribute('aria-label','تفريغ الصورة')
+ const bar=el('div',box);bar.className='boardBar row'
+ el('b',bar,'تفريغ الصورة')
+ const apply=el('button',bar,'حفظ القص');apply.className='gold';apply.id='cutApply'
+ const cancel=el('button',bar,'إلغاء');cancel.onclick=()=>box.close()
+ const shell=el('div',box);shell.className='cutBody'
+ const view=el('div',shell);view.className='cutView'
+ view.append(canvas)
+ const tools=el('div',shell);tools.className='cutTools'
+ el('small',tools,'اضغط لون الخلفية المتصلة لإزالته. البرتقالي يميّز ألوانًا قريبة من حد القص، ولا يُحفظ مع الصورة.')
+ const mode=el('select',el('label',tools,'الأداة'));mode.id='cutMode'
+ for(const [name,value] of [['اختيار الخلفية','sample'],['فرشاة استرجاع','keep'],['ممحاة','erase']])mode.add(new Option(name,value))
+ function slider(label,id,min,max,value){
+  const row=el('label',tools,label+' • ')
+  const display=el('output',row,value)
+  const input=el('input',row)
+  Object.assign(input,{id,type:'range',min,max,value,step:1})
+  input.addEventListener('input',()=>{display.textContent=input.value})
+  return input
+ }
+ const tolerance=slider('فرق اللون','cutRange',0,250,54)
+ const brush=slider('نصف قطر الفرشاة بالبكسل','cutSize',1,Math.max(10,Math.ceil(Math.min(w,h)/5)),Math.max(1,Math.round(Math.min(w,h)/28)))
+ const swatch=el('select',el('label',tools,'خلفية المراجعة'));swatch.id='cutBackdrop'
+ for(const [name,value] of [['شبكة الشفافية','grid'],['فاتحة','light'],['داكنة','dark'],['وردية','pink']])swatch.add(new Option(name,value))
+ swatch.onchange=()=>canvas.dataset.back=swatch.value
+ const toggle=el('label',tools);toggle.className='reviewToggle'
+ const mark=el('input',toggle);mark.type='checkbox';mark.id='cutReview';mark.checked=true
+ el('span',toggle,'إظهار مواضع الشك')
+ const count=el('p',tools);count.id='cutCount';count.role='status'
+ el('small',tools,'المقاس بعد الحفظ • '+w+' × '+h+' بكسل. يبدأ التفريغ دائمًا من الأصل. يحتفظ ملف التأليف بالأصل، ويستخدم العرض النتيجة.')
+ el('small',tools,cutHelp[0][1])
+ const reset=el('button',tools,'إعادة الضبط');reset.id='cutReset'
+ let seed=-1,drawing,queued=0
+ function calculate(){
+  regionMask(original,w,h,seed,+tolerance.value,mask,review)
+  redraw()
+ }
+ function redraw(clean=false){
+  let uncertain=0,kept=0
+  for(let i=0,j=0;i<mask.length;i++,j+=4){
+   const shown=paint[i]?paint[i]===1:mask[i]===1
+   const suspect=!paint[i]&&review[i]
+   if(suspect)uncertain++
+   out.data[j]=original[j];out.data[j+1]=original[j+1];out.data[j+2]=original[j+2]
+   out.data[j+3]=shown?original[j+3]:0
+   if(out.data[j+3])kept++
+   if(suspect&&!clean&&mark.checked){
+    out.data[j]=255;out.data[j+1]=140;out.data[j+2]=16;out.data[j+3]=220
+   }
+  }
+  ctx.putImageData(out,0,0)
+  count.textContent=kept?'مواضع للمراجعة • '+uncertain:'الصورة فارغة. استرجع جزءًا بالفرشاة أو غيّر اللون.'
+  apply.disabled=!kept
+ }
+ function schedule(){
+  if(!queued)queued=requestAnimationFrame(()=>{queued=0;redraw()})
+ }
+ function point(e){
+  const r=canvas.getBoundingClientRect()
+  return [Math.min(w-1,Math.max(0,Math.floor((e.clientX-r.left)*w/r.width))),
+          Math.min(h-1,Math.max(0,Math.floor((e.clientY-r.top)*h/r.height)))]
+ }
+ function stroke(e){
+  const [x,y]=point(e),r=+brush.value
+  const steps=Math.max(1,Math.ceil(Math.hypot(x-drawing.x,y-drawing.y)/Math.max(1,r/2)))
+  for(let k=1;k<=steps;k++){
+   const a=Math.round(drawing.x+(x-drawing.x)*k/steps),b=Math.round(drawing.y+(y-drawing.y)*k/steps)
+   for(let j=Math.max(0,b-r);j<=Math.min(h-1,b+r);j++){
+    const dx=Math.floor(Math.sqrt(r*r-(j-b)**2))
+    paint.fill(drawing.value,j*w+Math.max(0,a-dx),j*w+Math.min(w,a+dx+1))
+   }
+  }
+  drawing.x=x;drawing.y=y;schedule()
+ }
+ canvas.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  const [x,y]=point(e)
+  if(mode.value==='sample'){seed=y*w+x;calculate();return}
+  drawing={id:e.pointerId,x,y,value:mode.value==='keep'?1:-1}
+  canvas.setPointerCapture(e.pointerId);stroke(e)
+ }
+ canvas.onpointermove=e=>{if(drawing?.id===e.pointerId)stroke(e)}
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drawing?.id===e.pointerId)drawing=null}
+ tolerance.oninput=calculate;mark.onchange=()=>redraw()
+ reset.onclick=()=>{paint.fill(0);seed=-1;mode.value='sample';calculate()}
+ box.onclose=()=>{cancelAnimationFrame(queued);box.remove()}
+ apply.onclick=()=>{
+  redraw(true)
+  if(apply.disabled)return
+  const src=canvas.toDataURL('image/png')
+  if(!src.startsWith('data:image/png;base64,')){count.textContent='تعذّر حفظ الصورة.';return}
+  owner.cutSource??=owner[key]
+  owner[key]=src
+  box.close();persist();render()
+ }
+ calculate()
+ box.showModal()
+}
 function castPanel(p,s,field,button){
  const box=el('details',p);box.id='cast';box.open=!!s.cast?.length
  el('summary',box,'الشخصيات • '+(s.cast?.length||0))
@@ -7680,6 +7861,7 @@ function castPanel(p,s,field,button){
  }
  for(const actor of s.cast||[]){
   const props=el('details',box);el('summary',props,actor.name)
+  if(!actor.obj)cutButtons(props,actor,'src')
   if(actor.obj){
    const tint=el('input',el('label',props,'لون المجسّم'))
    tint.type='color';tint.className='modelTint';tint.value=actor.tint||'#ffb260'
@@ -7856,6 +8038,7 @@ function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
  const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
+ for(const s of data.scenes)for(const item of [s,...s.cast??[]])delete item.cutSource
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
@@ -7919,6 +8102,7 @@ function validDecisions(s,count){
 function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
 /*author*/
+ for(const s of x.scenes)for(const item of [s,...s.cast??[]])if(item.cutSource!=null&&!mediaValue(item.cutSource,'image'))throw new RangeError('راجع أصل الصورة المفرغة.')
  if(!validBoard(x.scriptBoard))throw new RangeError('راجع اختيارات مسودات السيناريو.')
  if(x.scriptDraft!=null&&(typeof x.scriptDraft!=='string'||x.scriptDraft.length>200000))throw new RangeError('راجع نص السيناريو.')
  if(x.brief!=null&&(
