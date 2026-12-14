@@ -181,6 +181,9 @@ body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:a
 .draftOptions label{display:block;color:#d9d4ea}
 .draftOptions select,.draftOptions input:not([type=checkbox]){width:100%;display:block;margin:4px 0;min-width:0}
 .draftOptions>div{min-width:0}
+.draftPerson{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;align-items:center;gap:10px;margin-top:10px;border-top:1px solid #48414e;padding-top:10px}
+.draftPerson label{min-width:0}
+@media(max-width:600px){.draftPerson{grid-template-columns:minmax(0,1fr)}}
 .draftCommands{margin-top:16px}
 @media(max-width:700px){
  #draftBoard{width:100vw;height:100dvh;border-radius:0}
@@ -5930,7 +5933,8 @@ function speakers(script){
 const scriptGuide=[
  ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.'],
  ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.'],
- ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.']
+ ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.'],
+ ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -5999,6 +6003,7 @@ function draftSet(d){
 }
 function validDraftOption(o){
  return o&&typeof o==='object'&&!Array.isArray(o)&&
+  validPeople(o.people)&&
   (o.shot==null||['wide','medium','original'].includes(o.shot))&&
   (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
 }
@@ -6075,10 +6080,87 @@ function shotControls(parent,d,parts,update){
  sync()
  return sync
 }
+function validPeople(people){
+ if(people==null)return true
+ return Array.isArray(people)&&people.length<=12&&people.every(p=>
+  typeof p?.name==='string'&&p.name.trim()&&p.name.length<=80&&
+  (p.actor==null||typeof p.actor.id==='string'&&typeof p.actor.scene==='string')
+ )&&new Set(people.map(p=>p.name.toLowerCase())).size===people.length
+}
+function actorAsset(link){
+ if(!link)return
+ const scene=project.scenes.find(s=>s.sceneId===link.scene)
+ return scene?.cast?.find(a=>a.id===link.id)
+}
+function arrangeCast(s,d){
+ const people=d.options.people||[]
+ if(!people.length)return
+ const palette=['ce5039','238b92','9463bd','426eb4','ba6c32','4b8951']
+ s.cast=people.map((person,i)=>{
+  const original=actorAsset(person.actor)
+  const a={name:person.name,id:newSceneId(),x:100*(i+1)/(people.length+1),y:81,
+   size:Math.min(36,Math.floor(132/(people.length+1))),lift:0,yaw:0,
+   src:original?.src||avatar.replace('ce5039',palette[i%palette.length])}
+  if(original?.obj){a.obj=original.obj;a.tint=original.tint}
+  return a
+ })
+}
+function castControls(parent,d,update){
+ const box=el('details',parent);box.id='draftCast'
+ const summary=el('summary',box)
+ const body=el('div',box)
+ const assets=project.scenes.flatMap(s=>(s.cast||[]).map(a=>({name:s.name+' • '+a.name,scene:s.sceneId,id:a.id})))
+ const names=speakers(d.text).map(row=>row.name)
+ function refresh(){
+  const people=d.options.people||[]
+  summary.textContent='توزيع الممثلين • '+people.length
+  body.replaceChildren()
+  if(!names.length){el('small',body,'أضف اسم المتحدث ثم نقطتين قبل كلامه في النص الأصلي.');return}
+  el('small',body,'اختر حتى ١٢ متحدثًا. لكل منهم صورة مؤقتة ما لم تختَر ممثلًا من مشروعك. يظهر الاختيار في العرض عند تنزيله.')
+  const pick=el('select',el('label',body,'المتحدث'));pick.id='draftWho'
+  for(const name of names)if(!people.some(p=>p.name===name))pick.add(new Option(name,name))
+  const add=el('button',body,'إضافة الممثل');add.id='draftAddActor'
+  const all=el('button',body,'وزّع المتحدثين');all.id='distribute'
+  add.disabled=all.disabled=!pick.length||people.length>=12
+  add.onclick=()=>append([pick.value])
+  all.onclick=()=>append(Array.from(pick.options,o=>o.value))
+  function append(choices){
+   d.options.people=people.concat(choices.slice(0,12-people.length).map(name=>({name})))
+   update();refresh()
+  }
+  people.forEach((person,i)=>{
+   const row=el('div',body);row.className='draftPerson'
+   el('b',row,person.name+' • '+Math.round(100*(i+1)/(people.length+1))+'٪')
+   const asset=el('select',el('label',row,'صورة أو مجسّم'))
+   asset.className='actorSource'
+   asset.add(new Option('شخصية مؤقتة',''))
+   for(const [j,a] of assets.entries()){
+    asset.add(new Option(a.name,String(j)))
+    if(person.actor?.scene===a.scene&&person.actor.id===a.id)asset.value=String(j)
+   }
+   if(person.actor&&!actorAsset(person.actor))el('small',row,'الممثل الأصلي غير متاح. تُستخدم الشخصية المؤقتة.')
+   asset.onchange=()=>{
+    if(!asset.value)delete person.actor
+    else{
+     const {scene,id}=assets[Number(asset.value)]
+     person.actor={scene,id}
+    }
+    update();refresh()
+   }
+   const remove=el('button',row,'استبعاد '+person.name);remove.className='omitActor'
+   remove.onclick=()=>{
+    people.splice(i,1)
+    update();refresh()
+   }
+  })
+ }
+ refresh()
+}
 function draftScene(d){
  const s=scene([d.title,d.text])
  Object.assign(s,{hide:true,world:'blank',motion:0},structuredClone(draftSet(d).data))
  applyShot(s,d)
+ arrangeCast(s,d)
  return s
 }
 function draftHTML(scenes){
@@ -6149,6 +6231,7 @@ function draftWorkspace(source,notice){
   }
   placeControls(options,d,()=>{syncShot();update()})
   const syncShot=shotControls(options,d,parts,update)
+  castControls(options,d,update)
   const blocks=el('div',main);blocks.className='draftBlocks'
   if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
   let next=0
