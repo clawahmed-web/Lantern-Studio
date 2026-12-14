@@ -41,7 +41,7 @@ body:not([data-mode=guided]) #guide{display:none}
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
-<article><div id="sky"></div><div id="director" hidden>
+<article><div id="sky"><div id="boot" role="status" style="position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4%;background:radial-gradient(ellipse at top,#644534,#171326 80%)"><b style="color:#ffda98">✦ فانوس • فتح المسرح</b>لو الرسالة فضلت ظاهرة، نزّل الملف وافتحه في Chrome خارج معاينة المحادثة.</div></div><div id="director" hidden>
 <div class="row"><button id="holdShot" onclick="holdShot()">حفظ اللقطة</button><button id="undoShot" onclick="undoShot()">استرجاع اللقطة</button><button id="saveShot" onclick="saveFile()">تنزيل المشروع</button></div>
 <div class="row"><select style="width:auto;max-width:55%" id="castPicker" aria-label="اختيار عنصر" onchange="stage3.choose(this.value)"></select><button onclick="stage3.choose('')">إلغاء التحديد</button></div>
 <div id="pose" hidden><button id="visibility">إخفاء القطعة</button><div class="row">
@@ -4095,8 +4095,10 @@ function theaterView(s){
   const src=s.bg&&!s.useArt?s.bg:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace(/paint[0-9]+/g,'sceneGradient'))
   if(!snapshots.has(s))snapshots.set(s,structuredClone(s))
   if(lastStageScene!==s){stage3.recall(s.camera);lastStageScene=s}
-  sky.replaceChildren(stage3.canvas);$('director').hidden=false
+  const previous=[...sky.childNodes];sky.replaceChildren(stage3.canvas);$('director').hidden=false
+  try{
   stage3.show(src,['sunset','night','day','work'][s.rig]||'sunset',s.close,!s.noProps,!!s.spot,s.world||"port",s.param,!!s.bg&&!s.useArt)
+  }catch(error){sky.replaceChildren(...previous);throw error}
  }catch{
   $('director').hidden=true
   $('msg').textContent='عرض مسطح • تعذّر تشغيل WebGL2'
