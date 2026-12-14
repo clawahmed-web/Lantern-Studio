@@ -106,6 +106,8 @@ with sync_playwright() as w:
  assert p.locator('[data-layer=one]').is_visible()
  p.click('#layer-hidden');assert not p.locator('[data-layer=one]').count()
  p.click('#layer-hidden');p.click('#layer-locked')
+ p.locator('#opacity').fill('35')
+ assert p.locator('[data-layer=one]').evaluate("el=>el.style.opacity")=='0.35'
  p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
  p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
