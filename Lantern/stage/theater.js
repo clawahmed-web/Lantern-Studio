@@ -343,7 +343,7 @@ export function theater(scene,dirty) {
   light('sunset')
   let openWorld=false
   const surface=material(0x243654)
-  const ground=mesh(scene,new T.CircleGeometry(59,96),surface,0,-.01,0)
+  const ground=mesh(scene,new T.CircleGeometry(99,96),surface,0,-.01,0)
   ground.rotation.x=-PI/2;ground.visible=false
   const panorama=mesh(scene,new T.CylinderGeometry(100,100,106,128,1,true),skyMaterial,0,34,0)
   panorama.visible=false
@@ -353,7 +353,7 @@ export function theater(scene,dirty) {
   for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*3+.0)
   function world(name){
     openWorld=name!=='stage'
-    const palette={sea:0x114760,cave:0x153349,room:0x965035,street:0x323543,city:0x262034,space:0x372f56,port:0x1e364a}
+    const palette={sea:0x156c84,cave:0x153349,room:0x965035,street:0x323543,city:0x262034,space:0x372f56,port:0x1e364a}
     surface.color.set(Object.hasOwn(palette,name)?palette[name]:0x303947)
     scene.background.set(openWorld?surface.color:0x0e0b10)
     decks.visible=floor.visible=!openWorld
