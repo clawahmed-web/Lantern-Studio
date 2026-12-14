@@ -4381,6 +4381,12 @@ function easeTrack(mode,u){
  if(mode==='out')return u*(2-u)
  return u
 }
+function trackYaw(start,end,f,short){
+ const delta=end-start
+ if(!short||Math.abs(delta)<=180)return start+f*delta
+ const turn=((delta+180)%360+360)%360-180
+ return f===1?end:start+turn*f
+}
 function runTrack(s,only){
  cancelAnimationFrame(motionFrame)
  const tracks=(s.cast||[]).filter(a=>(!only||only===a)&&a.keys?.length>=2)
@@ -4395,6 +4401,7 @@ function runTrack(s,only){
    const from=a.keys[i],to=a.keys[i+1],f=easeTrack(a.ease,t-i)
    const pose={}
    for(const key of ['x','y','yaw','lift','size'])pose[key]=from[key]+f*(to[key]-from[key])
+   pose.yaw=trackYaw(from.yaw,to.yaw,f,a.shortTurn===true)
    if($('sky').contains(stage3?.canvas||null))stage3.frame(a.id,pose)
    else{
     const img=[...$('sky').querySelectorAll('.actor')].find(n=>n.dataset.actor===a.id)
@@ -4409,6 +4416,14 @@ function runTrack(s,only){
 function keyPanel(props,s,actor){
  const keys=actor.keys||[]
  const count=el('small',props,'سجّل وضعين أو أكتر ثم عاين الحركة • '+keys.length)
+ if(spatial(s)){
+  const turn=el('select',el('label',props,'مسار دوران الممثل'))
+  turn.className='turnPath'
+  turn.add(new Option('حسب الزوايا المسجّلة','direct'))
+  turn.add(new Option('أقصر لفة','short'))
+  turn.value=actor.shortTurn?'short':'direct'
+  turn.onchange=()=>{actor.shortTurn=turn.value==='short';persist();draw()}
+ }
  const duration=el('select',el('label',props,'المدة بين كل وضعين • بالثواني'))
  const ease=el('select',el('label',props,'سرعة الحركة داخل كل انتقال'))
  ease.className='keyEase'
