@@ -4285,8 +4285,13 @@ if(tab===3){
  keyMode.value=s.keyModes?.[i]||'none'
  keyMode.onchange=()=>{(s.keyModes??=[])[i]=keyMode.value;persist();draw()}
  el('small',p,'إذا كان المفتاح مطلوبًا وغائبًا، يظل المشهد كما هو دون تغيير الرصيد. يُستهلك المفتاح عند نجاح الشرط فقط.')
+ if(c.length===5){
+  const fallback=el('input',el('label',p,'لو المفتاح المطلوب غائب، انتقل لوجهة عدم تحقق الشرط دون تعديل الرصيد'))
+  fallback.type='checkbox';fallback.className='lockedRoute';fallback.checked=!!s.lockedRoute?.[i]
+  fallback.onchange=()=>{(s.lockedRoute??=[])[i]=fallback.checked;persist()}
+ }
  zonePanel(p,s,i)
- button('حذف القرار',()=>{s.once?.splice(i,1);s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
+ button('حذف القرار',()=>{s.lockedRoute?.splice(i,1);s.once?.splice(i,1);s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
  else if(s.heroChoice>i)s.heroChoice--
  s.choices.splice(i,1);persist();render()})
  })
@@ -4393,7 +4398,8 @@ function tapHero(s){
 function chooseScene(s,choice){
  if(current()!==s||pendingScene||!choice)return
  const keyMode=s.keyModes?.[s.choices.indexOf(choice)]
- if(!hasKey&&(keyMode==='need'||keyMode==='use')){
+ const locked=!hasKey&&(keyMode==='need'||keyMode==='use')
+ if(locked&&!(choice.length===5&&s.lockedRoute?.[s.choices.indexOf(choice)]===true)){
   $('points').textContent='🔒 تحتاج إلى مفتاح • ✦ '+total
   $('dialog').textContent=s.text+' • تحتاج إلى مفتاح'
   return
@@ -4402,6 +4408,7 @@ function chooseScene(s,choice){
  function commit(){
   if(before!==renderId)return
   const [,delta,to,min,alt]=choice
+  if(locked){idx=alt;render();return}
   const once=delta>0&&s.once?.[s.choices.indexOf(choice)]===true
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
