@@ -80,7 +80,7 @@ def page(n,body,group=0,cls=''):
     return f'''<section id="page{n}" class="{cls}" style="--accent:{colors[group]}">
     <header><b>✦ فانوس</b><span>دليل المبدع ‏ / ‏ محرّر ويندوز</span></header>
     {body}
-    <footer><a href="#page2">دليل الأقسام</a><span>فانوس ‏ • ‏ التعلّم بالممارسة</span><b>{num(n)} ‏ / ‏ {num(14)}</b></footer>
+    <footer><a href="#page2">دليل الأقسام</a><span>فانوس ‏ • ‏ التعلّم بالممارسة</span><b>{num(n)} ‏ / ‏ {num(total)}</b></footer>
     </section>'''
 
 def lesson(i,x):
@@ -90,7 +90,9 @@ def lesson(i,x):
       <div class="steps">{steps}</div>
       <p class="tip"><b>تلميح ‏ </b>{txt(x['tip'])}</p></div></article>'''
 
-def build(course):
+def build(course,guide):
+    global total
+    total=14+(len(guide)+3)//4
     assert len(course)==30 and all(len(x['steps'])==3 for x in course)
     pages=[page(1,'''<div style="margin-top:8mm"><span class="mark">٣٠ درسًا ‏ / ‏ ٦ أقسام</span><h1>دليل المبدع</h1>
     <p style="font-size:19px">اصنع حكايتك التفاعلية في فانوس</p></div>
@@ -113,13 +115,16 @@ def build(course):
             pages.append(page(3+g*2+j,f'''<hgroup><div class="between"><span>القسم {num(g+1)} من ٦</span><span>الدروس {num(lo+1)} ‏ – ‏ {num(hi)}</span></div>
             <h2>{name}</h2></hgroup><div class="tiles n{hi-lo}">{content}</div>''',g))
     pages.insert(1,page(2,'''<div style="margin-top:10mm"><h2>دليل الأقسام</h2>
-    <p>اضغط على اسم القسم لفتحه، أو انتقل إلى رقم الصفحة في النسخة المطبوعة.</p></div>
+    <p>اضغط على اسم القسم لفتحه. <a href="#page15">ملحق السيناريو يبدأ من صفحة ١٥.</a></p></div>
     <div class="directory">'''+directory+'''</div><div class="hint"><b>عند حفظ عملك</b><br>
     احتفظ بملف <bdi dir="ltr">JSON</bdi> لمواصلة التعديل، واستخدم «تصدير القصة <bdi dir="ltr">HTML</bdi>» من قسم التسليم لإعداد نسخة العرض.</div>'''))
+    for k in range(0,len(guide),4):
+        notes=''.join(f'<div class="start"><strong>{num(i+1)} ‏ {txt(label)}</strong><p>{txt(step)}</p></div>' for i,(label,step) in enumerate(guide[k:k+4],k))
+        pages.append(page(15+k//4,f'<hgroup><h2>من النص إلى العرض</h2><p>ملحق تطبيقي • جرّب في نسخة تدريب من مشروعك.</p></hgroup>{notes}',cls='cover'))
     return '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فانوس • دليل المبدع</title><style>'+css+'</style><body>'+''.join(pages)+'</body></html>'
 
-def generate(p,course):
-    p.set_content(build(course))
+def generate(p,course,guide):
+    p.set_content(build(course,guide))
     p.emulate_media(media='print')
     p.evaluate('document.fonts.ready')
     result=p.evaluate("""async()=>{
@@ -141,7 +146,7 @@ def generate(p,course):
     }""")
     assert result==30
     p.pdf(path='Tutorial.pdf',prefer_css_page_size=True, print_background=True, tagged=True,outline=True)
-    print('Generated Tutorial.pdf (30 lessons, 14 A4 pages)')
+    print(f'Generated Tutorial.pdf (30 lessons, {total} A4 pages)')
 
 if __name__=='__main__':
     with sync_playwright() as w:
@@ -149,5 +154,5 @@ if __name__=='__main__':
         p=b.new_page()
         p.set_content(Path('Studio.html').read_text(encoding='utf-8'))
         data=p.evaluate('course.map(({section,title,steps,goal,tip})=>({section,title,steps,goal,tip}))')
-        generate(p,data)
+        generate(p,data,p.evaluate("scriptGuide"))
         b.close()

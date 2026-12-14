@@ -159,6 +159,34 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 @media(max-width:460px){#showProgress{gap:5px;font-size:12px;padding:5px}#courseName{font-size:14px}.courseTop{gap:4px}#exitCourse{padding:5px}}
 /* Keep the stage and action buttons still when autosave status changes. */
 body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:auto;align-content:center}
+/*author*/
+#draftBoard{width:min(1120px,96vw);height:min(850px,94dvh);max-width:100%;max-height:100dvh;padding:0;border:1px solid #51485a;border-radius:20px;background:#16151e;color:#f5effa;overflow:hidden}
+#draftBoard[open]{display:flex;flex-direction:column}
+#draftBoard::backdrop{background:#070610c9}
+.boardBar{padding:12px 18px;background:#201f29;border-bottom:1px solid var(--edge)}
+.boardBar b,.draftPage h2{color:var(--accent);margin:0}
+.boardBar button{margin-inline-start:auto}
+.boardBody{display:grid;grid-template-columns:minmax(165px,24%) 1fr;min-height:0;flex:1}
+.draftRail,.draftPage{overflow:auto;overscroll-behavior:contain;padding:14px;min-width:0}
+.draftRail{background:#100f16}
+.draftRail button{display:block;width:100%;margin-bottom:8px;text-align:start;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.draftRail button[aria-current=true]{background:#49372c;border-color:#f8c784;color:#ffda9c}
+.draftPage{padding:20px;overflow-wrap:anywhere}
+.draftPage details,.draftParagraph{padding:12px 15px;border:1px solid var(--edge);border-radius:13px;background:#211f29;margin:12px 0}
+.draftPage summary,.draftResult{color:var(--aqua);cursor:pointer}
+.draftParagraph p{margin:6px 0 0;white-space:pre-wrap}
+.draftParagraph button{font-size:.86em;color:var(--aqua);padding:4px 10px}
+.draftPage iframe{display:block;width:100%;height:min(450px,58dvh);border:1px solid var(--edge);border-radius:14px;margin-top:14px}
+.draftCommands{margin-top:16px}
+@media(max-width:700px){
+ #draftBoard{width:100vw;height:100dvh;border-radius:0}
+ .boardBody{display:flex;flex-direction:column}
+ .draftPage{padding:12px}
+ .draftRail{display:flex;gap:6px;flex:none;padding:8px}
+ .draftRail button{width:auto;max-width:55vw;margin:0;flex:none}
+ .boardBar{padding:8px}
+}
+/*/author*/
 #wideDock{display:none}
 #playViews:not([hidden]){display:flex;gap:4px}
 .play.clean #playViews{display:none!important}
@@ -5166,7 +5194,7 @@ chapter('من فكرة إلى قصة','port',[
  'افتح «معاينة من هنا»، ثم ارجع للمحرر. المعاينة تحمل رصيد اللحظة الحالية، و«عرض القصة» يبدأ من الصفر.'],
  'التراجع يحفظ آخر ٥٠ تعديلًا في الجلسة. لو غاب النص الأساسي راجع سطور الحوار في قسم الصوت.',s=>s.text.includes('البوصلة')],
  [0,'ابنِ مشهدًا جديدًا','أضف مشهدًا ثامنًا وسمّه «الجزيرة».',[
- 'من القصة اضغط «＋ مشهد». استخدم «نسخ المشهد» لو عايز تبدأ بالديكور والاختيارات نفسها.',
+ 'من «مسودة السيناريو» جرّب «قسّم إلى مشاهد». اختَر رقم السطر للرجوع إلى الأصل. راجع ملحق السيناريو في الدليل. لإضافة مشهد يدوي اضغط «＋ مشهد».',
  'سمّه الجزيرة وأضف جملة ختامية. جرّب «تقديم المشهد» و«تأخير المشهد». تظل الوجهات مرتبطة بالمشهد، والعرض يبدأ بأول مشهد في الترتيب.',
  'ارجع لمشهد سابق من الشريط. افتح القرارات وحدد الجزيرة كوجهة. جرّب المسار قبل حذف أي مشهد.'],
  'لو رفض البرنامج الحذف، غيّر الوجهات التي تقود إلى هذا المشهد، بما فيها الوجهات البديلة.',s=>project.scenes.length>7&&project.scenes.some(v=>v.name.trim()==='الجزيرة')],
@@ -5895,6 +5923,139 @@ function speakers(script){
  }
  return Array.from(names.values())
 }
+const scriptGuide=[
+ ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.']
+]
+function splitDraft(text){
+ const rows=text.split('\n'),drafts=[]
+ let offset=0,part,paragraph
+ for(const [i,line] of rows.entries()){
+  const start=offset,end=start+line.length,n=i+1
+  offset=end+1
+  const title=line.match(/^\s*(?:(?:المشهد|مشهد|المكان|مكان|scene|location)(?:\s*[\p{N}]+)?\s*[:：\-–—]\s*|(?:INT|EXT)\.\s+)(\S.*)$/iu)
+  if(!line.trim()){paragraph=null;continue}
+  if(title||!part){
+   part={title:title?title[1].trim():'مقدمة',heading:!!title,first:n,last:n,blocks:[],start,end}
+   drafts.push(part)
+   paragraph=null
+   if(title)continue
+  }
+  part.end=end;part.last=n
+  if(!paragraph){
+   paragraph={start,end,first:n,last:n}
+   part.blocks.push(paragraph)
+  }
+  paragraph.end=end;paragraph.last=n
+ }
+ for(const d of drafts){
+  d.text=d.blocks.length?text.slice(d.blocks[0].start,d.end):''
+  for(const b of d.blocks)b.text=text.slice(b.start,b.end)
+ }
+ return drafts
+}
+function draftScene(d){
+ const s=scene([d.title,d.text])
+ Object.assign(s,{hide:true,world:'blank',motion:0})
+ return s
+}
+function draftHTML(scenes){
+ const data={name:'معاينة السيناريو',scenes}
+ validateProject(data)
+ return pageWithData(audienceSource(template),'payload',encodeProject(data))
+}
+function draftWorkspace(source,notice){
+ const parts=splitDraft(source.value)
+ notice.textContent=''
+ if(!parts.length){notice.textContent='اكتب فقرة أو عنوان مشهد أولًا.';source.focus();return}
+ const modal=el('dialog',document.body)
+ modal.id='draftBoard'
+ modal.setAttribute('aria-label','مراجعة مسودات السيناريو')
+ const bar=el('div',modal);bar.className='row boardBar'
+ el('b',bar,'مسودات السيناريو')
+ const counter=el('small',bar)
+ el('button',bar,'إغلاق').onclick=()=>modal.close()
+ const body=el('div',modal);body.className='boardBody'
+ const rail=el('div',body);rail.className='draftRail'
+ const main=el('div',body);main.className='draftPage'
+ let active=0
+ let selection
+ modal.onclose=()=>{
+  modal.remove()
+  if(selection&&source.isConnected){
+   source.focus()
+   source.setSelectionRange(selection.start,selection.end)
+   source.scrollIntoView({block:'center'})
+  }
+ }
+ function locate(range){selection=range;modal.close()}
+ function refresh(){
+  rail.replaceChildren()
+  counter.textContent=(active+1)+' من '+parts.length
+  const start=Math.floor(active/20)*20
+  if(start)el('button',rail,'السابق').onclick=()=>show(start-1)
+  parts.slice(start,start+20).forEach((item,i)=>{
+   const b=el('button',rail,(start+i+1)+' • '+item.title)
+   b.className='draftTab'
+   b.setAttribute('aria-current',String(start+i===active))
+   b.onclick=()=>show(start+i)
+  })
+  if(start+20<parts.length)el('button',rail,'التالي').onclick=()=>show(start+20)
+ }
+ function show(index){
+  active=index
+  refresh()
+  main.replaceChildren()
+  const d=parts[index]
+  const heading=el('div',main);heading.className='row'
+  el('h2',heading,d.title)
+  el('button',heading,'الأصل • سطر '+d.first+' – '+d.last).onclick=()=>locate(d)
+  const guide=el('details',main)
+  el('summary',guide,'كيف أراجع السيناريو؟')
+  for(const [label,step] of scriptGuide){el('b',guide,label);el('p',guide,step)}
+  const blocks=el('div',main);blocks.className='draftBlocks'
+  if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
+  let next=0
+  function paragraphs(){
+   for(const block of d.blocks.slice(next,next+20)){
+    const p=el('div',blocks);p.className='draftParagraph'
+    const jump=el('button',p,'السطر '+block.first+(block.last!==block.first?' – '+block.last:''))
+    jump.onclick=()=>locate(block)
+    el('p',p,block.text).dir='auto'
+   }
+   next+=20
+   if(next<d.blocks.length){
+    const more=el('button',blocks,'فقرات أخرى')
+    more.onclick=()=>{more.remove();paragraphs()}
+   }
+  }
+  paragraphs()
+  const actions=el('div',main);actions.className='row draftCommands'
+  const preview=el('button',actions,'معاينة المشهد');preview.id='draftPreview';preview.className='gold'
+  const save=el('button',actions,'تنزيل المشهد HTML');save.id='draftDownload'
+  const result=el('div',main);result.className='draftResult'
+  result.setAttribute('aria-live','polite')
+  const output=el('div',main)
+  function invalidate(){output.replaceChildren();result.textContent=''}
+  function run(downloadFile){
+   invalidate()
+   try{
+    const html=draftHTML([draftScene(d)])
+    if(downloadFile){download('Scene-'+(index+1)+'.html',html,'text/html');return}
+    const frame=el('iframe',output)
+    frame.title='عرض المشهد المنفصل'
+    frame.setAttribute('sandbox','allow-scripts')
+    frame.srcdoc=html
+    frame.scrollIntoView({block:'nearest'})
+   }catch(e){result.textContent=e instanceof RangeError?e.message:'تعذّر إعداد المشهد. راجع نص المسودة.'}
+  }
+  preview.onclick=()=>run(false)
+  save.onclick=()=>run(true)
+  el('small',main,'المعاينة والتنزيل يخصّان هذا المشهد وحده. مشروعك الأصلي لم يتغيّر.')
+  main.scrollTop=0
+ }
+ show(0)
+ modal.showModal()
+}
 function scriptPanel(p){
  const box=el('details',p)
  box.id='scriptPanel'
@@ -5908,10 +6069,16 @@ function scriptPanel(p){
  source.value=project.scriptDraft||''
  const scan=el('button',box,'استخرج أسماء المتحدثين')
  scan.id='scanSpeakers'
+ const split=el('button',box,'قسّم إلى مشاهد')
+ split.id='splitDraft';split.className='gold'
+ const notice=el('small',box)
+ notice.id='splitNotice';notice.setAttribute('role','status')
+ split.onclick=()=>draftWorkspace(source,notice)
  const list=el('div',box)
  list.id='speakerList'
  list.setAttribute('aria-live','polite')
  source.oninput=()=>{
+  notice.textContent=''
   project.scriptDraft=source.value
   list.replaceChildren()
   scheduleSave()
