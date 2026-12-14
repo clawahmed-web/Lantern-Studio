@@ -4727,12 +4727,15 @@ function dialogueText(s){
  const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
 }
+/*author*/
 function dialoguePanel(p,s){
  const box=el('div',p)
  box.id='dialogueEditor'
  el('h3',box,'حوار المشهد')
  el('small',box,'عند ضبط التوقيت تظهر السطور المؤقتة فقط أثناء التسجيل. اكتب الترجمة بنفسك، والراوي يقرأ النص الأصلي.')
  el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
+ const names=el('datalist',box);names.id='suggestedNames'
+ for(const {name} of speakers(project.scriptDraft))el('option',names).value=name
  const lines=s.lines||[]
  function save(){stop();scheduleSave()}
  lines.forEach((l,i)=>{
@@ -4740,6 +4743,7 @@ function dialoguePanel(p,s){
   row.className='lineRow'
   for(const [key,title] of [['speaker','المتحدث'],['text','الجملة']]){
    const input=el(key==='text'?'textarea':'input',el('label',row,title))
+   if(key==='speaker')input.setAttribute('list','suggestedNames')
    input.value=l[key]
    input.oninput=()=>{l[key]=input.value;save()}
   }
@@ -4767,6 +4771,7 @@ function dialoguePanel(p,s){
  add.id='addLine'
  add.onclick=()=>{(s.lines??=[]).push({speaker:'',text:''});persist();edit();$('dialogueEditor').querySelector('.lineRow:last-of-type input')?.focus()}
 }
+/*/author*/
 function voicesFor(s){
  const lang=s.voiceLang==='en'?'en':'ar'
  return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
@@ -5183,7 +5188,7 @@ chapter('المسرح والحركة','cave',[
 ])
 chapter('الصوت والحوار','sea',[
  [2,'الحوار واختيار الراوي','اكتب اسم متحدث وجملة جديدة.',[
- 'افتح الصوت، وانزل إلى «حوار المشهد». اضغط «＋ سطر حوار»، واكتب نور في المتحدث وجملة في النص.',
+ 'افتح «مسودة السيناريو» في القصة. اكتب «نور: اتبعني» ثم استخرج المتحدثين واضغط الاسم لتحديد أول سطر له. افتح الصوت واختر «＋ سطر حوار». اختر نور من اقتراحات خانة المتحدث واكتب الجملة.',
  'أضف سطرًا لشخصية ثانية، وجرّب تقديمه وتأخيره. السطور المكتوبة تأخذ مكان النص الأصلي في العرض.',
  'اختَر العربية أو الإنجليزية وصوتًا موجودًا على الجهاز، ثم «استمع». إذا أضفت تسجيلًا فله الأولوية على النطق الآلي.'],
  'لغة الراوي تحدد صوت القراءة، ولا تترجم الكلمات. إذا لم يظهر صوت ثبّت صوت اللغة على جهازك أو استخدم تسجيلًا.',s=>s.lines?.some(l=>l.speaker.trim()&&l.text.trim())],
@@ -5822,6 +5827,64 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')panel(false)})
 /*author*/
 // Keep author notes in the project. Only an explicitly added scene reaches the audience.
 const briefFields=[['hero','البطل','نور',80],['goal','الهدف','تشغيل المنارة',240],['obstacle','العقبة','البطارية فارغة',240]]
+function scriptSpeaker(line){
+ const match=line.match(/^\s*([^:：\n]{1,80})[:：]\s*(.+)$/u)
+ if(!match||!match[2].trim()||match[2].startsWith('//'))return
+ const speaker=match[1].normalize('NFC').replace(/[\u200e\u200f\u200b\ufeff]/gu,'').trim().replace(/\s+/gu,' ')
+ if(!/^[\p{L}][\p{L}\p{M}\p{N} .’'-]*$/u.test(speaker))return
+ if(/^(مشهد|المشهد|المكان|مكان|الوصف|تعليمات|scene|location|int\.?|ext\.?)(\s+[\p{N}]+)?$/iu.test(speaker))return
+ return {speaker,text:match[2].trim()}
+}
+function speakers(script){
+ const names=new Map()
+ for(const [n,line] of (script||'').split(/\r\n?|\n/).entries()){
+  const spoken=scriptSpeaker(line)
+  if(!spoken)continue
+  const name=spoken.speaker,key=name.toLowerCase()
+  if(!names.has(key))names.set(key,{name,lines:[]})
+  names.get(key).lines.push(n+1)
+ }
+ return Array.from(names.values())
+}
+function scriptPanel(p){
+ const box=el('details',p)
+ box.id='scriptPanel'
+ el('summary',box,'مسودة السيناريو')
+ el('small',box,'الصق النص هنا واكتب اسم المتحدث ثم نقطتين وكلامه في سطر واحد. تبقى المسودة داخل ملف المشروع فقط.')
+ const source=el('textarea',el('label',box,'نص السيناريو'))
+ source.id='scriptText'
+ source.dir='auto'
+ source.maxLength=200000
+ source.placeholder='نور: أين ضوء المنارة؟\nسليم: هناك!'
+ source.value=project.scriptDraft||''
+ const scan=el('button',box,'استخرج أسماء المتحدثين')
+ scan.id='scanSpeakers'
+ const list=el('div',box)
+ list.id='speakerList'
+ list.setAttribute('aria-live','polite')
+ source.oninput=()=>{
+  project.scriptDraft=source.value
+  list.replaceChildren()
+  scheduleSave()
+ }
+ scan.onclick=()=>{
+  list.replaceChildren()
+  const found=speakers(source.value)
+  if(!found.length){el('p',list,'لم أجد أسماء. جرّب سطرًا مثل «نور: اتبعني».');return}
+  el('small',list,'الأسماء المقترحة متاحة في خانة المتحدث بقسم الصوت. راجع السطور قبل الاختيار.')
+  for(const {name,lines} of found){
+   const button=el('button',list,name+' • '+lines.length)
+   button.className='speakerHit'
+   button.onclick=()=>{
+    const start=source.value.split('\n').slice(0,lines[0]-1).reduce((n,line)=>n+line.length+1,0)
+    const end=source.value.indexOf('\n',start)
+    source.focus()
+    source.setSelectionRange(start,end<0?source.value.length:end)
+   }
+   el('small',list,'أول ظهور في سطر '+lines[0])
+  }
+ }
+}
 function briefPanel(p,add){
  const box=el('details',p)
  box.id='briefPanel'
@@ -5935,6 +5998,7 @@ if(tab===0){
  field('عنوان المشروع',project,'name');field('اسم المشهد',s,'name');field('النص والحوار',s,'text','long')
  const add=x=>{x.sceneId=newSceneId();idx=project.scenes.push(x)-1;persist();render()}
  briefPanel(p,add)
+ scriptPanel(p)
  button('＋ مشهد',()=>add(scene(['مشهد جديد'])));button('نسخ المشهد',()=>add(structuredClone(s)))
  if(names.length>1){
   const row=el('div',p);row.className='row'
@@ -7019,7 +7083,7 @@ function audienceSource(html){
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- const data=encodeProject({...project,places:undefined,brief:undefined})
+ const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined})
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
@@ -7083,6 +7147,7 @@ function validDecisions(s,count){
 function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
 /*author*/
+ if(x.scriptDraft!=null&&(typeof x.scriptDraft!=='string'||x.scriptDraft.length>200000))throw new RangeError('راجع نص السيناريو.')
  if(x.brief!=null&&(
   typeof x.brief!=='object'||Array.isArray(x.brief)||
   briefFields.some(([k,,,limit])=>x.brief[k]!=null&&(typeof x.brief[k]!=='string'||x.brief[k].length>limit))
