@@ -38,6 +38,13 @@ with sync_playwright() as w:
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
  p.evaluate('project=reference();persist();start();openTab(0)')
+ p.evaluate("openTab(1)")
+ p.locator('[data-set=city]').click()
+ p.locator('#editor input[type=range]').first.fill('73')
+ shape=p.locator('#sky svg g').first.get_attribute('transform')
+ p.reload()
+ assert p.locator('#sky svg g').first.get_attribute('transform')==shape
+ p.evaluate("project=reference();persist();start();openTab(0)")
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
