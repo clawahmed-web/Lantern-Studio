@@ -98,6 +98,19 @@ worlds.city=['المدينة',v=>`
  return `<g transform="translate(${i*63-18*j} ${y})"><rect width="65" height="420" fill="${['#89506b','#47375d','#181e36'][j]}"/><rect x="13" y="-16" width="20" height="18" fill="${['#89506b','#47375d','#181e36'][j]}"/>${repeat(21,k=>`<rect x="${9+k%3*17}" y="${10+Math.floor(k/3)*21}" width="9" height="12" fill="${(i+k*7+j)%5<2?'#ffbf73':'#53516c'}" opacity=".78"/>`)}</g>`
  }))}
  <rect y="390" width="900" height="90" fill="#161628"/><path d="M0 390H900M0 398H900" stroke="#da8e62" stroke-width="4"/>`,['#79488b','#ffc185'],'توزيع ارتفاع المباني']
+worlds.room=['البيت',v=>`
+ <path fill="#183542" d="M0 0L104 70V354L0 480ZM900 0L796 70V354L900 480Z"/>
+ <rect x="104" y="70" width="692" height="285" fill="#296263"/>
+ ${repeat(35,i=>`<path d="M${105+i*20} 70v284" stroke="#417473" stroke-width="2"/>`)}
+ <path fill="#9f5939" d="M0 480L104 354H796L900 480Z"/>
+ ${repeat(24,i=>`<path d="M${105+i*30} 354L${i*57-200} 480" stroke="#703528" stroke-width="3"/>`)}
+ <rect x="158" y="117" width="123" height="237" fill="#572f2a" stroke="#c3925b" stroke-width="8"/>
+ <rect x="174" y="131" width="91" height="122" fill="#8e513a"/><circle cx="261" cy="271" r="7" fill="#ffbc52"/>
+ <path d="M532 108H706V258H532Z" fill="#86b7d6" stroke="#e1bc88" stroke-width="12"/>
+ <path d="M619 108V258M532 182H706" stroke="#f7ddac" stroke-width="7"/>
+ <path d="M532 258L380 480H661L706 258Z" fill="#ffebb1" opacity=".14"/>
+ <ellipse cx="481" cy="417" rx="247" ry="42" fill="#952f3f" stroke="#d89156" stroke-width="7"/>
+ <g transform="translate(${352+v*3} 0)"><rect y="311" width="176" height="77" rx="20" fill="#c2724c"/><rect y="349" width="176" height="33" rx="14" fill="#ed9a60"/><path d="M18 385v14M156 385v14" stroke="#482731" stroke-width="10"/></g>`,['#483039','#875941'],'موضع الأريكة']
 let serial=0
 const repeat=(n,fn)=>Array.from({length:n},(_,j)=>fn(j)).join('')
 function art(k,id='port',v=50){
