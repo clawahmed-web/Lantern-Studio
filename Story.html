@@ -4147,8 +4147,9 @@ function encodeProject(source){
  data.schemaVersion=SCHEMA_VERSION
  return data
 }
-function readProject(raw){
- const data=JSON.parse(raw)
+function readProject(raw){return decodeProject(JSON.parse(raw))}
+function decodeProject(data){
+ if(Object.hasOwn(data,'localMedia'))throw new RangeError('اختر ملف JSON كاملًا من «حفظ ملف».')
  const version=Object.hasOwn(data,'schemaVersion')?data.schemaVersion:1
  if(!Number.isSafeInteger(version)||version<1)throw Error()
  if(version>SCHEMA_VERSION)throw new RangeError('هذا المشروع من إصدار أحدث. افتحه بنسخة أحدث من فانوس.')
@@ -4159,25 +4160,132 @@ function readProject(raw){
  delete data.schemaVersion
  return data
 }
-function openInitialProject(){
- if(practice)return true
+// Only the browser's own autosave may look up media by digest.
+// Files, lessons and exported stories always contain their actual media.
+const largeMedia=64*1024
+let saveRevision=0
+function mediaSlots(data){
+ const slots=[]
+ for(const s of data.scenes){
+  for(const field of ['bg','hero','sound','music'])slots.push([s,field])
+  for(const a of s.cast??[])slots.push([a,'src'])
+  for(const l of s.layers??[])slots.push([l,'src'])
+ }
+ for(const {data:place} of data.places??[]){
+  slots.push([place,'bg'])
+  for(const l of place.layers??[])slots.push([l,'src'])
+ }
+ return slots
+}
+async function mediaDigest(src){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src))
+ return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')
+}
+async function mediaTransaction(mode,work){
+ const db=await new Promise((resolve,reject)=>{
+  const r=indexedDB.open('lantern-assets',1)
+  r.onupgradeneeded=()=>r.result.createObjectStore('media')
+  r.onerror=()=>reject(r.error)
+  let blocked=false
+  r.onblocked=()=>{blocked=true;reject(Error())}
+  r.onsuccess=()=>blocked?r.result.close():resolve(r.result)
+ })
+ try{
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('media',mode)
+   tx.onabort=()=>reject(tx.error||Error())
+   tx.oncomplete=()=>resolve()
+   work(tx.objectStore('media'))
+  })
+ }finally{db.close()}
+}
+async function writeMedia(data,slots,revision){
+ const bySource=new Map()
+ for(const [obj,k] of slots){
+  const src=obj[k]
+  if(!bySource.has(src))bySource.set(src,await mediaDigest(src))
+  if(revision!==saveRevision)return
+  obj[k]={localHash:bySource.get(src)}
+ }
+ await mediaTransaction('readwrite',store=>{
+  for(const [src,hash] of bySource){
+   const r=store.getKey(hash)
+   r.onsuccess=()=>{if(r.result===undefined)store.add(src,hash)}
+  }
+ })
+ if(revision!==saveRevision)return
+ // Publish the manifest only after all the records have committed.
+ localStorage.setItem(key,JSON.stringify({localMedia:1,data}))
+ $('msg').textContent='محفوظ على الجهاز ✓ • وسائط كبيرة فريدة '+bySource.size
+}
+async function restoreMedia(data){
+ const slots=mediaSlots(data).filter(([obj,k])=>obj[k]!=null&&typeof obj[k]==='object')
+ const files=new Map()
+ for(const [obj,k] of slots){
+  const id=obj[k].localHash
+  if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error()
+  files.set(id,null)
+ }
+ await mediaTransaction('readonly',store=>{
+  for(const hash of files.keys()){
+   const r=store.get(hash)
+   r.onsuccess=()=>files.set(hash,r.result)
+  }
+ })
+ for(const [hash,src] of files){
+  if(typeof src!=='string'||await mediaDigest(src)!==hash)throw Error()
+ }
+ for(const [obj,k] of slots)obj[k]=files.get(obj[k].localHash)
+ return decodeProject(data)
+}
+async function openInitialProject(){
+ let restoring=false
  try{
   if(fixed)project=readProject($('payload').textContent)
   else{
    const old=localStorage.getItem(key)
-   if(old)project=readProject(old)
+   if(old){
+    const saved=JSON.parse(old)
+    if(saved?.localMedia===1){
+     restoring=true
+     document.body.inert=true
+     $('msg').textContent='جارٍ التحقق من وسائط المشروع…'
+     project=await restoreMedia(saved.data)
+     $('msg').textContent='تم فتح المشروع ووسائطه ✓'
+    }else project=decodeProject(saved)
+   }
   }
  }catch(e){
-  if(!fixed&&e.name==='SecurityError'){$('msg').textContent='التخزين المحلي غير متاح • احفظ ملفًا يدويًا';return true}
+  if(!fixed&&!restoring&&e.name==='SecurityError'){$('msg').textContent='التخزين المحلي غير متاح • احفظ ملفًا يدويًا';play(false);return}
   protectLocal=true
-  const message=e instanceof RangeError?e.message:'تعذّر فتح النسخة المحفوظة.'
+  const message=e instanceof RangeError?e.message:restoring?'تعذّر استرجاع الوسائط. افتح نسخة JSON كاملة.':'تعذّر فتح النسخة المحفوظة.'
   $('msg').textContent=message
-  if(fixed){$('sky').textContent=message;return false}
+  if(fixed){$('sky').textContent=message;return}
   $('msg').textContent+=' الحفظ التلقائي متوقف لحمايتها. احفظ ملفًا يدويًا.'
- }
- return true
+ }finally{if(restoring)document.body.inert=false}
+ play(!!fixed)
 }
-function persist(){if(fixed)return;if(protectLocal){$('msg').textContent='الحفظ التلقائي متوقف • احفظ ملفًا يدويًا';return}if(practice){$('msg').textContent='تجربة مؤقتة';return}try{localStorage.setItem(key,JSON.stringify(encodeProject(project)));$('msg').textContent='محفوظ على الجهاز ✓'}catch{$('msg').textContent='التخزين ممتلئ • احفظ ملفًا الآن'}}
+function saveInline(data){
+ localStorage.setItem(key,JSON.stringify(data))
+ $('msg').textContent='محفوظ على الجهاز ✓'
+}
+function persist(){
+ if(fixed)return
+ if(protectLocal){$('msg').textContent='الحفظ التلقائي متوقف • احفظ ملفًا يدويًا';return}
+ if(practice){$('msg').textContent='تجربة مؤقتة';return}
+ const revision=++saveRevision
+ const warn=()=>{$('msg').textContent='تعذّر الحفظ التلقائي • احفظ ملفًا الآن'}
+ try{
+  const data=encodeProject(project)
+  const slots=mediaSlots(data).filter(([obj,k])=>typeof obj[k]==='string'&&obj[k].length>=largeMedia)
+  if(!slots.length){saveInline(data);return}
+  $('msg').textContent='جارٍ حفظ الوسائط…'
+  return writeMedia(data,slots,revision).catch(()=>{
+   if(revision!==saveRevision)return
+   try{saveInline(encodeProject(project))}catch{warn()}
+  })
+ }catch{warn()}
+}
 function replace(p){if(!confirm('استبدال المشروع الحالي؟ احفظ ملفًا أولًا لو محتاجه.'))return;project=p;tab=0;persist();start()}
 function demo(){replace(reference())}
 function openStage(){
@@ -4848,7 +4956,7 @@ chapter('المراجعة والتسليم','city',[
  'تقدر تمسح السجل يدويًا قبل اختبار جديد. يسجل المحرر حتى ٢٠٠ قرار، والعرض المصدّر لا يسجل قرارات الجمهور.'],
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
- 'اضغط «حفظ المشروع JSON» في التسليم أو «حفظ ملف» بالأعلى. راجع التنزيلات وغيّر اسم النسخة لتعرف تاريخها.',
+ 'انتظر «محفوظ على الجهاز». الوسائط الكبيرة تُخزّن في المتصفح مرة واحدة. لنقلها اضغط «حفظ المشروع JSON» أو «حفظ ملف» وراجع التنزيلات.',
  'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'تأكد من وجود الملف على الجهاز. لو فشل الفتح راجع رقم المشهد والقسم المذكور في التنبيه أو ارجع لنسخة سليمة. يظل المشروع المفتوح كما هو.',()=>courseDownloads.has('Lantern.json')],
@@ -5538,7 +5646,7 @@ if(tab===4){
  el('small',audit,'الفحص يتتبع الروابط فقط دون تقييم شروط الرصيد والأدوات. الحلقات المقصودة لا تمنع التصدير.')
  el('small',p,'صيغة المشروع • '+SCHEMA_VERSION+' • يقبل الملفات القديمة ويحافظ على أماكن العناصر')
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
- el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
+ el('small',p,'الحفظ التلقائي يخص هذا المتصفح. الوسائط الكبيرة تُحفظ محليًا مرة واحدة. نزّل JSON لنقل المشروع. العرض يشمل الصور والصوت ويعمل دون اتصال.')
 }
 }
 function audioAudit(p){
@@ -6437,5 +6545,5 @@ modeInit()
 if(practice){
  $('tutorialStart').hidden=true;$('openExamples').hidden=true
  initPractice()
-}else if(openInitialProject())play(!!fixed)
+}else openInitialProject()
 </script></html>
