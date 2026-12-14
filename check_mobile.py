@@ -15,3 +15,12 @@ with sync_playwright() as w:
   p.goto('http://127.0.0.1:%s/Tour.html'%server.server_port)
   p.locator({'static':'#boot','fallback':'#sky svg','3d':'#sky canvas'}[mode]).first.wait_for()
   print(mode,'OK')
+ if mode=='3d':
+  p.tap('#toggle')
+  assert p.locator('#castPicker').is_visible()
+  p.tap('#toggle')
+  p.tap('#actions button')
+  assert p.evaluate("current().world")=='space'
+  p.set_viewport_size(dict(width=810,height=390))
+  p.wait_for_timeout(450)
+  p.screenshot(path='/tmp/mobile.png')
