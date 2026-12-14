@@ -15,7 +15,8 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPReque
   # Leave a text edit pending, drag the actor in 24 increments, undo only the drag.
   p.fill('#editor textarea','نص محفوظ')
   hero=p.locator('#hero')
-  hero.scroll_into_view_if_needed()
+  # The character floats continuously. Scroll its stable parent, then drag it in motion.
+  p.locator('#sky').scroll_into_view_if_needed()
   r=hero.bounding_box()
   x,y=r['x']+r['width']/2,r['y']+r['height']/2
   p.mouse.move(x,y);p.mouse.down()
