@@ -24,8 +24,15 @@ with sync_playwright() as w:
  p.click('#recordings summary')
  p.click('#recordings button')
  assert p.evaluate('current().sound===project.scenes[0].sound&&current().soundSeconds===3')
- p.evaluate('idx=0;tab=4;render()')
+ p.evaluate('idx=0;render()')
+ for name,line in [('نور','أهلاً'),('سليم','مرحبًا')]:
+  p.click('#addLine')
+  p.locator('.lineRow input').last.fill(name)
+  p.locator('.lineRow textarea').last.fill(line)
+ p.locator('.lineRow').last.get_by_text('تقديم').click()
+ p.evaluate('tab=4;render()')
  def run():
+  assert p.locator('#dialog').text_content().splitlines()==['سليم — مرحبًا','نور — أهلاً']
   assert p.evaluate('current().soundSeconds===3')
   p.click('#bar button[onclick="speak()"]')
   p.wait_for_function('audio&&!audio.paused')
