@@ -177,6 +177,10 @@ body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:a
 .draftParagraph p{margin:6px 0 0;white-space:pre-wrap}
 .draftParagraph button{font-size:.86em;color:var(--aqua);padding:4px 10px}
 .draftPage iframe{display:block;width:100%;height:min(450px,58dvh);border:1px solid var(--edge);border-radius:14px;margin-top:14px}
+.draftOptions{display:grid;gap:12px;margin:14px 0}
+.draftOptions label{display:block;color:#d9d4ea}
+.draftOptions select,.draftOptions input:not([type=checkbox]){width:100%;display:block;margin:4px 0;min-width:0}
+.draftOptions>div{min-width:0}
 .draftCommands{margin-top:16px}
 @media(max-width:700px){
  #draftBoard{width:100vw;height:100dvh;border-radius:0}
@@ -5924,7 +5928,8 @@ function speakers(script){
  return Array.from(names.values())
 }
 const scriptGuide=[
- ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.']
+ ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.'],
+ ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -5953,9 +5958,80 @@ function splitDraft(text){
  }
  return drafts
 }
+const placeFields=[...Object.keys(worlds).map(k=>'items_'+k),'fish','spatial','camera','lighting','furniture','pan','layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps','classic','castScale']
+function setName(name){
+ return name.toLowerCase().normalize('NFKC').replace(/[\u064B-\u065F\u0670ـ]/g,'')
+  .replace(/[آأإ]/g,'ا').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+}
+const setTags={
+ cave:['كهف','مغارة','cave'],sea:['تحت البحر','بحر','محيط','sea','ocean','underwater'],
+ room:['غرفة','بيت','منزل','room','house','home'],city:['مدينة','city'],
+ street:['شارع','طريق','street','road'],port:['ميناء','منارة','port','harbor','lighthouse'],
+ space:['فضاء','كوكب','space','planet'],stage:['مسرح','خشبة','theatre','theater','stage']
+}
+function matchSet(d){
+ if(!d.heading)return 'blank'
+ const words=setName(d.title)
+ const saved=(project.places||[]).find(item=>setName(item.name)===words)
+ if(saved)return 'saved:'+saved.name
+ const tokens=words.split(' ')
+ const candidates=[]
+ for(const [id,names] of Object.entries(setTags)){
+  for(const word of names){
+   const index=tokens.findIndex(token=>token===word||token==='ال'+word)
+   if(index>=0)candidates.push({id,index})
+  }
+ }
+ return candidates.sort((a,b)=>a.index-b.index)[0]?.id||'blank'
+}
+function draftSet(d){
+ const choice=d.options.place||matchSet(d)
+ if(choice.startsWith('saved:')){
+  const item=project.places?.find(x=>x.name===choice.slice(6))
+  if(!item)return {id:'blank',name:'القالب غير متاح • لوحة فارغة',data:{world:'blank'}}
+  const data={}
+  for(const key of placeFields)if(item.data[key]!=null)data[key]=item.data[key]
+  return {id:choice,name:item.name,data}
+ }
+ const id=Object.hasOwn(worlds,choice)?choice:'blank'
+ return {id,name:worlds[id][0],data:{world:id}}
+}
+function validDraftOption(o){
+ return o&&typeof o==='object'&&!Array.isArray(o)&&
+  (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
+}
+function validBoard(plan){
+ if(plan==null)return true
+ if(typeof plan.source!=='string'||plan.source.length>200000||!plan.items||typeof plan.items!=='object'||Array.isArray(plan.items))return false
+ const count=splitDraft(plan.source).length
+ return Object.entries(plan.items).every(([i,o])=>/^(0|[1-9]\d*)$/.test(i)&&Number(i)<count&&validDraftOption(o))
+}
+function placeControls(parent,d,update){
+ const section=el('div',parent);section.className='draftSet'
+ const label=el('label',section,'المكان')
+ const input=el('select',label);input.id='draftSet'
+ input.add(new Option('تلقائي من العنوان',''))
+ for(const [key,[name]] of Object.entries(worlds))input.add(new Option(name,key))
+ for(const item of project.places||[])input.add(new Option('محفوظ • '+item.name,'saved:'+item.name))
+ if(d.options.place&&!Array.from(input.options).some(o=>o.value===d.options.place))
+  input.add(new Option('قالب محذوف',d.options.place))
+ input.value=d.options.place||''
+ const info=el('small',section)
+ info.id='draftSetInfo'
+ const status=()=>{
+  const set=draftSet(d)
+  info.textContent=(input.value?'اختيارك • ':set.id==='blank'?'لا يوجد تطابق • ':'من العنوان • ')+set.name
+ }
+ input.onchange=()=>{
+  if(input.value)d.options.place=input.value
+  else delete d.options.place
+  status();update()
+ }
+ status()
+}
 function draftScene(d){
  const s=scene([d.title,d.text])
- Object.assign(s,{hide:true,world:'blank',motion:0})
+ Object.assign(s,{hide:true,world:'blank',motion:0},structuredClone(draftSet(d).data))
  return s
 }
 function draftHTML(scenes){
@@ -5967,6 +6043,12 @@ function draftWorkspace(source,notice){
  const parts=splitDraft(source.value)
  notice.textContent=''
  if(!parts.length){notice.textContent='اكتب فقرة أو عنوان مشهد أولًا.';source.focus();return}
+ const plan=project.scriptBoard
+ if(plan&&plan.source!==source.value){
+  if(!confirm('تغيّر نص السيناريو. بدء تقسيم جديد سيمسح اختيارات المسودات السابقة فقط. هل تريد المتابعة؟'))return
+  delete project.scriptBoard;persist()
+ }
+ parts.forEach((d,i)=>{d.options=structuredClone(project.scriptBoard?.items[i]||{})})
  const modal=el('dialog',document.body)
  modal.id='draftBoard'
  modal.setAttribute('aria-label','مراجعة مسودات السيناريو')
@@ -6012,6 +6094,13 @@ function draftWorkspace(source,notice){
   const guide=el('details',main)
   el('summary',guide,'كيف أراجع السيناريو؟')
   for(const [label,step] of scriptGuide){el('b',guide,label);el('p',guide,step)}
+  const options=el('div',main);options.className='draftOptions'
+  function update(){
+   const plan=project.scriptBoard??={source:source.value,items:{}}
+   plan.items[index]=structuredClone(d.options)
+   scheduleSave();invalidate()
+  }
+  placeControls(options,d,update)
   const blocks=el('div',main);blocks.className='draftBlocks'
   if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
   let next=0
@@ -6839,7 +6928,7 @@ function savedSets(p,s){
  const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
  el('small',box,'اكتب اسمًا ثم احفظ المكان. افتح مشهدًا آخر واختر الاسم لتطبيق نسخة مستقلة. الحوار والممثل والقرارات لا تتغير.')
  const label=el('input',box);label.placeholder='اسم المكان';label.maxLength=60
- const fields=[...Object.keys(worlds).map(k=>'items_'+k),'fish','spatial','camera','lighting','furniture','pan','layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps','classic']
+ const fields=placeFields
  function refresh(){persist();render();$('places').open=true}
  const save=el('button',box,'حفظ المكان');save.id='savePlace'
  save.onclick=()=>{
@@ -7300,7 +7389,7 @@ function audienceSource(html){
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined})
+ const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
@@ -7364,6 +7453,7 @@ function validDecisions(s,count){
 function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
 /*author*/
+ if(!validBoard(x.scriptBoard))throw new RangeError('راجع اختيارات مسودات السيناريو.')
  if(x.scriptDraft!=null&&(typeof x.scriptDraft!=='string'||x.scriptDraft.length>200000))throw new RangeError('راجع نص السيناريو.')
  if(x.brief!=null&&(
   typeof x.brief!=='object'||Array.isArray(x.brief)||
