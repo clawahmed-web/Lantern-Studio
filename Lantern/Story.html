@@ -77,7 +77,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 #dialog{white-space:pre-line;overflow-wrap:anywhere}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}</style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
-<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
+<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"><div id="boot" role="status" style="position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4%;background:radial-gradient(ellipse at top,#644534,#171326 80%)"><b style="color:#ffda98">✦ فانوس • فتح المسرح</b>لو الرسالة فضلت ظاهرة، نزّل الملف وافتحه في Chrome خارج معاينة المحادثة.</div></div><div id="director" hidden>
 <div class="row"><button id="holdShot" onclick="holdShot()">حفظ اللقطة</button><button id="undoShot" onclick="undoShot()">استرجاع اللقطة</button><button id="saveShot" onclick="saveFile()">تنزيل المشروع</button></div>
 <div class="row"><select style="width:auto;max-width:55%" id="castPicker" aria-label="اختيار عنصر" onchange="stage3.choose(this.value)"></select><button onclick="stage3.choose('')">إلغاء التحديد</button></div>
@@ -4052,7 +4052,44 @@ function syncCaption(s,seconds){
  $('dialog').textContent=line?caption(s,line):''
 }
 let clipTimer
+let music=null, speakingNow=false, soundSession=0
+function musicLevel(talking){
+ speakingNow=talking
+ if(music)music.volume=(current().musicVolume??40)/100*(talking?(current().duck??35)/100:1)
+}
+function mixPanel(p,s){
+ const input=el('input',el('label',p,'موسيقى خلفية • ملف صوتي حتى ٢٠ ميجابايت'))
+ input.id='musicFile';input.type='file';input.accept='audio/*'
+ input.onchange=()=>{
+  const file=input.files[0]
+  if(!file)return
+  if(!file.type.startsWith('audio/')||file.size>20000000){$('msg').textContent='اختَر ملف صوت مناسب';return}
+  const reader=new FileReader()
+  reader.onload=async()=>{
+   try{await audioDuration(reader.result)}catch{$('msg').textContent='موسيقى غير صالحة';return}
+   if(!input.isConnected||file!==input.files[0]||current()!==s)return
+   s.music=reader.result;persist();render()
+  }
+  reader.readAsDataURL(file)
+ }
+ for(const [key,title,initial] of [['voiceVolume','الراوي',100],['musicVolume','الموسيقى',40],['duck','نسبة الموسيقى أثناء الكلام',35]]){
+  const label=el('label',p,title+' ')
+  const val=el('output',label,(s[key]??initial)+'%')
+  const slider=el('input',label)
+  slider.type='range';slider.id=key;slider.value=s[key]??initial
+  slider.oninput=()=>{
+   s[key]=+slider.value;val.textContent=s[key]+'%'
+   if(audio)audio.volume=(s.voiceVolume??100)/100
+   musicLevel(speakingNow);persist()
+  }
+ }
+ if(s.music)el('button',p,'إزالة الموسيقى').onclick=()=>{delete s.music;persist();render()}
+}
 function stop(){
+ $('mixStop').hidden=true
+ soundSession++
+ if(music){music.pause();music=null}
+ speakingNow=false
  clearTimeout(clipTimer)
  if(audio){audio.ontimeupdate=null;audio.onplaying=null;audio.onended=null;audio.pause()}
  if(current())$('dialog').textContent=dialogueText(current())
@@ -4129,19 +4166,28 @@ window.speechSynthesis?.addEventListener('voiceschanged',()=>{
   $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
  }
 })
-function speak(){stop();if(current().sound){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
+function speak(){
+ stop()
+ const session=soundSession
+ if(current().music){
+  $('mixStop').hidden=false
+  music=new Audio(current().music);music.loop=true;musicLevel(false)
+  music.play().catch(()=>{if(session===soundSession)$('msg').textContent='تعذّر تشغيل الموسيقى'})
+ }
+ if(current().sound){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
 const from=sceneNow.clipFrom??0,to=sceneNow.clipTo
 if(from>0)track.currentTime=from
 function monitor(){
  if(track!==audio||track.paused)return
  clearTimeout(clipTimer)
- if(Number.isFinite(to)&&track.currentTime>=to){stop();return}
+ if(Number.isFinite(to)&&track.currentTime>=to){track.pause();track.onended();return}
  syncCaption(sceneNow,track.currentTime)
  if(Number.isFinite(to))clipTimer=setTimeout(monitor,Math.max(10,Math.min(80,(to-track.currentTime)*1000)))
 }
 track.ontimeupdate=monitor
-track.onplaying=monitor
-track.onended=()=>{track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+track.volume=(sceneNow.voiceVolume??100)/100
+track.onplaying=()=>{musicLevel(true);monitor()}
+track.onended=()=>{musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
 track.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),matches=voicesFor(s)
@@ -4149,8 +4195,10 @@ const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
 if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
 const original=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')).join(String.fromCharCode(10))
 const u=new SpeechSynthesisUtterance(original||s.text)
-u.lang=voice.lang;u.voice=voice
-u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
+u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
+u.onstart=()=>{if(session===soundSession)musicLevel(true)}
+u.onend=()=>{if(session===soundSession)musicLevel(false)}
+u.onerror=e=>{u.onend();if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
 speechSynthesis.speak(u)}
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
@@ -4449,7 +4497,7 @@ if(tab===1){
  }
  media('الشخصية','hero')
 }
-if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);mixPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
  if(s.choices.length>1){
   const limit=el('select',el('label',p,'مهلة القرار بالثواني'))
@@ -5163,7 +5211,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.music==null||str(s.music)&&s.music.startsWith('data:audio/'))&&[s.voiceVolume,s.musicVolume,s.duck].every(v=>v==null||Number.isFinite(v)&&v>=0&&v<=100)&&(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
