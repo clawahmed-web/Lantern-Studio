@@ -4249,7 +4249,7 @@ function layerView(s,front){
  }
 }
 function layersPanel(p,s,field,button){
- const list=s.layers||[]
+ const list=s.layers||[];list.sort((a,b)=>a.front-b.front)
  const box=el('div',p);box.id='layers'
  el('h3',box,'طبقات الديكور')
  el('small',box,'ارفع صورة شفافة واسحبها فوق المكان. اختَر موضعها قدام الممثل أو خلفه.')
@@ -4274,7 +4274,17 @@ function layersPanel(p,s,field,button){
  layerId=pick.value=l.id
  pick.onchange=()=>{layerId=pick.value;render()}
  field('موضع الطبقة',l,'front',['خلف الشخصية','أمام الشخصية'])
- p.lastElementChild.querySelector('select').id='layerSide'
+ p.lastElementChild.querySelector('select').id='layerSide';$('layerSide').onchange=()=>{list.sort((a,b)=>a.front-b.front);persist();render()}
+ function moveBy(step){
+  const i=list.indexOf(l),j=i+step
+  if(j<0||j>=list.length)return
+  const other=list[j]
+  ;[list[i],list[j]]=[other,l]
+  ;[l.front,other.front]=[other.front,l.front]
+  persist();render()
+ }
+ button('تقديم طبقة',()=>moveBy(1));p.lastChild.id='raise';p.lastChild.disabled=list.at(-1)===l
+ button('تأخير طبقة',()=>moveBy(-1));p.lastChild.id='lower';p.lastChild.disabled=list[0]===l
  field('حجم الديكور',l,'size','range')
  button('حذف الطبقة',()=>{if(confirm('حذف هذه الطبقة؟')){list.splice(list.indexOf(l),1);persist();render()}})
  el('hr',p)
