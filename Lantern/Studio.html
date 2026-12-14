@@ -5929,7 +5929,8 @@ function speakers(script){
 }
 const scriptGuide=[
  ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.'],
- ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.']
+ ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.'],
+ ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -5998,6 +5999,7 @@ function draftSet(d){
 }
 function validDraftOption(o){
  return o&&typeof o==='object'&&!Array.isArray(o)&&
+  (o.shot==null||['wide','medium','original'].includes(o.shot))&&
   (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
 }
 function validBoard(plan){
@@ -6029,9 +6031,54 @@ function placeControls(parent,d,update){
  }
  status()
 }
+function suggestShots(parts){
+ const visited=new Set()
+ for(const d of parts){
+  const set=draftSet(d)
+  const key=set.id==='blank'?'blank:'+setName(d.title):set.id
+  const dialogue=d.text.split('\n').some(line=>scriptSpeaker(line))
+  d.suggested=visited.has(key)&&dialogue?'medium':'wide'
+  visited.add(key)
+ }
+}
+function applyShot(s,d){
+ const shot=d.options.shot||d.suggested
+ // Use the existing cameras. A flat saved drawing stays flat unless explicitly reframed.
+ if(shot==='original'||s.world==='blank'||!d.options.shot&&draftSet(d).id.startsWith('saved:')&&!spatial(s))return
+ s.spatial=true
+ s.close=false
+ if(shot==='medium')s.camera={eye:[0,14,71],target:[0,8,0]}
+ else if(s.world==='stage')s.camera={eye:[0,28.61,126.5],target:[0,9.1,0]}
+ else s.camera={eye:[0,19,95],target:[0,10,0]}
+}
+function shotControls(parent,d,parts,update){
+ const section=el('div',parent)
+ const shot=el('select',el('label',section,'اللقطة'))
+ shot.id='draftShot'
+ for(const [value,name] of [['','تلقائي'],['wide','عامة للمكان'],['medium','متوسطة للحوار'],['original','كما في القالب']])
+  shot.add(new Option(name,value))
+ shot.value=d.options.shot||''
+ const info=el('small',section);info.id='shotHint'
+ function sync(){
+  suggestShots(parts)
+  const set=draftSet(d)
+  shot.disabled=set.id==='blank'
+  info.textContent=shot.disabled?'اختر مكانًا أولًا':shot.value?'اللقطة • '+shot.selectedOptions[0].text:
+   set.id.startsWith('saved:')&&!spatial(set.data)?'قالب مسطح • اختر لقطة لتجربة كاميرا المكان':
+   d.suggested==='medium'?'اقتراح • متوسطة للحوار عند العودة':'اقتراح • عامة لإظهار المكان'
+ }
+ shot.onchange=()=>{
+  if(shot.value)d.options.shot=shot.value
+  else delete d.options.shot
+  sync();update()
+ }
+ sync()
+ return sync
+}
 function draftScene(d){
  const s=scene([d.title,d.text])
  Object.assign(s,{hide:true,world:'blank',motion:0},structuredClone(draftSet(d).data))
+ applyShot(s,d)
  return s
 }
 function draftHTML(scenes){
@@ -6100,7 +6147,8 @@ function draftWorkspace(source,notice){
    plan.items[index]=structuredClone(d.options)
    scheduleSave();invalidate()
   }
-  placeControls(options,d,update)
+  placeControls(options,d,()=>{syncShot();update()})
+  const syncShot=shotControls(options,d,parts,update)
   const blocks=el('div',main);blocks.className='draftBlocks'
   if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
   let next=0
