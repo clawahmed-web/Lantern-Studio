@@ -193,7 +193,11 @@ window.makeStage=()=>{
   for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
- return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
+ return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot,world){
+  stage.world(world);canvas.dataset.world=world
+  props=props&&world==='stage'
+  orbit.maxDistance=world==='stage'?154:96
+  orbit.update()
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
