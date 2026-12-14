@@ -4453,6 +4453,28 @@ function castPanel(p,s,field,button){
    s.cast.push({...structuredClone(actor),id:crypto.randomUUID?.()||Date.now().toString(36),name:actor.name+' • نسخة',x:actor.x>70?actor.x-18:actor.x+18})
    persist();render()
   }
+  if(project.scenes.length>1){
+   const destination=el('select',el('label',props,'المشهد المستهدف'))
+   destination.className='targetScene'
+   project.scenes.forEach((other,i)=>{
+    if(other!==s)destination.add(new Option((i+1)+' • '+other.name,i))
+   })
+   for(const move of [false,true]){
+    const send=el('button',props,move?'نقل للمشهد':'نسخ للمشهد')
+    send.className=move?'moveCast':'sendCast'
+    send.onclick=()=>{
+     const other=project.scenes[+destination.value]
+     if(!other||other===s)return
+     const next=structuredClone(actor)
+     next.id=crypto.randomUUID?.()||Date.now().toString(36)
+     if(next.obj)other.spatial=true
+     if(spatial(other))next.y=Math.min(91,Math.max(73,next.y))
+     ;(other.cast??=[]).push(next)
+     if(move)s.cast=s.cast.filter(a=>a!==actor)
+     persist();render()
+    }
+   }
+  }
   el('button',props,'حذف الممثل').onclick=()=>{s.cast=s.cast.filter(x=>x.id!==actor.id);persist();render()}
  }
 }
