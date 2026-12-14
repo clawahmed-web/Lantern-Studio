@@ -65,7 +65,22 @@ window.makeStage=()=>{
   })
  }
  const cast=new Map(),shadowMap=radialMap([[0,1],[.42,.65],[1,0]])
- function actors(list){
+ let castUnit=.36
+ function scaleCast(percent){
+  const unit=.36*percent/100,ratio=unit/castUnit
+  if(ratio===1)return
+  for(const c of cast.values()){
+   const {card,shade}=c
+   card.position.y+=card.scale.y*(ratio-1)/2
+   card.scale.x*=ratio;card.scale.y*=ratio
+   if(c.obj)card.scale.z*=ratio
+   shade.scale.x*=ratio
+  }
+  castUnit=unit
+  paint()
+ }
+ function actors(list,percent=100){
+  castUnit=.36*percent/100
   select(null)
   const ids=new Set(list.map(p=>p.id))
   for(const [id,c] of cast)if(!ids.has(id)||list.find(a=>a.id===id).obj!==c.obj){
@@ -101,7 +116,7 @@ window.makeStage=()=>{
    if(a.obj)card.material.color.set(/^#[0-9a-f]{6}$/i.test(a.tint)?a.tint:0xffb260)
    c.data=a;c.previousPose=null
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
-   const h=a.size*.36
+   const h=a.size*castUnit
    group.position.set((a.x-50)*.65,0,z)
    card.scale.set(h*(c.aspect||.5),h,card.material.isMeshStandardMaterial?h:1);card.position.y=h/2+(+a.lift||0);group.rotation.y=(+a.yaw||0)*Math.PI/180
    shade.material.opacity=.9/(1+(+a.lift||0))
@@ -136,7 +151,7 @@ window.makeStage=()=>{
    group.scale.setScalar(data.size/50);group.position.y=data.lift;group.visible=!data.hidden
    paint();return
   }
-  const h=data.size*.36
+  const h=data.size*castUnit
   card.scale.set(h*(aspect||.5),h,card.material.isMeshStandardMaterial?h:1);card.position.y=h/2+(+data.lift||0)
   shade.scale.x=card.scale.x*1.4
   shade.material.opacity=.9/(1+(+data.lift||0))
@@ -244,7 +259,7 @@ window.makeStage=()=>{
   const prev=c.previousPose
   if(prev&&prev.x===a.x&&prev.y===a.y&&prev.yaw===a.yaw&&prev.lift===a.lift&&prev.size===a.size)return
   c.previousPose={...a}
-  const h=a.size*.36
+  const h=a.size*castUnit
   c.group.position.set((a.x-50)*.65,0,Math.max(-14,Math.min(16,(a.y-81)*1.6)))
   c.group.rotation.y=a.yaw*Math.PI/180
   c.card.position.y=h/2+a.lift
@@ -253,7 +268,7 @@ window.makeStage=()=>{
   c.shade.material.opacity=.9/(1+a.lift)
   paint()
  }
- return {canvas,drawCount:()=>draws,frame,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+ return {canvas,drawCount:()=>draws,frame,snapshot,recall,actors,scaleCast,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
   if(activePlace)activePlace.root.visible=false
   activePlace=null
