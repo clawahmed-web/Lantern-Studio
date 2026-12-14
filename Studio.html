@@ -165,7 +165,17 @@ body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:a
 #draftBoard::backdrop{background:#070610c9}
 .boardBar{padding:12px 18px;background:#201f29;border-bottom:1px solid var(--edge)}
 .boardBar b,.draftPage h2{color:var(--accent);margin:0}
-.boardBar button{margin-inline-start:auto}
+.boardBar button:last-child{margin-inline-start:auto}
+#acceptBoard{width:min(720px,96vw);height:min(780px,94dvh);max-height:98dvh;padding:0;background:#191821;border:1px solid #51485a;color:#f1eef7;overflow:hidden;border-radius:17px}
+#acceptBoard[open]{display:flex;flex-direction:column}
+#acceptBoard::backdrop{background:#050411c9}
+#acceptBoard .draftPage{flex:1}
+#acceptBoard .acceptRow{display:flex;align-items:center;gap:16px;padding:12px;border:1px solid var(--edge);margin:9px 0;border-radius:12px;cursor:pointer}
+#acceptBoard .acceptRow:has(:checked){border-color:#af8e5d;background:#372e28}
+#acceptBoard input[type=checkbox]{height:20px;width:20px;flex:none;accent-color:#ffd18a}
+#selectionReport p{white-space:pre-wrap}
+#selectionReport small{display:block}
+@media(max-width:520px){.boardBar{gap:4px}.boardBar button{font-size:13px;padding:7px}.boardBar b{width:100%}}
 .boardBody{display:grid;grid-template-columns:minmax(165px,24%) 1fr;min-height:0;flex:1}
 .draftRail,.draftPage{overflow:auto;overscroll-behavior:contain;padding:14px;min-width:0}
 .draftRail{background:#100f16}
@@ -5204,7 +5214,7 @@ chapter('من فكرة إلى قصة','port',[
  'افتح «معاينة من هنا»، ثم ارجع للمحرر. المعاينة تحمل رصيد اللحظة الحالية، و«عرض القصة» يبدأ من الصفر.'],
  'التراجع يحفظ آخر ٥٠ تعديلًا في الجلسة. لو غاب النص الأساسي راجع سطور الحوار في قسم الصوت.',s=>s.text.includes('البوصلة')],
  [0,'ابنِ مشهدًا جديدًا','أضف مشهدًا ثامنًا وسمّه «الجزيرة».',[
- 'من «مسودة السيناريو» جرّب «قسّم إلى مشاهد». اختَر رقم السطر للرجوع إلى الأصل. راجع ملحق السيناريو في الدليل. لإضافة مشهد يدوي اضغط «＋ مشهد».',
+ 'افتح «مسودة السيناريو» في التدريب واضغط «قسّم إلى مشاهد». اختَر «الجزيرة» ثم «اعتماد المشاهد». راجع المحدد وأضفه وحده. ويمكنك استخدام «＋ مشهد» يدويًا.',
  'سمّه الجزيرة وأضف جملة ختامية. جرّب «تقديم المشهد» و«تأخير المشهد». تظل الوجهات مرتبطة بالمشهد، والعرض يبدأ بأول مشهد في الترتيب.',
  'ارجع لمشهد سابق من الشريط. افتح القرارات وحدد الجزيرة كوجهة. جرّب المسار قبل حذف أي مشهد.'],
  'لو رفض البرنامج الحذف، غيّر الوجهات التي تقود إلى هذا المشهد، بما فيها الوجهات البديلة.',s=>project.scenes.length>7&&project.scenes.some(v=>v.name.trim()==='الجزيرة')],
@@ -5467,6 +5477,15 @@ function practiceTone(hz){
 /*author*/
 function buildExercise(id){
  const result=reference(),s=result.scenes[0]
+ if(id===2)result.scriptDraft=`مشهد ١: المنارة
+نور: لمحتُ ضوءًا خلف الضباب.
+سليم: لنرسم طريق العودة على الخريطة.
+
+مشهد ٢: الجزيرة
+رست السفينة عند صخرة يلمع في قلبها فانوس.
+
+مشهد ٣: البحر
+عاد الضوء إلى الماء فظهرت أشرعة السفن.`
  if([7,8].includes(id)){
   const star='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><path fill="#ffd88c" d="M60 0L77 42L120 48L87 78L98 120L60 96L22 120L33 78L0 48L43 42Z"/></svg>')
   s.layers=[{name:'نجمة',id:'star',src:star,x:44,y:60,size:20,front:0},{name:'نجمة صغيرة',id:'spark',src:star,x:65,y:45,size:12,front:0}]
@@ -5940,7 +5959,8 @@ const scriptGuide=[
  ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.'],
  ['حوار المسودة','بعد توزيع الممثلين، اضغط «اقترح الحوار». راجع أول جملة لكل ممثل وعدّلها أو قدّمها. عند استبعاد ممثل يُحذف سطره من الحوار. لإظهار كل الفقرات مرة أخرى اختر «ارجع للنص الأصلي».'],
  ['اقتراح قرارين','أضف عنوانين بعد مشهد البداية. افتح «مسار المشهد» واقترح قرارين. غيّر وجهة كل واحد ورصيده. جرّب «اجعلها نهاية» على آخر مشهدين. عاين السيناريو من البداية وجرّب كل فرع قبل تنزيله.'],
- ['استمرارية الأدوات','اختر «الحصول على» واكتب بوصلة، ثم استهلكها في المشهد التالي. اطلب نفس البوصلة في قرار لاحق واضغط «فحص استمرارية الأدوات». راجع المسار المشار إليه، ثم أعد الفحص بعد تعديل الشرط. قد يكون المنع مقصودًا.']
+ ['استمرارية الأدوات','اختر «الحصول على» واكتب بوصلة، ثم استهلكها في المشهد التالي. اطلب نفس البوصلة في قرار لاحق واضغط «فحص استمرارية الأدوات». راجع المسار المشار إليه، ثم أعد الفحص بعد تعديل الشرط. قد يكون المنع مقصودًا.'],
+ ['مراجعة المشاهد واعتمادها','اضغط «اعتماد المشاهد»، وحدد المشاهد ثم راجع الترتيب. إذا استبعدت وجهة قرار فعدّل القرار أو ضم الوجهة. جرّب تنزيل المحدد. قبل الإضافة يمكنك ربطه بالمشهد الحالي. لإلغاء الإضافة والربط معًا استخدم التراجع مرة واحدة.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -6362,6 +6382,107 @@ function draftHTML(scenes){
  validateProject(data)
  return pageWithData(audienceSource(template),'payload',encodeProject(data))
 }
+function chosenScenes(parts,kept){
+ const indexes=parts.map((_,i)=>i).filter(i=>kept.has(i))
+ if(!indexes.length)throw new RangeError('اختر مشهدًا على الأقل.')
+ const order=new Map(indexes.map((n,i)=>[n,i]))
+ const filtered=indexes.map(i=>{
+  const part=parts[i],options={...part.options}
+  if(options.routes)options.routes=options.routes.map(r=>{
+   if(!order.has(r.to))throw new RangeError('القرار «'+r.label+'» في المشهد '+(i+1)+' يشير إلى مشهد مستبعد. اختر المشهد '+(r.to+1)+' أو عدّل الوجهة أولًا.')
+   return {...r,to:order.get(r.to)}
+  })
+  return {...part,options}
+ })
+ const scenes=draftSequence(filtered)
+ sceneIndex(scenes,false)
+ validateProject({name:'مشاهد محددة',scenes})
+ return scenes
+}
+function approvalDialog(board,parts,active){
+ const box=el('dialog',document.body)
+ box.id='acceptBoard'
+ box.setAttribute('aria-label','اعتماد المشاهد')
+ box.onclose=()=>box.remove()
+ const head=el('div',box);head.className='row boardBar'
+ el('b',head,'اعتماد المشاهد')
+ el('button',head,'عودة للمسودات').onclick=()=>box.close()
+ const page=el('div',box);page.className='draftPage'
+ el('small',page,'تُضاف المشاهد المختارة في نهاية المشروع. المتابعة العادية تتخطى المستبعد تلقائيًا. القرارات الصريحة تحتاج وجهة مختارة.')
+ const buttons=el('div',page);buttons.className='row'
+ const all=el('button',buttons,'تحديد الكل'),none=el('button',buttons,'إلغاء الكل')
+ const choices=el('div',page)
+ const kept=new Set([active])
+ const checks=parts.map((d,i)=>{
+  const row=el('label',choices);row.className='acceptRow'
+  const check=el('input',row);check.type='checkbox';check.checked=i===active
+  const info=el('div',row)
+  el('b',info,(i+1)+' • '+d.title)
+  el('small',info,draftSet(d).name+' • '+(d.options.people?.length||0)+' ممثل')
+  check.onchange=()=>{if(check.checked)kept.add(i);else kept.delete(i);reset()}
+  return check
+ })
+ function mark(value){
+  kept.clear()
+  checks.forEach((c,i)=>{c.checked=value;if(value)kept.add(i)})
+  reset()
+ }
+ all.onclick=()=>mark(true);none.onclick=()=>mark(false)
+ const review=el('button',page);review.id='reviewSelection';review.className='gold'
+ const report=el('div',page);report.id='selectionReport';report.setAttribute('aria-live','polite')
+ const origin=project,anchor=current()
+ function reset(){
+  report.replaceChildren()
+  review.disabled=!kept.size
+  review.textContent='مراجعة المحدد • '+kept.size
+ }
+ review.onclick=()=>{
+  reset()
+  try{
+   const scenes=chosenScenes(parts,kept)
+   const audit=checkContinuity(scenes)
+   const paths=auditStory(scenes)
+   el('h3',report,'الترتيب النهائي • '+scenes.length+' مشهد')
+   scenes.forEach((s,i)=>{
+    const card=el('details',report)
+    el('summary',card,(i+1)+' • '+s.name+' • '+(s.choices.length?s.choices.length+' قرار':'نهاية'))
+    el('p',card,dialogueText(s)).dir='auto'
+    for(const [label,delta,to] of s.choices)el('small',card,label+' ← '+scenes[to].name+' • '+delta)
+   })
+   for(const warning of audit.warnings)el('p',report,warning)
+   if(audit.partial)el('p',report,'فحص الأدوات جزئي.')
+   if(paths.unseen.length)el('p',report,'مشاهد غير متصلة بالبداية • '+paths.unseen.map(i=>i+1).join('، '))
+   if(paths.trapped.length)el('p',report,'بعض المسارات لا تصل إلى نهاية.')
+   const save=el('button',report,'تنزيل المحدد HTML')
+   save.id='downloadSelection'
+   save.onclick=()=>download('Selection.html',draftHTML(structuredClone(scenes)),'text/html')
+   const row=el('label',report);row.className='acceptRow'
+   const link=el('input',row);link.type='checkbox';link.id='connectDrafts'
+   el('span',row,'أضف قرارًا باسم «'+scenes[0].name+'» من المشهد الحالي «'+anchor.name+'»')
+   el('small',report,'بدون هذا القرار تحتاج إلى ربط البداية يدويًا. ملف العرض يشمل كل المشاهد المضافة.')
+   const accept=el('button',report,'أضف المشاهد المحددة')
+   accept.id='addSelection';accept.className='gold'
+   accept.onclick=()=>{
+    if(project!==origin||current()!==anchor){reset();el('p',report,'تغيّر المشروع. أعد فتح المسودات.');return}
+    if(!confirm('إضافة '+scenes.length+' من المشاهد إلى المشروع'+(link.checked?' مع قرار جديد':'')+'؟'))return
+    accept.disabled=true
+    flushSave()
+    const first=project.scenes.length
+    remapLinks(scenes,i=>i+first)
+    if(link.checked)anchor.choices.push([scenes[0].name,0,first])
+    project.scenes=project.scenes.concat(scenes)
+    idx=first
+    box.close();board.close()
+    persist();render();panel(true)
+   }
+   report.scrollIntoView({block:'nearest'})
+  }catch(e){
+   el('p',report,e instanceof RangeError?e.message:'تعذّرت مراجعة الاختيار. تحقق من المسودات.')
+  }
+ }
+ reset()
+ box.showModal()
+}
 function draftWorkspace(source,notice){
  const parts=splitDraft(source.value)
  notice.textContent=''
@@ -6378,6 +6499,8 @@ function draftWorkspace(source,notice){
  const bar=el('div',modal);bar.className='row boardBar'
  el('b',bar,'مسودات السيناريو')
  const counter=el('small',bar)
+ const approve=el('button',bar,'اعتماد المشاهد');approve.id='approveDrafts';approve.className='gold'
+ approve.onclick=()=>approvalDialog(modal,parts,active)
  el('button',bar,'إغلاق').onclick=()=>modal.close()
  const body=el('div',modal);body.className='boardBody'
  const rail=el('div',body);rail.className='draftRail'
