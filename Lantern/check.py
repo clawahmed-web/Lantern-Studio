@@ -84,6 +84,10 @@ with sync_playwright() as w:
  image=p.locator('[data-media=bg]')
  image.set_input_files('Theatre.png')
  p.wait_for_function("current().bg.startsWith('data:image/png')")
+ p.select_option('#fit','1')
+ assert p.locator('#bg').evaluate('el=>getComputedStyle(el).objectFit')=='contain'
+ p.select_option('#fit','0')
+ assert p.locator('#bg').evaluate('el=>getComputedStyle(el).objectFit')=='cover'
  old=p.evaluate('current().bg')
  image.set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'not-a-png'})
  p.wait_for_function("document.querySelector('#msg').textContent.includes('تالفة')")
