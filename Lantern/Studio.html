@@ -183,7 +183,8 @@ body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:a
 .draftOptions>div{min-width:0}
 .draftPerson{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;align-items:center;gap:10px;margin-top:10px;border-top:1px solid #48414e;padding-top:10px}
 .draftPerson label{min-width:0}
-@media(max-width:600px){.draftPerson{grid-template-columns:minmax(0,1fr)}}
+#draftRoutes .draftPerson{grid-template-columns:1.1fr 1fr minmax(85px,.45fr)}
+@media(max-width:600px){.draftPerson,#draftRoutes .draftPerson{grid-template-columns:minmax(0,1fr)}}
 .draftCommands{margin-top:16px}
 @media(max-width:700px){
  #draftBoard{width:100vw;height:100dvh;border-radius:0}
@@ -5935,7 +5936,8 @@ const scriptGuide=[
  ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.'],
  ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.'],
  ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.'],
- ['حوار المسودة','بعد توزيع الممثلين، اضغط «اقترح الحوار». راجع أول جملة لكل ممثل وعدّلها أو قدّمها. عند استبعاد ممثل يُحذف سطره من الحوار. لإظهار كل الفقرات مرة أخرى اختر «ارجع للنص الأصلي».']
+ ['حوار المسودة','بعد توزيع الممثلين، اضغط «اقترح الحوار». راجع أول جملة لكل ممثل وعدّلها أو قدّمها. عند استبعاد ممثل يُحذف سطره من الحوار. لإظهار كل الفقرات مرة أخرى اختر «ارجع للنص الأصلي».'],
+ ['اقتراح قرارين','أضف عنوانين بعد مشهد البداية. افتح «مسار المشهد» واقترح قرارين. غيّر وجهة كل واحد ورصيده. جرّب «اجعلها نهاية» على آخر مشهدين. عاين السيناريو من البداية وجرّب كل فرع قبل تنزيله.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -6002,9 +6004,9 @@ function draftSet(d){
  const id=Object.hasOwn(worlds,choice)?choice:'blank'
  return {id,name:worlds[id][0],data:{world:id}}
 }
-function validDraftOption(o){
+function validDraftOption(o,count){
  return o&&typeof o==='object'&&!Array.isArray(o)&&
-  validPeople(o.people)&&validDraftDialogue(o)&&
+  validDraftRoutes(o.routes,count)&&validPeople(o.people)&&validDraftDialogue(o)&&
   (o.shot==null||['wide','medium','original'].includes(o.shot))&&
   (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
 }
@@ -6012,7 +6014,7 @@ function validBoard(plan){
  if(plan==null)return true
  if(typeof plan.source!=='string'||plan.source.length>200000||!plan.items||typeof plan.items!=='object'||Array.isArray(plan.items))return false
  const count=splitDraft(plan.source).length
- return Object.entries(plan.items).every(([i,o])=>/^(0|[1-9]\d*)$/.test(i)&&Number(i)<count&&validDraftOption(o))
+ return Object.entries(plan.items).every(([i,o])=>/^(0|[1-9]\d*)$/.test(i)&&Number(i)<count&&validDraftOption(o,count))
 }
 function placeControls(parent,d,update){
  const section=el('div',parent);section.className='draftSet'
@@ -6224,6 +6226,72 @@ function draftScene(d){
  }
  return s
 }
+function validDraftRoutes(routes,count){
+ return routes==null||Array.isArray(routes)&&[0,2].includes(routes.length)&&routes.every(r=>
+  typeof r?.label==='string'&&r.label.length<=120&&Number.isInteger(r.to)&&r.to>=0&&r.to<count&&
+  Number.isSafeInteger(r.delta)&&Math.abs(r.delta)<=9999)
+}
+function routeIssue(routes){
+ if(!routes?.length)return ''
+ const [a,b]=routes
+ if(!a.label.trim()||!b.label.trim())return 'اكتب نص القرارين.'
+ if(setName(a.label)===setName(b.label))return 'ميّز نص كل قرار حتى يعرف القارئ الفرق.'
+ if(a.to===b.to&&a.delta===b.delta)return 'النتيجتان متطابقتان. غيّر الوجهة أو الرصيد.'
+ return ''
+}
+function routeControls(parent,parts,index,update){
+ const box=el('details',parent);box.id='draftRoutes'
+ const summary=el('summary',box),body=el('div',box),o=parts[index].options
+ function refresh(){
+  body.replaceChildren()
+  summary.textContent='مسار المشهد • '+(o.routes?.length?'قراران':o.routes||index===parts.length-1?'نهاية':'متابعة')
+  const suggest=el('button',body,'اقترح قرارين');suggest.id='suggestRoutes'
+  suggest.disabled=parts.length<2||!!o.routes?.length
+  if(parts.length<2)el('small',body,'أضف مشهدًا آخر في السيناريو لاختبار القرارات.')
+  suggest.onclick=()=>{
+   const candidates=parts.map((_,i)=>i).filter(i=>i>index).concat(parts.map((_,i)=>i).filter(i=>i<index))
+   const [a,b=a]=candidates
+   o.routes=[{label:'اذهب إلى '+parts[a].title.slice(0,64),to:a,delta:1},
+    {label:b===a?'تابع بحذر':'استكشف '+parts[b].title.slice(0,64),to:b,delta:0}]
+   refresh();update()
+  }
+  const finish=el('button',body,'اجعلها نهاية');finish.id='endDraft'
+  finish.onclick=()=>{o.routes=[];refresh();update()}
+  const link=el('button',body,'اتبع ترتيب النص')
+  link.onclick=()=>{delete o.routes;refresh();update()}
+  if(!o.routes?.length)return
+  const feedback=el('small',body);feedback.id='routeFeedback';feedback.role='status'
+  function inspect(){feedback.textContent=routeIssue(o.routes)||'تختلف نتيجة القرارين. جرّب المسارين في معاينة السيناريو.'}
+  for(const [i,r] of o.routes.entries()){
+   const row=el('div',body);row.className='draftPerson'
+   const label=el('input',el('label',row,'القرار '+(i+1)))
+   label.className='draftLabel';label.value=r.label;label.maxLength=120;label.dir='auto'
+   const to=el('select',el('label',row,'الوجهة'))
+   to.className='draftTo'
+   parts.forEach((item,j)=>to.add(new Option((j+1)+' • '+item.title,String(j))))
+   to.value=String(r.to)
+   const score=el('input',el('label',row,'تغيّر الرصيد'))
+   Object.assign(score,{type:'number',min:-9999,max:9999,value:r.delta,className:'draftScore'})
+   label.oninput=()=>{r.label=label.value;inspect();update()}
+   to.onchange=()=>{r.to=Number(to.value);inspect();update()}
+   score.oninput=()=>{r.delta=Math.max(-9999,Math.min(9999,Math.trunc(Number(score.value))));inspect();update()}
+   score.onchange=()=>{score.value=r.delta}
+  }
+  inspect()
+ }
+ refresh()
+}
+function draftSequence(parts){
+ suggestShots(parts)
+ return parts.map((d,i)=>{
+  const issue=routeIssue(d.options.routes)
+  if(issue)throw new RangeError('المشهد '+(i+1)+' • '+issue)
+  const s=draftScene(d)
+  if(d.options.routes)s.choices=d.options.routes.map(r=>[r.label.trim(),r.delta,r.to])
+  else if(i+1<parts.length)s.choices=[['متابعة',0,i+1]]
+  return s
+ })
+}
 function draftHTML(scenes){
  const data={name:'معاينة السيناريو',scenes}
  validateProject(data)
@@ -6294,6 +6362,7 @@ function draftWorkspace(source,notice){
   const syncShot=shotControls(options,d,parts,update)
   castControls(options,d,()=>{syncLines();update()})
   const syncLines=dialogueControls(options,d,update)
+  routeControls(options,parts,index,update)
   const blocks=el('div',main);blocks.className='draftBlocks'
   if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
   let next=0
@@ -6314,15 +6383,19 @@ function draftWorkspace(source,notice){
   const actions=el('div',main);actions.className='row draftCommands'
   const preview=el('button',actions,'معاينة المشهد');preview.id='draftPreview';preview.className='gold'
   const save=el('button',actions,'تنزيل المشهد HTML');save.id='draftDownload'
+  const sequence=el('button',actions,'معاينة السيناريو');sequence.id='previewScenario'
+  sequence.onclick=()=>run(false,true)
+  const saveAll=el('button',actions,'تنزيل السيناريو HTML');saveAll.id='downloadScenario'
+  saveAll.onclick=()=>run(true,true)
   const result=el('div',main);result.className='draftResult'
   result.setAttribute('aria-live','polite')
   const output=el('div',main)
   function invalidate(){output.replaceChildren();result.textContent=''}
-  function run(downloadFile){
+  function run(downloadFile,sequence=false){
    invalidate()
    try{
-    const html=draftHTML([draftScene(d)])
-    if(downloadFile){download('Scene-'+(index+1)+'.html',html,'text/html');return}
+    const html=draftHTML(sequence?draftSequence(parts):[draftScene(d)])
+    if(downloadFile){download(sequence?'Scenario.html':'Scene-'+(index+1)+'.html',html,'text/html');return}
     const frame=el('iframe',output)
     frame.title='عرض المشهد المنفصل'
     frame.setAttribute('sandbox','allow-scripts')
@@ -6332,7 +6405,7 @@ function draftWorkspace(source,notice){
   }
   preview.onclick=()=>run(false)
   save.onclick=()=>run(true)
-  el('small',main,'المعاينة والتنزيل يخصّان هذا المشهد وحده. مشروعك الأصلي لم يتغيّر.')
+  el('small',main,'تنزيل المشهد يعرضه وحده بلا قرارات. ملف السيناريو يشمل كل المسودات بفروعها، حتى غير المتصلة بالبداية.')
   main.scrollTop=0
  }
  show(0)
@@ -6342,7 +6415,7 @@ function scriptPanel(p){
  const box=el('details',p)
  box.id='scriptPanel'
  el('summary',box,'مسودة السيناريو')
- el('small',box,'الصق النص هنا واكتب اسم المتحدث ثم نقطتين وكلامه في سطر واحد. تبقى المسودة داخل ملف المشروع فقط.')
+ el('small',box,'الصق النص هنا واكتب اسم المتحدث ثم نقطتين وكلامه في سطر واحد. الملف العادي للعرض يستبعد المسودة. استخدم «تنزيل السيناريو» لمشاركتها منفصلة.')
  const source=el('textarea',el('label',box,'نص السيناريو'))
  source.id='scriptText'
  source.dir='auto'
