@@ -156,7 +156,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 #resetProgress{margin-top:12px;font-size:14px}
 @media(max-width:460px){#showProgress{gap:5px;font-size:12px;padding:5px}#courseName{font-size:14px}.courseTop{gap:4px}#exitCourse{padding:5px}}
 </style>
-<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
+<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json,.lantern"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button><button id="undoEdit" disabled title="Ctrl+Z">↶ تراجع</button><button id="redoEdit" disabled title="Ctrl+Y">↷ إعادة</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
 <div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
@@ -5136,7 +5136,7 @@ chapter('المراجعة والتسليم','city',[
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
  'اكتب بسرعة وانتظر تحوّل «قيد الحفظ» إلى «محفوظ على الجهاز». تُحفظ الوسائط الكبيرة مرة واحدة. لنقلها اضغط «حفظ المشروع JSON» أو «حفظ ملف».',
- 'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
+ 'لنقل الصور والصوت اختَر «حفظ حزمة المشروع». اضغط «فتح» واختر ملف ‎.lantern أو JSON. تُفحص البصمات قبل فتح الحزمة. جرّب فتح مشروع قديم وقارن مواضع الممثلين.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'في المحرر الرئيسي افتح «التسليم» ثم «نسخ الاسترداد» واضغط «فحص النسخ». احفظ ملفك قبل اختيار أحدث نسخة سليمة. افحص رقم المشهد إذا فشل الفتح.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
@@ -5825,6 +5825,9 @@ if(tab===4){
  }
  el('small',audit,'الفحص يتتبع الروابط فقط دون تقييم شروط الرصيد والأدوات. الحلقات المقصودة لا تمنع التصدير.')
  el('small',p,'صيغة المشروع • '+SCHEMA_VERSION+' • يقبل الملفات القديمة ويحافظ على أماكن العناصر')
+ const bundle=el('button',p,'حفظ حزمة المشروع • .lantern')
+ bundle.id='saveBundle';bundle.onclick=()=>saveBundle(bundle)
+ el('small',p,'لنقل مشروعك بين الأجهزة. الحزمة تحتوي كل وسيط مرة واحدة، بما فيها ملفات الأماكن المحفوظة. افتحها من «فتح» لفحصها ومتابعة التعديل.')
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'الحفظ التلقائي يخص هذا المتصفح. الوسائط الكبيرة تُحفظ محليًا مرة واحدة. نزّل JSON لنقل المشروع. العرض يشمل الصور والصوت ويعمل دون اتصال.')
 }
@@ -6141,6 +6144,64 @@ function render(){
 function download(name,data,type){
  if(practice)courseDownloads.add(name)
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+// A portable .lantern file uses JSON with one copy of each image, sound
+// or OBJ. Its references are resolved only inside the supplied file.
+function bundleSlots(data){
+ const slots=mediaSlots(data)
+ for(const scene of data.scenes)for(const a of scene.cast??[])slots.push([a,'obj'])
+ return slots
+}
+async function packProject(data){
+ const files=Object.create(null),seen=new Map(),manifest=[]
+ for(const [obj,k] of bundleSlots(data)){
+  const value=obj[k]
+  if(!value)continue
+  if(!seen.has(value)){
+   const sha256=await digestText(value)
+   const path='media/'+sha256
+   files[path]=value
+   manifest.push({path,sha256})
+   seen.set(value,path)
+  }
+  obj[k]={file:seen.get(value)}
+ }
+ const checksum=await digestText(JSON.stringify(data))
+ return {format:'LanternBundle',version:1,project:data,checksum,manifest,files}
+}
+async function unpackProject(bundle){
+ if(bundle.version!==1)throw new RangeError('إصدار حزمة غير مدعوم. حدّث فانوس.')
+ if(!crypto.subtle)throw new RangeError('التحقق من الحزمة يحتاج متصفحًا يدعم SHA-256. افتح المحرر محليًا أو عبر HTTPS.')
+ const {project:data,checksum,manifest,files}=bundle
+ const broken=()=>{throw new RangeError('الحزمة ناقصة أو تغيّر محتواها. اختر نسخة سليمة.')}
+ if(!data||!Array.isArray(manifest)||!files||typeof files!=='object'||Array.isArray(files)||
+    manifest.length!==Object.keys(files).length||await digestText(JSON.stringify(data))!==checksum)broken()
+ const verified=new Set(),used=new Set()
+ for(const row of manifest){
+  const path=row?.path,hash=row?.sha256
+  if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||path!=='media/'+hash||
+   verified.has(path)||!Object.hasOwn(files,path)||typeof files[path]!=='string'||await digestText(files[path])!==hash)broken()
+  verified.add(path)
+ }
+ for(const [obj,k] of bundleSlots(data)){
+  const value=obj[k]
+  if(value==null||value==='')continue
+  if(!verified.has(value.file))broken()
+  obj[k]=files[value.file]
+  used.add(value.file)
+ }
+ if(used.size!==verified.size)broken()
+ return decodeProject(data)
+}
+async function saveBundle(button){
+ button.disabled=true
+ try{
+  if(stage3&&spatial(current()))current().camera=stage3.snapshot()
+  const packed=await packProject(encodeProject(project))
+  download('Project.lantern',JSON.stringify(packed),'application/json')
+  button.textContent='تنزيل الحزمة مرة أخرى • '+packed.manifest.length+' ملف وسائط'
+ }catch{alert('تعذّر إنشاء الحزمة. استخدم حفظ ملف JSON أو افتح فانوس محليًا في متصفح حديث.')}
+ finally{button.disabled=false}
 }
 function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapshot();download('Lantern.json',JSON.stringify(encodeProject(project)),'application/json')}
 let resumeEdit=null
@@ -6723,7 +6784,8 @@ function validateProject(x){
 $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
- const candidate=readProject(await f.text())
+ const parsed=JSON.parse(await f.text())
+ const candidate=parsed?.format==='LanternBundle'?await unpackProject(parsed):decodeProject(parsed)
  replace(candidate)
  }catch(error){alert(error instanceof RangeError?error.message:'ملف المشروع غير صالح')}
 }
