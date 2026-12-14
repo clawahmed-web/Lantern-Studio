@@ -11,7 +11,7 @@ with sync_playwright() as w:
  p.set_default_timeout(15000)
  p.goto(url+'Studio.html')
  import sys
- names=['cave','space']
+ names=['cave','space','city']
  world=sys.argv[1] if len(sys.argv)>1 else names[-1]
  p.evaluate("""names=>{
  project=reference()

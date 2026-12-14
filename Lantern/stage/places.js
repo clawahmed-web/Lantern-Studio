@@ -69,3 +69,19 @@ builders.space=({root,item,shape})=>{
   moon.position.set(d*Math.cos(a),d*Math.sin(a),0)
  })
 }
+builders.city=({item,box})=>{
+ const blocks=[]
+ for(let i=0;i<8;i++){
+  const x=(i%2?-1:1)*(7+6*Math.floor(i/2))
+  const g=item('برج '+(i+1),x,0,i<6?-12:1)
+  const block=new T.Group();g.add(block);blocks.push(block)
+  box(block,[0x344165,0x6e4b77,0x304363][i%3],0,8,0,5,16,5)
+  box(block,0x9994a9,0,16,0,5.25,.4,5.25)
+  box(block,0x292b48,0,1,2.52,1.6,2,.1)
+  for(let j=0;j<4;j++){
+   const face=new T.Group();block.add(face);face.rotation.y=j*Math.PI/2
+   for(let k=0;k<6;k++)box(face,(k+i+j)%3?0xffcb85:0x878cba,0,3+k*2.2,2.51,3.8,.75,.08,true)
+  }
+ }
+ return v=>blocks.forEach((b,i)=>b.scale.y=.92+.5*Math.sin(i*4+v*.05))
+}
