@@ -1,0 +1,133 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فانوس • استوديو الحكايات</title>
+<style>
+*{box-sizing:border-box}body{background:#101322;color:#edf0ff;margin:auto;max-width:1440px;font:16px/1.7 system-ui}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:18px 3%;border-bottom:1px solid #30364c}strong{color:#ffda91;font-size:24px;margin-left:auto}button,select,input,textarea,a{background:#252b43;border:1px solid #414862;border-radius:10px;padding:8px 12px;font:inherit;color:inherit;max-width:100%;text-decoration:none}button,a,select{cursor:pointer}button:hover,a:hover{border-color:#ffcb79}.gold,.on{background:#ffd18a;color:#231827;font-weight:bold}main{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;padding:2% 3%}aside,article{background:#191e32;padding:16px;border-radius:18px;min-width:0}label,small{display:block;color:#b6c0db;font-size:14px;margin-top:10px}input,textarea,select{width:100%;background:#101627}textarea{height:108px}nav button{flex:auto;padding:6px}h2,h3,p{margin:8px 0}aside p{background:#23314b;border-right:3px solid #66d6cd;padding:12px;border-radius:8px;font-size:14px}section{min-width:0}#sky{aspect-ratio:16/8.5;position:relative;overflow:hidden;border-radius:16px;background:#222}svg,#bg{width:100%;height:100%;object-fit:cover}#hero{position:absolute;transform:translate(-50%,-100%);object-fit:contain;touch-action:none;cursor:move;user-select:none}.float{animation:float 3s ease-in-out infinite alternate}@keyframes float{to{translate:0 -12px}}.walk{animation:walk 2s ease-out}@keyframes walk{from{translate:60vw}}.score{margin-right:auto;color:#75e4d2}#dialog{padding:14px 4%;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}#actions button{flex:auto;background:#32425c}#actions button:hover{background:#405579}#msg{margin:auto;font-size:14px;color:#7ce0ce}#strip{display:flex;gap:6px;overflow:auto;padding:12px 0}#strip button{white-space:nowrap}hr{border:1px solid #323954}body.play aside,body.play #strip,body.play .edit{display:none}body.play main{display:block;max-width:950px;margin:auto}body.play #hero{cursor:auto}#bar{margin-bottom:12px}#bar b{overflow-wrap:anywhere}button:focus-visible{outline:3px solid cyan}
+@media(max-width:850px){main{display:flex;flex-direction:column}section{order:-1}body{font-size:14px}header{padding:10px}#dialog{font-size:16px}strong{font-size:19px}}
+</style>
+</head><body><header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden="" id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
+<main><aside><nav id="tabs"></nav><p id="guide"></p><div id="editor"></div></aside>
+<section><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
+<article><div id="sky"></div><div id="dialog"></div><div id="actions" class="row"></div></article><div id="strip"></div><small class="edit">اختَر مشهدًا للتعديل أو اضغط على قرار لتجربة مساره. «عرض القصة» يبدأ من الصفر.</small></section></main>
+<script type="application/json" id="payload">{"name":"نور ومنارة النجوم","scenes":[{"name":"الميناء الغارق","text":"قبل الفجر بساعة، وجدَت نُور نجمةً ترتجف في شِباك الصيادين. همست النجمة «المنارة تنطفئ. لو جمعنا ثلاث شرارات، هترجع السفن لبيوتها».","theme":0,"choices":[["حرّر النجمة",2,1],["خذها في زجاجة",0,2]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"جسر الريح","text":"ردّت النجمة الجميل بشرارتين. عند الجسر قابلت نور طائرًا من ورق يحاول عبور العاصفة. هل تتوقف لمساعدته؟","theme":1,"choices":[["احمِ الطائر بجناح معطفك",1,3],["اسرع إلى المنارة",0,3]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"سوق الظلال","text":"خفت ضوء النجمة خلف الزجاج. عرض تاجر الظلال أن يشتري الزجاجة. من بعيد سمعت نور صوت بحّار يناديها.","theme":2,"choices":[["افتح الزجاجة واتبع الصوت",2,3],["بِع الزجاجة",-1,3]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"باب المنارة","text":"عند الباب قرأت نور نقشًا يقول «ثلاث شرارات تكفي لإيقاظ البحر». على الحائط مرآة قديمة، وتحتها مقبض نحاسي.","theme":0,"choices":[["وجّه المرآة نحو الفجر",1,4,3,5],["أدر المقبض",0,4,3,5]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"عودة السفن","text":"أضاءت المنارة! تحوّلت الشرارات إلى درب ذهبي على الماء. كانت أول سفينة تعود تحمل أبا نور، وفي يده خريطة لنجمة أخرى.","theme":1,"choices":[],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"الحارس الأخير","text":"لم تكفِ الشرارات. انفتح باب صغير وخرج الحارس. عرض على نور فرصة أخيرة لو تخلّت عن بوصلة جدها.","theme":2,"choices":[["أعطِ الحارس البوصلة",3,4,3,6],["احتفظ بالبوصلة",0,6]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"جزيرة جديدة","text":"سكت البحر. قادت البوصلة نور إلى جزيرة تختبئ خلف الضباب. هناك وجدت السفن تنتظر المدّ، وقررت أن تبني منارة ثانية.","theme":2,"choices":[],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1}]}</script>
+<script>
+const $=id=>document.getElementById(id),el=(tag,parent,text)=>{let b=document.createElement(tag);parent.append(b);if(text!=null)b.textContent=text;return b}
+const ref=[
+['الميناء الغارق','قبل الفجر بساعة، وجدَت نُور نجمةً ترتجف في شِباك الصيادين. همست النجمة «المنارة تنطفئ. لو جمعنا ثلاث شرارات، هترجع السفن لبيوتها».',0,[['حرّر النجمة',2,1],['خذها في زجاجة',0,2]]],
+['جسر الريح','ردّت النجمة الجميل بشرارتين. عند الجسر قابلت نور طائرًا من ورق يحاول عبور العاصفة. هل تتوقف لمساعدته؟',1,[['احمِ الطائر بجناح معطفك',1,3],['اسرع إلى المنارة',0,3]]],
+['سوق الظلال','خفت ضوء النجمة خلف الزجاج. عرض تاجر الظلال أن يشتري الزجاجة. من بعيد سمعت نور صوت بحّار يناديها.',2,[['افتح الزجاجة واتبع الصوت',2,3],['بِع الزجاجة',-1,3]]],
+['باب المنارة','عند الباب قرأت نور نقشًا يقول «ثلاث شرارات تكفي لإيقاظ البحر». على الحائط مرآة قديمة، وتحتها مقبض نحاسي.',0,[['وجّه المرآة نحو الفجر',1,4,3,5],['أدر المقبض',0,4,3,5]]],
+['عودة السفن','أضاءت المنارة! تحوّلت الشرارات إلى درب ذهبي على الماء. كانت أول سفينة تعود تحمل أبا نور، وفي يده خريطة لنجمة أخرى.',1,[]],
+['الحارس الأخير','لم تكفِ الشرارات. انفتح باب صغير وخرج الحارس. عرض على نور فرصة أخيرة لو تخلّت عن بوصلة جدها.',2,[['أعطِ الحارس البوصلة',3,4,3,6],['احتفظ بالبوصلة',0,6]]],
+['جزيرة جديدة','سكت البحر. قادت البوصلة نور إلى جزيرة تختبئ خلف الضباب. هناك وجدت السفن تنتظر المدّ، وقررت أن تبني منارة ثانية.',2,[]]]
+function scene([name='',text='',theme=0,choices=[]]){return {name,text,theme,choices,bg:'',hero:'',sound:'',x:35,y:88,size:36,motion:1}}
+const reference=()=>({name:'نور ومنارة النجوم',scenes:ref.map(scene)})
+let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
+const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
+if(fixed)project=fixed
+else try{let old=localStorage.getItem(key);if(old)project=JSON.parse(old)}catch{}
+function persist(){try{localStorage.setItem(key,JSON.stringify(project));$('msg').textContent='محفوظ على الجهاز ✓'}catch{$('msg').textContent='التخزين ممتلئ • احفظ ملفًا الآن'}}
+function replace(p){if(!confirm('استبدال المشروع الحالي؟ احفظ ملفًا أولًا لو محتاجه.'))return;project=p;tab=0;persist();start()}
+function demo(){replace(reference())}
+function fresh(){replace({name:'حكايتي',scenes:[scene(['البداية','اكتب أول سطر في الحكاية'])]})}
+function stop(){audio?.pause();window.speechSynthesis?.cancel()}
+function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
+if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
+const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
+function start(){idx=0;total=0;render()}
+function play(v){playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;start()}
+const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
+function art(k){
+let [a,b]=[['#101441','#697bca'],['#432450','#ffae64'],['#081e35','#38b3a4']][k]
+let s='<svg viewBox="0 0 900 480" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient></defs><rect width="900" height="480" fill="url(#g)"/>'
+for(let j=1;j<94;j++)s+='<circle cx="'+j*67%900+'" cy="'+j*j*19%310+'" r="'+(1+j%3/2)+'" fill="#fff5cc" opacity=".7"/>'
+s+='<circle cx="635" cy="151" r="100" fill="#ffefbc" opacity=".12"/><circle cx="635" cy="151" r="82" fill="#fff1c7"/><path fill="#222347" d="M0 200L130 269 212 215 388 325 530 295 640 320 795 239 900 280V480H0Z"/><path fill="#14213d" d="M0 325H900V480H0Z"/>'
+for(let i=0;i<38;i++)s+='<rect x="'+(620+Math.sin(i*54)*70)+'" y="'+(330+i*4)+'" width="'+(10+i*2)+'" height="2" fill="#ffd99a" opacity=".6"/>'
+return s+'<path fill="#10152b" d="M450 333L519 290 540 161H577L598 290 684 333Z M526 144L558 109 591 144Z M0 275L168 339 405 350 558 480H0Z"/><path fill="#ffda82" d="M539 145H579V162H539Z M550 196H561V219H550Z M550 265H564V297H550Z"/><path fill="#fff3ad" opacity=".22" d="M560 154L0 43V202Z"><animate attributeName="opacity" values=".05;.32;.05" dur="4s" repeatCount="indefinite"/></path></svg>'}
+function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',top:s.y+'%',height:s.size+'%',maxWidth:'95%'})}
+function draw(){
+let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent='الشرارات  ✦ '+total
+$('sky').innerHTML=s.bg?'':art(s.theme)
+if(s.bg){let img=el('img',$('sky'));img.id='bg';img.src=s.bg}
+let h=el('img',$('sky'));h.id='hero';h.src=s.hero||avatar;h.draggable=false;h.className=['','float','walk'][s.motion];position()
+h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
+h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
+h.onlostpointercapture=()=>{drag=false;persist()}
+$('dialog').textContent=s.text;$('actions').replaceChildren()
+for(let [name,delta,to,min,alt] of s.choices)el('button',$('actions'),name||'متابعة').onclick=()=>{total+=delta;idx=min!=null&&total<min?alt:to;render()}
+if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
+}
+const lessons=[
+['القصة','١. اختر «جسر الريح» من شريط المشاهد. ٢. غيّر اسم الطائر في النص وشاهد التعديل فورًا. ٣. أضف مشهدًا ثم ارجع للجسر واربطه من قسم القرارات.'],
+['المسرح','١. افتح «سوق الظلال». ٢. اسحب نور إلى جانب المنارة، وجرّب حركة الدخول. ٣. ارفع صورة شفافة للشخصية وخلفية، أو استخدم الرسم الجاهز.'],
+['الصوت','١. اختر «باب المنارة». ٢. اضغط استمع لسماع النقش بصوت الجهاز إن توفر. ٣. حمّل تسجيلك ثم اضغط استمع مرة تانية.'],
+['القرارات','١. اختر «باب المنارة». ٢. راجع شرط المرآة. بنضيف المكافأة الأول، ولو الناتج ٣ أو أكتر بنوصل للسفن. ٣. غيّر الحد إلى ٥ وجرّب من البداية. المشهد من غير قرارات يبقى نهاية.'],
+['التسليم','١. اعرض القصة واختر تحرير النجمة ثم مساعدة الطائر ثم المقبض. ٢. جرّب الزجاجة ثم البيع ثم المقبض لمقابلة الحارس. ٣. احفظ ملف التعديل وصدّر نسخة للعرض على الموبايل.']]
+function edit(){
+let s=current(),p=$('editor');p.replaceChildren();$('guide').textContent=lessons[tab][1]
+$('tabs').replaceChildren();lessons.forEach(([label],i)=>{let b=el('button',$('tabs'),label);if(tab===i)b.className='on';b.onclick=()=>{tab=i;edit()}})
+function button(name,fn){el('button',p,name).onclick=fn}
+function field(name,obj,key,type='text'){
+ let l=el('label',p,name),list=Array.isArray(type),a=el(list?'select':type==='long'?'textarea':'input',l)
+ if(list)type.forEach((v,i)=>a.add(new Option(v,i)))
+ else if(type!=='long')a.type=type
+ a.value=obj[key];a.oninput=()=>{obj[key]=list||type==='number'?Number(a.value)||0:a.value;persist();draw();strip()}
+}
+function media(label,key){
+ let a=el('input',el('label',p,label));a.type='file';a.accept=key==='sound'?'audio/*':'image/*'
+ a.onchange=()=>{let file=a.files[0];if(!file)return;if(!file.type.startsWith(a.accept.split('*')[0])||file.size>20000000)return alert('اختر ملف مناسب حتى 20 ميجا')
+ let r=new FileReader();r.onload=()=>{s[key]=r.result;persist();render()};r.readAsDataURL(file)}
+ if(s[key])button('إزالة '+label,()=>{s[key]='';persist();render()})
+}
+const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
+if(tab===0){
+ field('عنوان المشروع',project,'name');field('اسم المشهد',s,'name');field('النص والحوار',s,'text','long')
+ const add=x=>{idx=project.scenes.push(x)-1;persist();render()}
+ button('＋ مشهد',()=>add(scene(['مشهد جديد'])));button('نسخ المشهد',()=>add(structuredClone(s)))
+ if(names.length>1)button('حذف',()=>{
+ if(project.scenes.some((x,i)=>i!==idx&&x.choices.some(c=>c[2]===idx||c[4]===idx)))return alert('غيّر القرارات المرتبطة بالمشهد أولًا')
+ if(!confirm('حذف المشهد؟'))return
+ project.scenes.splice(idx,1);for(let x of project.scenes)for(let c of x.choices)for(let j of [2,4])if(c[j]>idx)c[j]--
+ persist();start()})
+}
+if(tab===1){
+ field('لون السماء',s,'theme',['ليلي','غروب','زمردي']);field('حركة الشخصية',s,'motion',['ثابتة','طفو','دخول']);field('الحجم',s,'size','range')
+ media('الخلفية','bg');media('الشخصية','hero')
+}
+if(tab===2){media('التسجيل الصوتي','sound');button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===3){
+ s.choices.forEach((c,i)=>{
+ el('hr',p);field('القرار '+(i+1),c,0);field('التغيير في الشرارات (+ أو −)',c,1,'number')
+ field(c.length===5?'عند تحقيق الشرط':'الوجهة',c,2,names)
+ if(c.length===5){field('الحد الأدنى بعد القرار',c,3,'number');field('لو الناتج أقل',c,4,names)}
+ button(c.length===5?'إلغاء الشرط':'＋ شرط',()=>{if(c.length===5)c.splice(3);else c.push(3,0);persist();render()})
+ button('حذف القرار',()=>{s.choices.splice(i,1);persist();render()})
+ })
+ el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
+}
+if(tab===4){
+ let seen=new Set([0]);for(let i of seen)for(let c of project.scenes[i].choices){seen.add(c[2]);if(c.length===5)seen.add(c[4])}
+ el('p',p,'عدد المشاهد '+names.length+' • النهايات '+project.scenes.filter(x=>!x.choices.length).length+' • مشاهد غير مرتبطة بالبداية '+(names.filter((_,i)=>!seen.has(i)).join('، ')||'لا يوجد'))
+ button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
+ el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
+}
+}
+function strip(){$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
+function render(){stop();draw();if(!playing){edit();strip()}}
+function download(name,data,type){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+function saveFile(){download('Lantern.json',JSON.stringify(project),'application/json')}
+const template='<!doctype html>'+document.documentElement.outerHTML
+function exportStory(){
+ let data=JSON.stringify(project).replaceAll('<','\\u003c')
+ download('Story.html',template.replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
+}
+$('loadFile').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return;e.target.value=''
+ try{
+ let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
+ if(!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ replace(x)
+ }catch{alert('ملف المشروع غير صالح')}
+}
+play(!!fixed)
+</script></body></html>
