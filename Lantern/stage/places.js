@@ -46,3 +46,26 @@ builders.cave=({root,item,shape})=>{
  }
  return v=>{for(const mat of gems)mat.emissiveIntensity=v/100}
 }
+builders.space=({root,item,shape})=>{
+ const ball=new T.SphereGeometry(1,32,20)
+ const moons=[]
+ for(const [i,[x,y,z,r,c]] of [[-17,15,-6,6,0xe69b53],[18,10,-9,4,0x48b9cf],[9,21,-12,2,0xe26454]].entries()){
+  const g=item('كوكب '+(i+1),x,y,z)
+  shape(g,ball,c,0,0,0).scale.setScalar(r)
+  if(!i)for(const [a,b,color] of [[1.2,1.46,0xffce91],[1.52,1.61,0xffebbd]]){
+   const ring=shape(g,new T.RingGeometry(r*a,r*b,80),color,0,0,0,true)
+   ring.material.side=T.DoubleSide;ring.rotation.set(1.19,.28,.2)
+  }
+  const moon=shape(g,ball,0xdad5ff,0,0,0)
+  moon.scale.setScalar(r*.21);moons.push({moon,r,i})
+ }
+ const stars=[]
+ for(let i=0;i<850;i++)stars.push(Math.cos(i*2.4)*68,(i*71%127)*.48,Math.sin(i*2.4)*68)
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(stars,3))
+ root.add(new T.Points(geo,new T.PointsMaterial({color:0xfffaff,size:.21})))
+ return v=>moons.forEach(({moon,r,i})=>{
+  const d=r*1.7+v*.06,a=i?2.6:-.7
+  moon.position.set(d*Math.cos(a),d*Math.sin(a),0)
+ })
+}
