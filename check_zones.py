@@ -13,7 +13,18 @@ with sync_playwright() as w:
  assert p.evaluate("validZones(current())&&current().zones[1].x===70")
  p.locator('#editor button').filter(has_text='حذف القرار').first.click()
  assert p.evaluate("current().zones[0].x===70")
+ def drag(selector,dx,dy):
+  p.locator(selector).scroll_into_view_if_needed()
+  r=p.locator(selector).bounding_box()
+  x=r['x']+r['width']/2;y=r['y']+r['height']/2
+  p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+dx,y+dy,steps=4);p.mouse.up()
+ drag('.zone',-100,-10)
+ drag('.zoneGrip',40,30)
+ assert p.evaluate('validZones(current())&&current().zones[0].x<70&&current().zones[0].w>30')
+ expected=p.evaluate('current().zones[0]')
  def verify():
+  assert p.evaluate('current().zones[0]')==expected
+  assert p.locator('.zoneGrip').count()==0
   p.click('.zone')
   assert p.evaluate('idx===1&&total===3')
  p.evaluate('play(true)')

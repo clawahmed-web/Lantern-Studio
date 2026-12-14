@@ -66,6 +66,8 @@ body.play main{max-width:none;padding:0}
 body:not(.play):not([data-zones]) .zone{display:none}
 .play .zone{border:1px solid #ffda85;background:#29190b66}
 .play .zone:hover,.play .zone:focus-visible{background:#85581bdd}
+body:not(.play) .zone{touch-action:none;cursor:move}
+.zoneGrip{position:absolute;right:0;bottom:0;width:22px;height:22px;background:linear-gradient(135deg,transparent 40%,#ffd18a 42%);cursor:nwse-resize}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -4324,6 +4326,33 @@ function showZones(s){
   b.dataset.choice=i
   Object.assign(b.style,{left:z.x+'%',top:z.y+'%',width:z.w+'%',height:z.h+'%'})
   b.onclick=()=>{if(playing)chooseScene(s,s.choices[i])}
+  if(playing)continue
+  const grip=el('span',b)
+  grip.className='zoneGrip'
+  let drag
+  b.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return
+   b.setPointerCapture(e.pointerId)
+   drag={id:e.pointerId,start:{...z},x:e.clientX,y:e.clientY,resize:e.target===grip}
+  }
+  b.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return
+   const r=$('sky').getBoundingClientRect(),a=drag.start
+   const dx=Math.round(100*(e.clientX-drag.x)/r.width),dy=Math.round(100*(e.clientY-drag.y)/r.height)
+   if(drag.resize){
+    z.w=Math.max(5,Math.min(100-a.x,a.w+dx))
+    z.h=Math.max(5,Math.min(100-a.y,a.h+dy))
+   }else{
+    z.x=Math.max(0,Math.min(100-a.w,a.x+dx))
+    z.y=Math.max(0,Math.min(100-a.h,a.y+dy))
+   }
+   Object.assign(b.style,{left:z.x+'%',top:z.y+'%',width:z.w+'%',height:z.h+'%'})
+   for(const k of ['x','y','w','h']){
+    const input=$('editor').querySelector('[data-zone="'+i+k+'"]')
+    if(input)input.value=z[k]
+   }
+  }
+  b.onlostpointercapture=()=>{drag=null;persist()}
  }
 }
 function zonePanel(p,s,i){
@@ -4335,7 +4364,7 @@ function zonePanel(p,s,i){
   persist();render()
  }
  if(!z)return
- el('small',p,'المستطيل ثابت على الشاشة حتى عند دوران الكاميرا.')
+ el('small',p,'اسحب المستطيل أو الزاوية الذهبية لتغيير حجمه. مكانه ثابت على الشاشة عند دوران الكاميرا.')
  for(const [key,label] of Object.entries({x:'من اليسار',y:'من الأعلى',w:'العرض',h:'الارتفاع'})){
   const input=el('input',el('label',p,label+' ٪'))
   input.type='range';input.min='wh'.includes(key)?5:0;input.max='wh'.includes(key)?100:95
