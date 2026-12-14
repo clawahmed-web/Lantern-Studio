@@ -26,6 +26,12 @@ with sync_playwright() as w:
  p.locator('#actions button').first.click();p.locator('#run').click()
  assert p.evaluate('!playing&&idx===2')
  p.evaluate('start()')
+ p.select_option('#mode','pro')
+ assert p.locator('#inspection').is_visible()
+ before=p.evaluate('JSON.stringify(project)')
+ p.select_option('#mode','simple');assert not p.locator('#guide').is_visible()
+ p.select_option('#mode','guided');assert p.locator('#guide').is_visible()
+ assert p.evaluate('JSON.stringify(project)')==before
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
