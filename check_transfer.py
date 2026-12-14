@@ -21,11 +21,25 @@ with sync_playwright() as w:
   assert p.locator('#sky canvas').count()==1
  p.evaluate('idx=1;render()')
  verify()
+ p.locator('#cast details summary').first.click()
+ p.locator('.recordPose').first.click()
+ p.evaluate("current().cast[0].x=78;draw()")
+ p.locator('.recordPose').first.click()
+ def observe():
+  p.evaluate("""()=>{window.steps=[];const f=stage3.frame;stage3.frame=(id,a)=>{steps.push(a.x);f(id,a)}}""")
+ def check():
+  p.wait_for_function('steps.includes(78)')
+  assert p.evaluate("steps.some(x=>x>50&&x<78)&&current().cast[0].x===78")
+ observe()
+ p.locator('.previewTrack').first.click()
+ check()
  with p.expect_download() as d:p.evaluate('exportStory()')
  p.goto('about:blank')
  p.set_content(Path(d.value.path()).read_text())
  assert p.evaluate('current().cast.length===0')
+ observe()
  p.click('#actions button')
+ check()
  verify()
  assert not errors,errors
  print('PASS')
