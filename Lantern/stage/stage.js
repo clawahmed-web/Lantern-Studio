@@ -14,6 +14,24 @@ window.makeStage=()=>{
  for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
   const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
  }
+ const props=decor.children.map((group,i)=>({
+  group,base:group.position.clone(),yaw:group.rotation.y*180/Math.PI,id:'prop-'+i,
+  name:['الفانوس الأيسر','الفانوس الأيمن','السياج الأيسر','السياج الأيمن','الصندوق'][i]
+ }))
+ function furniture(s){
+  if(!decor.visible)return []
+  if(!Array.isArray(s.furniture))s.furniture=[]
+  return props.map((p,i)=>{
+   const old=s.furniture[i]||{}
+   const num=(k,f)=>Number.isFinite(old[k])?old[k]:f
+   const data={id:p.id,name:p.name,x:num('x',50+p.base.x/.65),y:num('y',81+p.base.z/1.6),
+    size:num('size',50),lift:num('lift',0),yaw:num('yaw',p.yaw),hidden:!!old.hidden}
+   s.furniture[i]=p.data=data
+   p.group.position.set((data.x-50)*.65,data.lift,(data.y-81)*1.6)
+   p.group.rotation.y=data.yaw*Math.PI/180;p.group.scale.setScalar(data.size/50);p.group.visible=!data.hidden
+   return data
+  })
+ }
  const cast=new Map(),shadowMap=radialMap([[0,1],[.42,.65],[1,0]])
  function actors(list){
   select(null)
@@ -69,6 +87,10 @@ window.makeStage=()=>{
   const {group,data,card,aspect,shade}=selected
   data[key]=value
   group.rotation.y=(+data.yaw||0)*Math.PI/180
+  if(!card){
+   group.scale.setScalar(data.size/50);group.position.y=data.lift;group.visible=!data.hidden
+   paint();return
+  }
   const h=data.size*.36
   card.scale.set(h*(aspect||.5),h,1);card.position.y=h/2+(+data.lift||0)
   shade.scale.x=card.scale.x*1.4
@@ -82,7 +104,15 @@ window.makeStage=()=>{
  }
  function pick(){
   const cards=[...cast.values()].filter(c=>c.card.visible)
-  for(const hit of ray.intersectObjects(cards.map(c=>c.card))){
+  const candidates=decor.visible?props.filter(p=>p.group.visible):[]
+  for(const hit of ray.intersectObjects([...cards.map(c=>c.card),...candidates.map(c=>c.group)],true)){
+   if(!cards.some(c=>c.card===hit.object)){
+    if(!hit.object.isMesh||hit.object.material?.blending===T.AdditiveBlending)continue
+    let node=hit.object
+    while(node&&node.parent!==decor)node=node.parent
+    if(node)return candidates.find(p=>p.group===node)
+    continue
+   }
    const image=hit.object.material.map.image
    context.clearRect(0,0,1,1)
    context.drawImage(image,Math.floor(hit.uv.x*image.width),Math.floor((1-hit.uv.y)*image.height),1,1,0,0,1,1)
@@ -96,7 +126,7 @@ window.makeStage=()=>{
   select(c)
   if(!c)return
   const plane=ground.clone()
-  plane.constant=-Math.max(0,Math.min(cam.position.y-1,c.card.position.y))
+  plane.constant=-Math.max(0,Math.min(cam.position.y-1,c.card?.position.y??c.group.position.y+2))
   const hit=ray.ray.intersectPlane(plane,new T.Vector3())
   if(!hit)return
   grab={id:e.pointerId,plane,offset:c.group.position.clone().sub(hit)}
@@ -136,7 +166,7 @@ window.makeStage=()=>{
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
  preset('front')
- return {canvas,actors,change,choose(id){select(cast.get(id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
+ return {canvas,actors,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
