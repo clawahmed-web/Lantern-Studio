@@ -74,6 +74,7 @@ window.makeStage=()=>{
     })
     texture.colorSpace=T.SRGBColorSpace;card.material.map=texture;card.material.needsUpdate=true
    }
+   if(a.obj)card.material.color.set(/^#[0-9a-f]{6}$/i.test(a.tint)?a.tint:0xffb260)
    c.data=a
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
    const h=a.size*.36
