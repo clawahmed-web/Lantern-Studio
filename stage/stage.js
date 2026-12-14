@@ -1,3 +1,4 @@
+import {place} from './places.js'
 import {reef} from './reef.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import * as T from 'three'
@@ -11,7 +12,8 @@ window.makeStage=()=>{
  let pending=false,zoom=1
  function paint(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;renderer.render(scene,cam)})}}
  const stage=theater(scene,paint)
- let sea
+ let sea,activePlace=null
+ const loadedPlaces=new Map()
  const decor=new T.Group();scene.add(decor)
  for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
   const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
@@ -23,7 +25,7 @@ window.makeStage=()=>{
  }))
  function furniture(s){
   if(!props.length)return []
-  const field=decor.visible?'furniture':'fish'
+  const field=decor.visible?'furniture':activePlace?'items_'+canvas.dataset.world:'fish'
   if(!Array.isArray(s[field]))s[field]=[]
   const values=s[field]
   return props.map((p,i)=>{
@@ -200,6 +202,19 @@ window.makeStage=()=>{
  }
  return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
+  if(activePlace)activePlace.root.visible=false
+  activePlace=null
+  if(!custom){
+   if(!loadedPlaces.has(world))loadedPlaces.set(world,place(world))
+   activePlace=loadedPlaces.get(world)
+   if(activePlace){
+    if(!activePlace.root.parent)scene.add(activePlace.root)
+    activePlace.root.visible=true
+    props=activePlace.items
+    activePlace.adjust?.(Math.max(0,Math.min(100,Number(amount??50))))
+   }
+  }
+  canvas.dataset.built=String(!!activePlace)
   if(world==='sea'&&!custom){
    if(!sea){sea=reef();scene.add(sea)}
    sea.visible=true
