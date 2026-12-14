@@ -41,8 +41,32 @@ with sync_playwright() as w:
   p.click(listen)
   assert p.evaluate("spoken.at(-1).lang==='en-US'")
  verify()
+ import io,wave
+ raw=io.BytesIO()
+ with wave.open(raw,'wb') as f:
+  f.setparams((1,2,8000,0,'NONE','NONE'))
+  f.writeframes(bytes(48000))
+ p.set_input_files('[data-media=sound]',dict(name='voice.wav',mimeType='audio/wav',buffer=raw.getvalue()))
+ p.wait_for_function('current().soundSeconds===3')
+ original=p.evaluate('current().sound')
+ p.fill('#clipFrom','0.25')
+ p.fill('#clipTo','1.4')
+ p.click('#applyClip')
+ p.fill('#clipTo','0.1')
+ p.click('#applyClip')
+ def check_clip():
+  assert p.evaluate('current().sound')==original
+  assert p.evaluate('current().clipFrom===0.25&&current().clipTo===1.4')
+  p.click(listen)
+  p.wait_for_function('audio&&!audio.paused&&audio.currentTime>=.25')
+  p.wait_for_function("audio.currentTime>.6&&!audio.paused&&$('dialog').textContent.includes('مرحبًا')")
+  p.wait_for_function('audio.paused&&audio.currentTime>=1.4')
+  assert p.evaluate('audio.currentTime<1.7')
+ check_clip()
  with p.expect_download() as d:p.evaluate('exportStory()')
  load(Path(d.value.path()).read_text())
+ check_clip()
+ p.evaluate("current().sound=''")
  verify()
  assert not errors,errors
  print('PASS')
