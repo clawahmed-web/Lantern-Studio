@@ -37,7 +37,7 @@ body:not([data-mode=guided]) #guide{display:none}
  #editor summary{cursor:pointer;color:var(--accent);padding:8px 0}#editor input[type=color]{height:44px;padding:3px}
 .prop{position:absolute;transform:translate(-50%,-50%);object-fit:contain;touch-action:none;max-width:100%;cursor:move}.prop.selected{outline:1px dashed var(--accent)}.play .prop{pointer-events:none}
 #director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting)) #hero{pointer-events:none}
-#lightKnobs label{flex:1;min-width:105px}#lightKnobs input{padding:0;height:30px}#lightPanel summary{cursor:pointer;color:#ffd18a}#pose label{flex:1;min-width:82px}#pose output{font-size:13px;color:#75e4d2;direction:ltr;display:block}#pose input{padding:0;accent-color:#ffd18a}</style>
+#lightKnobs label{flex:1;min-width:105px}#lightKnobs input{padding:0;height:30px}#cameraBook summary,#lightPanel summary{cursor:pointer;color:#ffd18a}#pose label{flex:1;min-width:82px}#pose output{font-size:13px;color:#75e4d2;direction:ltr;display:block}#pose input{padding:0;accent-color:#ffd18a}</style>
 </head><body><header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden="" id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
@@ -50,7 +50,11 @@ body:not([data-mode=guided]) #guide{display:none}
 <label>دوران<input type="range" data-pose="yaw" min="-180" max="180"></label>
 <label>ارتفاع<input type="range" data-pose="lift" min="0" max="15" step=".25"></label>
 <label>حجم<input type="range" data-pose="size" min="1" max="100"></label>
-</div></div><details id="lightPanel"><summary>☀ إضاءة المشهد</summary><div id="lightKnobs" class="row"></div></details>
+</div></div><details id="cameraBook"><summary>لقطاتي</summary>
+<small>اختَر زاوية، اكتب اسمها ثم أضفها. اضغط اسم اللقطة للعودة إليها. نزّل المشروع للاحتفاظ بالقائمة.</small>
+<div class="row"><input style="flex:1;min-width:100px" id="cameraName" maxlength="48" placeholder="مثلاً باب المسرح"><button id="addCamera" onclick="addCamera()">＋ إضافة زاوية</button></div>
+<div class="row" id="cameraList"></div></details>
+<details id="lightPanel"><summary>☀ إضاءة المشهد</summary><div id="lightKnobs" class="row"></div></details>
 <div id="selectedActor" style="color:#ffd18a"></div><div class="row" id="angles">
 <button onclick="stage3.preset('front')">أمامي</button>
 <button onclick="stage3.preset('side')">جانبي</button>
@@ -4020,6 +4024,29 @@ function lightPanel(s){
 }
 let lastStageScene
 const snapshots=new WeakMap()
+function addCamera(){
+ const s=current(),shots=s.shots??=[]
+ const name=$('cameraName').value.trim()||'لقطة '+(shots.length+1)
+ if(shots.some(shot=>shot.name===name))return $('msg').textContent='اختر اسمًا مختلفًا'
+ shots.push({name,view:stage3.snapshot()})
+ $('cameraName').value='';cameraList(s)
+ if(!fixed)persist()
+}
+function cameraList(s){
+ const box=$('cameraList');box.replaceChildren()
+ for(const [i,shot] of (s.shots||[]).entries()){
+  const pair=el('div',box)
+  const open=el('button',pair,shot.name)
+  open.onclick=()=>stage3.recall(shot.view)
+  const remove=el('button',pair,'×')
+  remove.setAttribute('aria-label','حذف '+shot.name)
+  remove.onclick=()=>{if(confirm('حذف هذه الزاوية؟')){s.shots.splice(i,1);cameraList(s);if(!fixed)persist()}}
+ }
+}
+function validShots(list){
+ return list==null||Array.isArray(list)&&list.every(x=>typeof x?.name==='string'&&x.name.length<=48&&
+  [x.view?.eye,x.view?.target].every(v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<500)))
+}
 function holdShot(){
  const s=current()
  s.camera=stage3.snapshot()
@@ -4326,7 +4353,7 @@ function showCast(s){
   $('hero').hidden=true
   $('castPicker').replaceChildren(new Option('اختيار ممثل أو ديكور',''))
   for(const a of [...list,...stage3.furniture(s)])$('castPicker').add(new Option(a.name,a.id))
-  stage3.actors(list);lightPanel(s);return
+  stage3.actors(list);lightPanel(s);cameraList(s);return
  }
  for(const a of actors){
   const img=el('img',$('sky'));img.alt=a.name;img.src=a.src;img.className='prop actor'
@@ -4474,7 +4501,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
