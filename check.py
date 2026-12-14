@@ -37,14 +37,13 @@ with sync_playwright() as w:
   p.locator('[data-set="'+key+'"]').click()
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
- p.locator('[data-set=stage]').click()
  assert p.locator('#sky canvas').count()==1
- p.wait_for_timeout(1000)
+ p.wait_for_timeout(450)
  p.locator('#sky').screenshot(path='/tmp/lanternStage.png')
  p.evaluate('project=reference();persist();start();openTab(0)')
  p.evaluate("openTab(1)")
  p.locator('[data-set=city]').click()
- p.locator('#editor > label input[type=range]').first.fill('73')
+ p.locator('#setParam').first.fill('73')
  shape=p.locator('#sky svg g').first.get_attribute('transform')
  p.reload()
  assert p.locator('#sky svg g').first.get_attribute('transform')==shape
@@ -53,7 +52,7 @@ with sync_playwright() as w:
  for name in ['room','street','space','sea','cave']:
   p.locator('[data-set='+name+']').click()
   before=p.locator('#sky').inner_html()
-  p.locator('#editor > label input[type=range]').first.fill('86')
+  p.locator('#setParam').first.fill('86')
   assert before!=p.locator('#sky').inner_html()
  p.evaluate("project=reference();persist();start();openTab(0)")
  p.evaluate("openTab(1)")
@@ -92,6 +91,13 @@ with sync_playwright() as w:
  image.set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'not-a-png'})
  p.wait_for_function("document.querySelector('#msg').textContent.includes('تالفة')")
  assert p.evaluate('current().bg')==old
+ p.evaluate('project=reference();persist();start();openTab(0)')
+ p.evaluate('openTab(1)')
+ p.locator('#addLayer').set_input_files('Theatre.png')
+ p.wait_for_selector('#sky .prop')
+ assert p.locator('.prop + #hero').count()==1
+ p.select_option('#layerSide','1')
+ assert p.locator('#hero + .prop').count()==1
  p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())

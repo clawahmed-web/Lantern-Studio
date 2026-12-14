@@ -35,6 +35,7 @@ body:not([data-mode=guided]) #guide{display:none}
 #sky canvas{width:100%;height:100%;display:block}
 #painting{position:absolute;inset:0;pointer-events:none}#painting.drawing{pointer-events:auto;cursor:crosshair;touch-action:none;z-index:3}
  #editor summary{cursor:pointer;color:var(--accent);padding:8px 0}#editor input[type=color]{height:44px;padding:3px}
+.prop{position:absolute;transform:translate(-50%,-50%);object-fit:contain;touch-action:none;max-width:100%;cursor:move}.prop.selected{outline:1px dashed var(--accent)}.play .prop{pointer-events:none}
 </style>
 </head><body><header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden="" id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -4007,10 +4008,10 @@ let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points')
 $('sky').innerHTML=s.bg&&!s.useArt?'':art(s.theme,s.world,s.param)
 if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg;img.style.objectFit=s.fit===1?'contain':'cover'}
 if(s.world==='stage')theaterView(s)
-painting(s);let h=el('img',$('sky'));h.id='hero';h.src=s.hero||avatar;h.draggable=false;h.className=['','float','walk'][s.motion];position()
+painting(s);layerView(s,0);let h=el('img',$('sky'));h.id='hero';h.src=s.hero||avatar;h.draggable=false;h.className=['','float','walk'][s.motion];position()
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
 h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
-h.onlostpointercapture=()=>{drag=false;persist();inspector()}
+layerView(s,1);h.onlostpointercapture=()=>{drag=false;persist();inspector()}
 $('dialog').textContent=s.text;$('actions').replaceChildren()
 for(let [name,delta,to,min,alt] of s.choices)el('button',$('actions'),name||'متابعة').onclick=()=>{total+=delta;idx=min!=null&&total<min?alt:to;render()}
 if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
@@ -4063,7 +4064,7 @@ if(tab===0){
  persist();start()})
 }
 if(tab===1){
- savedSets(p,s);brushes(p,s,button);el('h3',p,'مكتبة الأماكن')
+ savedSets(p,s);brushes(p,s,button);layersPanel(p,s,field,button);el('h3',p,'مكتبة الأماكن')
  const grid=el('div',p);grid.id='sets'
  for(const [id,[label]] of Object.entries(worlds)){
   const b=el('button',grid);b.dataset.set=id;b.innerHTML=art(s.theme,id);el('span',b,label)
@@ -4072,7 +4073,7 @@ if(tab===1){
  }
  if(s.bg)button('استعمال صورتي',()=>{s.useArt=false;persist();render()})
  const spec=Object.hasOwn(worlds,s.world)?worlds[s.world]:worlds.port
- if(spec[3])field(spec[3],s,'param','range')
+ if(spec[3]){field(spec[3],s,'param','range');p.lastElementChild.querySelector('input').id='setParam'}
  if(!spec[1])
  field('لون السماء',s,'theme',['ليلي','غروب','زمردي']);field('حركة الشخصية',s,'motion',['ثابتة','طفو','دخول']);field('الحجم',s,'size','range')
  button(s.hide?'إظهار الشخصية':'إخفاء الشخصية',()=>{s.hide=!s.hide;persist();render()})
@@ -4191,7 +4192,7 @@ function savedSets(p,s){
  const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
  el('small',box,'اكتب اسمًا ثم احفظ المكان. افتح مشهدًا آخر واختر الاسم لتطبيق نسخة مستقلة. الحوار والممثل والقرارات لا تتغير.')
  const label=el('input',box);label.placeholder='اسم المكان';label.maxLength=60
- const fields=['fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
+ const fields=['layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
  function refresh(){persist();render();$('places').open=true}
  const save=el('button',box,'حفظ المكان');save.id='savePlace'
  save.onclick=()=>{
@@ -4214,7 +4215,69 @@ function savedSets(p,s){
  }
 }
 function validPlaces(list){
- return list==null||Array.isArray(list)&&list.every(x=>x&&typeof x.name==='string'&&x.data&&[0,1,2].includes(x.data.theme)&&typeof x.data.bg==='string'&&(!x.data.bg||x.data.bg.startsWith('data:image/'))&&validDrawing(x.data.paths)&&[x.data.world,x.data.param,x.data.rig].every(v=>v==null||typeof v==='string'||typeof v==='number'))
+ return list==null||Array.isArray(list)&&list.every(x=>x&&typeof x.name==='string'&&x.data&&[0,1,2].includes(x.data.theme)&&typeof x.data.bg==='string'&&(!x.data.bg||x.data.bg.startsWith('data:image/'))&&layerValid(x.data.layers)&&validDrawing(x.data.paths)&&[x.data.world,x.data.param,x.data.rig].every(v=>v==null||typeof v==='string'||typeof v==='number'))
+}
+
+let layerId=null
+function layerValid(arr){
+ return arr==null||Array.isArray(arr)&&arr.every(l=>l&&typeof l.id==='string'&&typeof l.name==='string'&&typeof l.src==='string'&&l.src.startsWith('data:image/')&&[l.x,l.y,l.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100)&&[0,1].includes(l.front))
+}
+function layerView(s,front){
+ for(const l of s.layers||[]){
+  if(l.front!==front)continue
+  const img=el('img',$('sky'))
+  img.src=l.src;img.draggable=false;img.alt=l.name;img.className='prop';img.dataset.layer=l.id
+  const place=()=>{img.style.left=l.x+'%';img.style.top=l.y+'%';img.style.height=l.size+'%'}
+  place()
+  if(playing||brush)continue
+  img.classList.toggle('selected',tab===1&&l.id===layerId)
+  let origin
+  img.onpointerdown=e=>{
+   origin=[e.clientX,e.clientY,l.x,l.y]
+   img.setPointerCapture(e.pointerId);layerId=l.id
+   for(const x of $('sky').querySelectorAll('.prop'))x.classList.toggle('selected',x===img)
+   tab=1;edit()
+  }
+  img.onpointermove=e=>{
+   if(!origin||!img.hasPointerCapture(e.pointerId))return
+   const r=$('sky').getBoundingClientRect()
+   l.x=Math.max(0,Math.min(100,origin[2]+100*(e.clientX-origin[0])/r.width))
+   l.y=Math.max(0,Math.min(100,origin[3]+100*(e.clientY-origin[1])/r.height))
+   place()
+  }
+  img.onlostpointercapture=()=>{origin=null;persist()}
+ }
+}
+function layersPanel(p,s,field,button){
+ const list=s.layers||[]
+ const box=el('div',p);box.id='layers'
+ el('h3',box,'طبقات الديكور')
+ el('small',box,'ارفع صورة شفافة واسحبها فوق المكان. اختَر موضعها قدام الممثل أو خلفه.')
+ const file=el('input',el('label',box,'＋ صورة ديكور'));file.id='addLayer';file.type='file';file.accept='image/*'
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return
+  try{
+   if(!f.type.startsWith('image/')||f.size>20000000)throw Error()
+   const src=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f)})
+   const img=new Image();img.src=src;await img.decode()
+   if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>24000000)throw Error()
+   if(!file.isConnected||file.files[0]!==f)return
+   layerId=crypto.randomUUID?.()||Date.now().toString(36)
+   ;(s.layers??=[]).push({id:layerId,src,name:f.name,x:65,y:70,size:28,front:0})
+   persist();render()
+  }catch{$('msg').textContent='تعذر تحميل صورة الديكور'}
+ }
+ if(!list.length)return
+ const pick=el('select',el('label',box,'الطبقة الحالية'));pick.id='layerPick'
+ list.forEach((l,i)=>pick.add(new Option((i+1)+' • '+l.name,l.id)))
+ const l=list.find(l=>l.id===layerId)||list[0]
+ layerId=pick.value=l.id
+ pick.onchange=()=>{layerId=pick.value;render()}
+ field('موضع الطبقة',l,'front',['خلف الشخصية','أمام الشخصية'])
+ p.lastElementChild.querySelector('select').id='layerSide'
+ field('حجم الديكور',l,'size','range')
+ button('حذف الطبقة',()=>{if(confirm('حذف هذه الطبقة؟')){list.splice(list.indexOf(l),1);persist();render()}})
+ el('hr',p)
 }
 
 const template='<!doctype html>'+document.documentElement.outerHTML
@@ -4226,7 +4289,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
