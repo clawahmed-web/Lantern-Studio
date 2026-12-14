@@ -85,3 +85,27 @@ builders.city=({item,box})=>{
  }
  return v=>blocks.forEach((b,i)=>b.scale.y=.92+.5*Math.sin(i*4+v*.05))
 }
+builders.room=({item,shape,box})=>{
+ const g=item('أريكة',-9,0,-7),sofa=new T.Group()
+ g.add(sofa)
+ box(sofa,0xa54d39,0,3,-2,14,6,1.4)
+ for(const x of [-6.4,6.4])box(sofa,0xb85635,x,2,0,1.6,4,6)
+ for(const x of [-3,3]){
+  box(sofa,0xe79362,x,1.6,.2,6,1.8,4.8)
+  box(sofa,0xffb785,x,4,-1,5.8,3.2,1.3).rotation.x=-.15
+ }
+ const table=item('طاولة',12,0,1)
+ box(table,0xaa7447,0,3,0,9,.55,5)
+ for(const x of [-4,4])for(const z of [-2,2])box(table,0x643926,x,1.5,z,.5,3,.5)
+ const lamp=item('مصباح أرضي',-20,0,-8)
+ shape(lamp,new T.CylinderGeometry(1.5,2,.5),0xc09959,0,.25,0)
+ box(lamp,0xc09959,0,5,0,.3,10,.3)
+ shape(lamp,new T.CylinderGeometry(1.5,3,4,24),0xffda8a,0,10,0,true)
+ const shelf=item('مكتبة',17,0,-10)
+ for(const x of [-5,5])box(shelf,0xab744a,x,6,0,.5,12,3)
+ for(let j=0;j<=4;j++){
+  box(shelf,0xc99659,0,3*j,0,10,.4,3)
+  if(j<4)for(let i=0;i<9;i++)box(shelf,[0xcd6348,0x3fa19a,0xe9b867][(i+j)%3],i-4,3*j+1.2,0,.9,2,2)
+ }
+ return v=>sofa.position.x=(v-50)*.16
+}
