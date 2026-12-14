@@ -37,13 +37,14 @@ with sync_playwright() as w:
   p.locator('[data-set="'+key+'"]').click()
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
+ p.locator('[data-set=stage]').click()
  assert p.locator('#sky canvas').count()==1
  p.wait_for_timeout(1000)
  p.locator('#sky').screenshot(path='/tmp/lanternStage.png')
  p.evaluate('project=reference();persist();start();openTab(0)')
  p.evaluate("openTab(1)")
  p.locator('[data-set=city]').click()
- p.locator('#editor input[type=range]').first.fill('73')
+ p.locator('#editor > label input[type=range]').first.fill('73')
  shape=p.locator('#sky svg g').first.get_attribute('transform')
  p.reload()
  assert p.locator('#sky svg g').first.get_attribute('transform')==shape
@@ -52,9 +53,22 @@ with sync_playwright() as w:
  for name in ['room','street','space','sea','cave']:
   p.locator('[data-set='+name+']').click()
   before=p.locator('#sky').inner_html()
-  p.locator('#editor input[type=range]').first.fill('86')
+  p.locator('#editor > label input[type=range]').first.fill('86')
   assert before!=p.locator('#sky').inner_html()
  p.evaluate("project=reference();persist();start();openTab(0)")
+ p.evaluate("openTab(1)")
+ p.locator('[data-set=blank]').click()
+ p.locator('#artTools summary').click()
+ p.locator('[data-brush=rect]').click()
+ box=p.locator('#painting').bounding_box()
+ p.mouse.move(box['x']+10,box['y']+10);p.mouse.down()
+ p.mouse.move(box['x']+180,box['y']+100,steps=5);p.mouse.up()
+ assert p.evaluate('current().paths.length===1')
+ p.reload()
+ assert p.evaluate("document.getElementById('painting').getContext('2d').getImageData(50,50,1,1).data[3]===255")
+ p.evaluate('openTab(1)');p.locator('#artTools summary').click();p.locator('#undoArt').click()
+ assert p.evaluate("!current().paths.length")
+ p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
