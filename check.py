@@ -99,6 +99,11 @@ with sync_playwright() as w:
  p.select_option('#layerSide','1')
  assert p.locator('#hero + .prop').count()==1
  p.evaluate('project=reference();persist();start();openTab(0)')
+ p.evaluate("openTab(1);current().layers=['one','two'].map(id=>({id,src:avatar,name:id,x:50,y:70,size:20,front:1}));layerId='one';render()")
+ p.click('#raise');assert p.evaluate("current().layers[1].id==='one'")
+ assert p.locator('#raise').is_disabled()
+ p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
+ p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
