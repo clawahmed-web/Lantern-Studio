@@ -1,3 +1,4 @@
+import {quality} from './quality.js'
 import {model} from './model.js'
 import {place} from './places.js'
 import {reef} from './reef.js'
@@ -8,23 +9,30 @@ import {chest} from './interior.js'
 import {theater,radialMap} from './theater.js'
 window.makeStage=()=>{
  const renderer=new T.WebGLRenderer({antialias:true}),canvas=renderer.domElement
- renderer.setSize(1440,768,false)
+ const resolution=quality(renderer)
+ let lastDrawEnd=null
+ function setQuality(mode){if(resolution.select(mode))paint()}
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(19,1.875,.1,350)
  let pending=null,dirty=false,inView=true,draws=0
  function visible(){return !document.hidden&&inView&&canvas.isConnected}
  function requestPaint(){
   if(pending!==null||!dirty||!visible())return
+  // Slow, isolated edits do not measure animation throughput.
+  if(lastDrawEnd===null||performance.now()-lastDrawEnd>40)resolution.reset()
   pending=requestAnimationFrame(now=>{
    pending=null
    if(!visible())return
    dirty=false
+   resolution.sample(now)
    renderer.render(scene,cam)
+   lastDrawEnd=performance.now()
    draws++
    canvas.dispatchEvent(new Event('painted'))
   })
  }
  function paint(){dirty=true;requestPaint()}
  function visibility(){
+  resolution.reset()
   if(visible())requestPaint()
   else if(pending!==null){cancelAnimationFrame(pending);pending=null}
  }
@@ -268,7 +276,7 @@ window.makeStage=()=>{
   c.shade.material.opacity=.9/(1+a.lift)
   paint()
  }
- return {canvas,drawCount:()=>draws,frame,snapshot,recall,actors,scaleCast,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+ return {canvas,setQuality,drawCount:()=>draws,frame,snapshot,recall,actors,scaleCast,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
   if(activePlace)activePlace.root.visible=false
   activePlace=null
