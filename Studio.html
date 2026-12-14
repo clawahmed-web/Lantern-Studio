@@ -145,6 +145,8 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .roomTools button{font-size:inherit;padding:3px 9px}
 #roomStage{flex:1}
 @media(max-height:500px){.play #sky:has(#roomGuide){width:min(77vw,124dvh)}}
+#endingScore,#endingHint{color:#75e4d2}
+#endingHint{font-size:14px}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
@@ -4572,6 +4574,7 @@ for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة'
 if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
 if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
+showEndings(s)
 }
 const lessons=[
 ['القصة','١. اختر «جسر الريح» من شريط المشاهد. ٢. غيّر اسم الطائر في النص وشاهد التعديل فورًا. ٣. أضف مشهدًا ثم ارجع للجسر واربطه من قسم القرارات.'],
@@ -5062,13 +5065,36 @@ function roomExercise(s){
  $('roomRestart').onclick=()=>{step=0;refresh()}
  refresh()
 }
+function endingsLesson(){
+ const p=reference()
+ p.name='نهايتا نور'
+ p.findEndings=true
+ p.scenes[0].text='اجمع نهايتين مختلفتين. مع نور نجمة في شباك الصيادين، هل تحررها أم تأخذها في زجاجة؟'
+ return p
+}
+const discoveries=new WeakMap()
+function showEndings(s){
+ if(!playing||project.findEndings!==true)return
+ const endings=project.scenes.filter(item=>!item.choices.length)
+ const found=discoveries.get(project)||new Set()
+ if(!s.choices.length)found.add(s)
+ discoveries.set(project,found)
+ const count=endings.filter(item=>found.has(item)).length
+ const status=el('span',$('title'),' • النهايات '+count+' من '+endings.length)
+ status.id='endingScore'
+ if(s.choices.length)return
+ const message=count===endings.length?'✓ اكتشفت كل النهايات!':
+  s===project.scenes[4]?'جرّب الزجاجة والبيع ثم احتفظ بالبوصلة.':'جرّب تحرير النجمة ومساعدة الطائر ثم أدر المقبض.'
+ el('div',$('dialog'),message).id='endingHint'
+}
 const examples=[
  ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.'],
  ['sea',seaLesson,'صوّر السمكة وارجع باحتياطي هواء.','كل دقيقة في الاختيارات تستهلك وحدة. قارن كلفة طريقين في سجل الاختبار.'],
  ['space',spaceLesson,'اختر مدارًا داخل هامش الإشارة.','قارن نصف القطر بالهدف، واختبر الحد الأقصى المسموح ثم غيّر اختيارات المدار.'],
  ['city',cityLesson,'اجمع ختمين من محطتين مختلفتين.','راجع المكافأة لمرة واحدة في كل محطة ثم اختبر الزيارتين بالترتيب العكسي.'],
  ['ohm',circuitLesson,'غيّر فرق الجهد والمقاومة للوصول إلى ٢ أمبير.','في التجربة ارجع إلى الدائرة واختبر أثر مضاعفة المقاومة. قيم المحاولة مؤقتة.'],
- ['room',roomLesson,'ارسم ثلاثة مستطيلات لتجهيز الغرفة.','اسحب بين العلامتين أو المس الركنين بالتتابع. تُضبط الأشكال على القالب بعد نجاح المحاولة. التصميم الحر في قسم المكان.']
+ ['room',roomLesson,'ارسم ثلاثة مستطيلات لتجهيز الغرفة.','اسحب بين العلامتين أو المس الركنين بالتتابع. تُضبط الأشكال على القالب بعد نجاح المحاولة. التصميم الحر في قسم المكان.'],
+ ['port',endingsLesson,'اكتشف نهايتي قصة نور في جولتين.','كل نهاية تُحسب مرة واحدة في الجلسة. جرّب المسار الآخر بالضغط على البداية. لإعادة العدّ اختر إعادة المثال الأصلي.']
 ]
 function openExamples(){
  const list=$('exampleList')
