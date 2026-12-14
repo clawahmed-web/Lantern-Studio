@@ -4564,6 +4564,7 @@ if(hasTimeline(s)&&!linkedAudio)poseAt(s,s.clipFrom??0,s.clipFrom??0)
 $('actions').replaceChildren()
 for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة').onclick=()=>chooseScene(s,choice)
 if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
+if(s.circuit===true)circuitView(s)
 }
 const lessons=[
 ['القصة','١. اختر «جسر الريح» من شريط المشاهد. ٢. غيّر اسم الطائر في النص وشاهد التعديل فورًا. ٣. أضف مشهدًا ثم ارجع للجسر واربطه من قسم القرارات.'],
@@ -4890,11 +4891,100 @@ function cityLesson(){
  for(const s of scenes)s.scoreName='الأختام'
  return {name:'آخر ترام للمنارة',scenes}
 }
+function circuitLesson(){
+ const lab=scene(['معمل نور','اضبط التيار عند ٢ أمبير لتشغيل منارة الجزيرة. غيّر الجهد أو المقاومة وشاهد قراءة الأميتر.',0,[['شغّل المنارة',1,1]]])
+ Object.assign(lab,{circuit:true,hide:true,motion:0})
+ const question=scene(['ضوء في الضباب','أضاءت المنارة عند ٢ أمبير. لو ضاعفت المقاومة مع ثبات فرق الجهد، فكم تصبح شدة التيار؟',1,[['\u20661 A\u2069',1,2],['\u20664 A\u2069',0,3],['\u20662 A\u2069',0,3]]])
+ const win=scene(['وصل القارب','إجابة صحيحة! عند ثبات فرق الجهد، مضاعفة المقاومة تخفّض التيار للنصف. جرّب ١٢ فولت مع ٦ أوم ثم ١٢ أوم.',2])
+ const retry=scene(['قراءة جديدة','عند ثبات الجهد، التيار يتناسب عكسيًا مع المقاومة. جرّب قسمة ١٢ فولت على ١٢ أوم.',0,[['أحاول تاني',0,1],['أجرّب الدائرة',0,0]]])
+ return {name:'قانون أوم • Ohm’s law',scenes:[lab,question,win,retry]}
+}
+function circuitView(s){
+ const lab=el('div',$('sky'))
+ lab.id='ohmLab'
+ lab.setAttribute('role','group')
+ lab.setAttribute('aria-label','قانون أوم • Ohm’s law')
+ // Only this static template uses HTML. Scene data and measurements use textContent.
+ lab.innerHTML=`
+ <style>
+ #sky:has(#ohmLab){aspect-ratio:auto;height:auto;background:#0c202b}
+ #sky:has(#ohmLab)>:not(#ohmLab){display:none}
+ .play #sky:has(#ohmLab){width:min(760px,96vw);max-height:55dvh;overflow:auto;border-radius:17px}
+ #ohmLab{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(200px,1fr);align-items:center;direction:ltr;gap:14px;padding:18px;background:radial-gradient(circle at 20% 60%,#174452,#0b1b28 65%)}
+ #ohmLab svg{display:block;width:100%;height:auto;max-height:270px;overflow:visible;font:600 16px system-ui}
+ #ohmLab .ohmPanel{direction:rtl;min-width:0}
+ #ohmLab>div{min-width:0}
+ #ohmLab #ohmGoal b{font-size:15px}
+ #actions button:disabled{cursor:not-allowed;opacity:.55}
+ #ohmLab label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;color:#e1f4f3}
+ #ohmLab output{direction:ltr;unicode-bidi:isolate;font:700 16px monospace;color:#ffd18a}
+ #ohmLab input{display:block;direction:ltr;accent-color:#75e4d2;padding:0;margin:2px 0 9px;height:28px}
+ #ohmLab button{padding:4px 10px;font-size:13px}
+ #ohmLab .ohmTrace{stroke-dasharray:4 17;animation:ohmFlow var(--flow,2s) linear infinite}
+ @media(prefers-reduced-motion:reduce){#ohmLab .ohmTrace{animation:none}}
+ @keyframes ohmFlow{to{stroke-dashoffset:-42}}
+ #ohmLab #ohmHint{display:block;margin:8px 0;font-size:14px;color:#bff7e5}
+ #ohmLab #ohmHint[data-ok=true]{color:#ffda83}
+ #ohmLab #ohmReadout{display:block;font-size:15px;text-align:center;color:#75e4d2}
+ #ohmLab #ohmGoal{display:flex;align-items:center;justify-content:space-between;color:#ffd18a}
+ @media(max-width:620px) and (min-height:481px){
+  #ohmLab{grid-template-columns:1fr;gap:6px;padding:12px}
+  #ohmLab svg{max-height:19dvh}
+  #ohmLab input{margin:0;height:25px}
+ }
+ @media(max-height:480px){
+  #ohmLab{gap:8px;padding:8px}
+  #ohmLab svg{max-height:40dvh}
+  #ohmLab input{height:22px;margin:0}
+  .play #sky:has(#ohmLab){max-height:54dvh}
+ }
+ </style>
+ <div>
+ <svg viewBox="0 0 320 205" role="img" aria-label="مصدر مستمر ومقاومة وأميتر على التوالي، سهم التيار من الموجب إلى السالب">
+  <path d="M28 88V38H114m92 0h80v41m0 52v39H28v-60" stroke="#6f9da6" stroke-width="5" fill="none"/>
+  <path class="ohmTrace" d="M28 88V38H114m92 0h80v41m0 52v39H28v-60" stroke="#8bfde0" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M114 38l7 -13 13 26 13 -26 13 26 13 -26 13 26 13 -26 7 13M5 88h46M15 110h26" stroke="#ffd18a" fill="none" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M86 38l-14 -8v16zM146 170l14 -8v16z" fill="#8bfde0"/>
+  <circle cx="286" cy="105" r="26" fill="#1b4651" stroke="#bff8ec" stroke-width="3"/>
+  <g fill="#ffe2ad" text-anchor="middle"><text x="160" y="16">R</text><text x="12" y="79">+</text><text x="12" y="127">−</text><text x="28" y="104">V</text></g>
+  <g fill="#d4fff5" text-anchor="middle"><text x="286" y="111">A</text><text x="158" y="90">I = V / R</text>
+   <text x="158" y="132" id="ohmAmp" font-size="34"></text><text x="158" y="198" font-weight="400">Current • التيار</text>
+  </g>
+ </svg>
+ <output id="ohmReadout" for="ohmV ohmR"></output>
+ </div>
+ <div class="ohmPanel">
+  <label for="ohmV">فرق الجهد • Voltage <output id="ohmVolts" for="ohmV"></output></label>
+  <input id="ohmV" type="range" min="1" max="12" step="1" value="6">
+  <label for="ohmR">المقاومة • Resistance <output id="ohmOhms" for="ohmR"></output></label>
+  <input id="ohmR" type="range" min="1" max="12" step="1" value="6">
+  <div id="ohmGoal"><b>الهدف • <bdi dir="ltr">2 A</bdi></b><button id="ohmReset">إعادة الضبط</button></div>
+  <span role="status" id="ohmHint"></span>
+ </div>`
+ const voltage=$('ohmV'),resistance=$('ohmR'),hint=$('ohmHint')
+ const next=$('actions').querySelector('button')
+ function update(){
+  const v=voltage.valueAsNumber,r=resistance.valueAsNumber
+  const amps=v/r,correct=v===2*r
+  const reading=Number(amps.toFixed(2))+' A'
+  $('ohmVolts').textContent=v+' V';$('ohmOhms').textContent=r+' Ω'
+  $('ohmAmp').textContent=reading
+  $('ohmReadout').textContent=v+' V / '+r+' Ω '+((100*v)%r?'≈':'=')+' '+reading
+  lab.style.setProperty('--flow',Math.max(.4,2/amps)+'s')
+  hint.dataset.ok=correct
+  hint.textContent=correct?'وصلت إلى الهدف! اضغط «شغّل المنارة».':amps<2?'التيار أقل من المطلوب. زِد الجهد أو قلّل المقاومة.':'التيار أكبر من المطلوب. قلّل الجهد أو زِد المقاومة.'
+  if(next&&s.choices.length)next.disabled=!correct
+ }
+ voltage.oninput=resistance.oninput=update
+ $('ohmReset').onclick=()=>{voltage.value=6;resistance.value=6;update()}
+ update()
+}
 const examples=[
  ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.'],
  ['sea',seaLesson,'صوّر السمكة وارجع باحتياطي هواء.','كل دقيقة في الاختيارات تستهلك وحدة. قارن كلفة طريقين في سجل الاختبار.'],
  ['space',spaceLesson,'اختر مدارًا داخل هامش الإشارة.','قارن نصف القطر بالهدف، واختبر الحد الأقصى المسموح ثم غيّر اختيارات المدار.'],
- ['city',cityLesson,'اجمع ختمين من محطتين مختلفتين.','راجع المكافأة لمرة واحدة في كل محطة ثم اختبر الزيارتين بالترتيب العكسي.']
+ ['city',cityLesson,'اجمع ختمين من محطتين مختلفتين.','راجع المكافأة لمرة واحدة في كل محطة ثم اختبر الزيارتين بالترتيب العكسي.'],
+ ['ohm',circuitLesson,'غيّر فرق الجهد والمقاومة للوصول إلى ٢ أمبير.','في التجربة ارجع إلى الدائرة واختبر أثر مضاعفة المقاومة. قيم المحاولة مؤقتة.']
 ]
 function openExamples(){
  const list=$('exampleList')
@@ -5450,6 +5540,7 @@ function ringDecision(kind){
 }
 function chooseScene(s,choice){
  if(current()!==s||pendingScene||!choice)return
+ if(s.circuit===true&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
  const decisionIndex=s.choices.indexOf(choice)
  const effect=success=>ringDecision((success?s.winFx:s.failFx)?.[decisionIndex])
  const keyMode=s.keyModes?.[decisionIndex]
