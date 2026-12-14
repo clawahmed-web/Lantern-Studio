@@ -4035,9 +4035,20 @@ function field(name,obj,key,type='text'){
  a.value=obj[key];a.oninput=()=>{obj[key]=list||type==='number'||type==='range'?Number(a.value)||0:a.value;persist();draw();strip()}
 }
 function media(label,key){
- let a=el('input',el('label',p,label));a.type='file';a.accept=key==='sound'?'audio/*':'image/*'
+ let a=el('input',el('label',p,label));a.type='file';a.dataset.media=key;a.accept=key==='sound'?'audio/*':'image/*'
  a.onchange=()=>{let file=a.files[0];if(!file)return;if(!file.type.startsWith(a.accept.split('*')[0])||file.size>20000000)return alert('اختر ملف مناسب حتى 20 ميجا')
- let r=new FileReader();r.onload=()=>{s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
+ let r=new FileReader()
+ r.onerror=()=>$('msg').textContent='تعذّر قراءة الملف'
+ r.onload=async()=>{
+  if(key!=='sound'){
+   const img=new Image();img.src=r.result
+   try{await img.decode()}catch{$('msg').textContent='صورة تالفة • احتفظنا بالنسخة السابقة';return}
+   if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>24000000){
+    $('msg').textContent='اختَر صورة حتى 24 مليون بكسل';return
+   }
+  }
+  if(!a.isConnected||s!==current()||file!==a.files[0])return
+  s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
  if(s[key])button('إزالة '+label,()=>{s[key]='';persist();render()})
 }
 const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
