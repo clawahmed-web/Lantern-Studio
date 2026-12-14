@@ -4421,11 +4421,34 @@ function keyPanel(props,s,actor){
  duration.onchange=()=>{actor.interval=+duration.value;persist();draw()}
  const add=el('button',props,'＋ سجّل الوضع')
  add.className='recordPose'
- add.onclick=()=>{
+ const list=el('div',props)
+ function capture(){
   const {x,y,size,yaw=0,lift=0}=actor
-  ;(actor.keys??=[]).push({x,y,size,yaw,lift})
-  count.textContent='الأوضاع المسجلة • '+actor.keys.length
-  persist()
+  return {x,y,size,yaw,lift}
+ }
+ function refresh(){
+  list.replaceChildren()
+  const frames=actor.keys||[]
+  count.textContent='سجّل وضعين أو أكتر ثم عاين الحركة • '+frames.length
+  frames.forEach((pose,i)=>{
+   const row=el('div',list);row.className='row poseRow'
+   el('small',row,'وضع '+(i+1)+' • '+Math.round(pose.x)+'، '+Math.round(pose.y))
+   function action(label,fn,disabled=false){
+    const btn=el('button',row,label)
+    btn.disabled=disabled
+    btn.onclick=()=>{fn();persist();draw();refresh()}
+   }
+   action('استدعاء',()=>{for(const k of Object.keys(capture()))actor[k]=pose[k];render()})
+   action('تحديث',()=>frames[i]=capture())
+   action('تقديم',()=>frames.splice(i-1,0,frames.splice(i,1)[0]),i===0)
+   action('تأخير',()=>frames.splice(i+1,0,frames.splice(i,1)[0]),i===frames.length-1)
+   action('حذف الوضع',()=>frames.splice(i,1))
+  })
+ }
+ refresh()
+ add.onclick=()=>{
+  ;(actor.keys??=[]).push(capture())
+  persist();draw();refresh()
  }
  const preview=el('button',props,'معاينة الحركة')
  preview.className='previewTrack'
@@ -4433,7 +4456,7 @@ function keyPanel(props,s,actor){
  el('button',props,'إيقاف واستعادة').onclick=()=>draw()
  el('button',props,'حذف آخر وضع').onclick=()=>{
   actor.keys?.pop();persist();draw()
-  count.textContent='الأوضاع المسجلة • '+(actor.keys?.length||0)
+  refresh()
  }
 }
 function validCast(arr){
