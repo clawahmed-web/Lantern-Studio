@@ -351,5 +351,18 @@ export function theater(scene,dirty) {
     seats.children[2].visible=z<74
     backdrop.visible=rear.visible=!plan && z>-18
   }
-  return {light,curtain,highlight,adapt,floor,ready:()=>!!skyMaterial.map}
+  function tune(options){
+    const {power,gel,azimuth,spotX,spotZ,brightness}=options
+    const intensity=power/100
+    amb.intensity*=intensity;key.intensity*=intensity;front.intensity*=intensity;rim.intensity*=intensity
+    skyMaterial.color.multiplyScalar(intensity)
+    if(gel){key.color.set(gel);beam.color.set(gel);glow.color.set(gel);spot.color.set(gel);lens.color.set(gel)}
+    if(azimuth!=null)key.position.set(48*Math.sin(azimuth*Math.PI/180),42,48*Math.cos(azimuth*Math.PI/180))
+    if(brightness!=null){
+     highlight(brightness>0,spotX,spotZ)
+     spot.intensity=brightness*35
+    }
+    dirty(true)
+  }
+  return {light,tune,curtain,highlight,adapt,floor,ready:()=>!!skyMaterial.map}
 }
