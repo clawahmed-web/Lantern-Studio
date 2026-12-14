@@ -5164,7 +5164,7 @@ chapter('المراجعة والتسليم','city',[
  'توافر أصوات الجهاز يختلف من هاتف لآخر. ضمّن تسجيلًا إذا كان صوت الراوي جزءًا أساسيًا من القصة.',()=>$('audioReport')?.textContent.includes('تم فحص')],
  [4,'سجّل نتيجة الاختبار','جرّب قرارين ثم راجع آخر قرار.',[
  'ابدأ العرض وحرّر النجمة ثم ساعد الطائر. اضغط «الرجوع للمحرر» وافتح التسليم.',
- 'افتح «سجل الاختبار» وقارن الرصيد قبل القرار وبعده، ثم راجع الوجهة التي وصل إليها اللاعب.',
+ 'جرّب «تطبيقات الدليل» ثم «تفاعل الترسيب». اختَر توقّعًا وراجع الراسب والوجهة في «سجل الاختبار».',
  'تقدر تمسح السجل يدويًا قبل اختبار جديد. يسجل المحرر حتى ٢٠٠ قرار، والعرض المصدّر لا يسجل قرارات الجمهور.'],
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
@@ -5365,6 +5365,49 @@ function cityLesson(){
  for(const s of scenes)s.scoreName='الأختام'
  return {name:'آخر ترام للمنارة',scenes}
 }
+function chemistryArt(after){
+ const glass=(x,label,cloudy)=>`<g transform="translate(${x} 0)">
+  <ellipse cy="339" rx="102" ry="13" fill="#020f1b" opacity=".52"/>
+  <path d="M-75 144H75V311Q75 334 0 334T-75 311Z" fill="url(#glass)" stroke="#acf5ff" stroke-width="2"/>
+  ${label==='?'?'<text y="274" font-size="62" fill="#fff0cb">?</text>':`<path d="M-70 ${cloudy?219:270}q70 -18 140 0V308Q70 327 0 327T-70 308Z" fill="url(#${cloudy?'cloud':'clear'})"/>
+  <ellipse cy="${cloudy?219:270}" rx="70" ry="10" stroke="#abebe8" fill="${cloudy?'#ecf5f5':'#4fa6b9'}" fill-opacity=".64"/>`}
+  ${cloudy?`<path d="M-69 298Q-47 292 -29 297T6 295Q30 288 69 299V309Q69 327 0 327T-69 309Z" fill="#fffefa"/>
+  ${repeat(60,i=>'<circle cx="'+((i*41+i*i*7)%126-63)+'" cy="'+(230+(i*31+i*i*5)%69)+'" r="'+(i%3+1)+'" fill="#fff" opacity=".74"/>')}`:''}
+  <path d="M-62 154V306M64 156V307" stroke="#e1ffff" opacity=".52" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cy="144" rx="80" ry="12" stroke="#b7eef4" stroke-width="3" fill="#bcebf0" fill-opacity=".09"/>
+  ${repeat(6,i=>'<path d="M-52 '+(186+18*i)+'h'+(i%2?10:20)+'" stroke="#c6faf5" stroke-width="2"/>')}
+  <text y="374" fill="#ffdf9d" font-size="24" font-weight="bold">${label==='?'?'':label}</text>
+ </g>`
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480">
+ <defs>
+  <radialGradient id="lab" cx=".5" cy=".5" r=".7"><stop stop-color="#19475a"/><stop offset="1" stop-color="#081523"/></radialGradient>
+  <linearGradient id="glass"><stop stop-color="#91d9df" stop-opacity=".38"/><stop offset=".4" stop-color="#a3e7f2" stop-opacity=".04"/><stop offset=".83" stop-color="#dbffff" stop-opacity=".11"/><stop offset="1" stop-color="#c4ffff" stop-opacity=".4"/></linearGradient>
+  <linearGradient id="clear" x2="0" y2="1"><stop stop-color="#76dce6" stop-opacity=".22"/><stop offset="1" stop-color="#7fdbeb" stop-opacity=".45"/></linearGradient>
+  <linearGradient id="cloud" x2="0" y2="1"><stop stop-color="#eaf4fb" stop-opacity=".63"/><stop offset="1" stop-color="#fafafa"/></linearGradient>
+  <pattern id="labgrid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M0 42V0H42" fill="none" stroke="#87cacc" stroke-opacity=".1"/></pattern>
+ </defs>
+ <rect width="900" height="480" fill="url(#lab)"/><rect width="900" height="289" fill="url(#labgrid)"/>
+ <path d="M0 290H900V480H0Z" fill="#081a29" opacity=".65"/><path d="M0 290H900" stroke="#89ced6" opacity=".38"/>
+ <g text-anchor="middle" font-family="Arial, sans-serif">
+ <text x="450" y="87" font-size="30" font-weight="bold" fill="#f2fbff" direction="rtl">${after?'تكوّن راسب أبيض من كلوريد الفضة':'محلولان شفّافان بلا لون'}</text>
+ ${glass(177,'AgNO₃ (aq)',false)}${glass(426,'NaCl (aq)',false)}${glass(723,after?'AgCl (s)':'?',after)}
+ <path d="M287 236h30m-15 -15v30M539 236h58m-14 -13 14 13-14 13" fill="none" stroke="#ffcf88" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="450" y="418" font-size="25" fill="#99f3de" font-weight="bold">${after?'Ag⁺ (aq) + Cl⁻ (aq) → AgCl (s) ↓':'AgNO₃ (aq) + NaCl (aq) → ?'}</text>
+ </g></svg>`
+}
+function chemistryLesson(){
+ const art=[false,true].map(state=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(chemistryArt(state)))
+ function slide(name,text,choices,after=true){
+  return Object.assign(scene([name,text,0,choices]),{hide:true,motion:0,fit:1,bg:art[+after]})
+ }
+ return {name:'الكيمياء • تفاعل الترسيب',scenes:[
+  slide('التوقّع','ماذا تتوقع عند جمع محلول نترات الفضة ومحلول كلوريد الصوديوم؟ اختر توقّعك لمشاهدة النتيجة.',[['يتكوّن راسب',1,1],['يبقى المحلول صافيًا',0,2]],false),
+  slide('الملاحظة','توقّع صحيح. ظهر راسب أبيض في الكأس الثالثة. ما الأيونان اللذان كوّنا الراسب؟',[['الفضة والكلوريد',1,3],['الصوديوم والنترات',0,4]]),
+  slide('راجع توقّعك','لاحظ العكارة وتجمّع الراسب الأبيض في القاع. كلوريد الفضة شحيح الذوبان في الماء.',[['أعيد التوقّع',0,0]]),
+  slide('المعادلة الأيونية','صح! اتحد أيون الفضة وأيون الكلوريد بنسبة ١ إلى ١. يظل أيونا الصوديوم والنترات في المحلول.',[]),
+  slide('الأيونات المتفرجة','يظل أيونا الصوديوم والنترات ذائبين. ارجع إلى المعادلة الأيونية أسفل الكؤوس.',[['أحاول تاني',0,1]])
+ ]}
+}
 function circuitLesson(){
  const lab=scene(['معمل نور','اضبط التيار عند ٢ أمبير لتشغيل منارة الجزيرة. غيّر الجهد أو المقاومة وشاهد قراءة الأميتر.',0,[['شغّل المنارة',1,1]]])
  Object.assign(lab,{circuit:true,hide:true,motion:0})
@@ -5559,6 +5602,7 @@ function showEndings(s){
 }
 /*author*/
 const examples=[
+ ['precipitation',chemistryLesson,'توقّع نتيجة خلط محلولين ثم حدّد الأيونات المكوّنة للراسب.','لاحظ الفرق بين الكأسين الشفافتين والكأس الثالثة. جرّب الفرعين واقرأ المعادلة الأيونية.'],
  ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.'],
  ['sea',seaLesson,'صوّر السمكة وارجع باحتياطي هواء.','كل دقيقة في الاختيارات تستهلك وحدة. قارن كلفة طريقين في سجل الاختبار.'],
  ['space',spaceLesson,'اختر مدارًا داخل هامش الإشارة.','قارن نصف القطر بالهدف، واختبر الحد الأقصى المسموح ثم غيّر اختيارات المدار.'],
@@ -5574,7 +5618,7 @@ function openExamples(){
   const tile=el('button',list)
   tile.dataset.example=id
   const thumb=el('div',tile)
-  thumb.innerHTML=art(1,id,50)
+  thumb.innerHTML=id==='precipitation'?chemistryArt(true):art(1,id,50)
   thumb.setAttribute('aria-hidden','true')
   el('b',tile,make().name)
   el('small',tile,goal)
