@@ -4403,6 +4403,11 @@ function runTrack(s,only){
 function keyPanel(props,s,actor){
  const keys=actor.keys||[]
  const count=el('small',props,'سجّل وضعين أو أكتر ثم عاين الحركة • '+keys.length)
+ const duration=el('select',el('label',props,'المدة بين كل وضعين • بالثواني'))
+ duration.className='keyTime'
+ for(const ms of [250,500,1000,1500,2000,3000,5000,10000])duration.add(new Option(String(ms/1000),ms))
+ duration.value=actor.interval||1000
+ duration.onchange=()=>{actor.interval=+duration.value;persist();draw()}
  const add=el('button',props,'＋ سجّل الوضع')
  add.className='recordPose'
  add.onclick=()=>{
@@ -4421,7 +4426,7 @@ function keyPanel(props,s,actor){
  }
 }
 function validCast(arr){
- return arr==null||Array.isArray(arr)&&arr.every(a=>a&&(a.keys==null||Array.isArray(a.keys)&&a.keys.every(k=>k&&["x","y","size","yaw","lift"].every(n=>Number.isFinite(k[n]))))&&(!a.obj||validModel(a.obj))&&[a.yaw,a.lift].every(v=>v==null||Number.isFinite(v))&&typeof a.id==='string'&&typeof a.name==='string'&&typeof a.src==='string'&&a.src.startsWith('data:image/')&&[a.x,a.y,a.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100))
+ return arr==null||Array.isArray(arr)&&arr.every(a=>a&&(a.interval==null||[250,500,1000,1500,2000,3000,5000,10000].includes(a.interval))&&(a.keys==null||Array.isArray(a.keys)&&a.keys.every(k=>k&&["x","y","size","yaw","lift"].every(n=>Number.isFinite(k[n]))))&&(!a.obj||validModel(a.obj))&&[a.yaw,a.lift].every(v=>v==null||Number.isFinite(v))&&typeof a.id==='string'&&typeof a.name==='string'&&typeof a.src==='string'&&a.src.startsWith('data:image/')&&[a.x,a.y,a.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100))
 }
 function showCast(s){
  const actors=s.cast||[],in3D=spatial(s)&&stage3?.canvas.parentNode===$('sky')
