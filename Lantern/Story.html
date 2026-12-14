@@ -4227,7 +4227,10 @@ function layerView(s,front){
   if(l.front!==front||l.hidden)continue
   const img=el('img',$('sky'))
   img.src=l.src;img.draggable=false;img.alt=l.name;img.className='prop';img.dataset.layer=l.id
-  const place=()=>{img.style.left=l.x+'%';img.style.top=l.y+'%';img.style.height=l.size+'%'}
+  const place=()=>{
+   img.style.transformOrigin=l.pivot===1?'50% 100%':'50% 50%'
+   img.style.transform='translate(-50%,'+(l.pivot===1?'-100%':'-50%')+') rotate('+((l.rotation??50)-50)*3.6+'deg)'
+   img.style.left=l.x+'%';img.style.top=l.y+'%';img.style.height=l.size+'%'}
   place()
   img.style.opacity=Math.max(0,Math.min(100,l.opacity??100))/100
   if(playing||brush||l.locked){img.style.pointerEvents='none';continue}
@@ -4290,7 +4293,10 @@ function layersPanel(p,s,field,button){
  }
  button('تقديم طبقة',()=>moveBy(1));p.lastChild.id='raise';p.lastChild.disabled=list.at(-1)===l
  button('تأخير طبقة',()=>moveBy(-1));p.lastChild.id='lower';p.lastChild.disabled=list[0]===l
- field('حجم الديكور',l,'size','range')
+ l.pivot??=0;l.rotation??=50
+ field('نقطة الارتكاز',l,'pivot',['المركز','القاعدة']);p.lastChild.querySelector('select').id='pivot'
+ field('زاوية الدوران',l,'rotation','range')
+ field('حجم الديكور',l,'size','range');p.lastChild.querySelector('input').id='propSize'
  l.opacity??=100;field('شفافية الطبقة • ١٠٠ ظهور كامل',l,'opacity','range');p.lastChild.querySelector('input').id='opacity'
  button('حذف الطبقة',()=>{if(confirm('حذف هذه الطبقة؟')){list.splice(list.indexOf(l),1);persist();render()}})
  el('hr',p)
