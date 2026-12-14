@@ -4672,46 +4672,7 @@ function dialogueText(s){
  const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
 }
-function dialoguePanel(p,s){
- const box=el('div',p)
- box.id='dialogueEditor'
- el('h3',box,'حوار المشهد')
- el('small',box,'عند ضبط التوقيت تظهر السطور المؤقتة فقط أثناء التسجيل. اكتب الترجمة بنفسك، والراوي يقرأ النص الأصلي.')
- el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
- const lines=s.lines||[]
- function save(){stop();scheduleSave()}
- lines.forEach((l,i)=>{
-  const row=el('div',box)
-  row.className='lineRow'
-  for(const [key,title] of [['speaker','المتحدث'],['text','الجملة']]){
-   const input=el(key==='text'?'textarea':'input',el('label',row,title))
-   input.value=l[key]
-   input.oninput=()=>{l[key]=input.value;save()}
-  }
-  const tr=el('input',el('label',row,'الترجمة • اختيارية'))
-  tr.className='translation';tr.dir='auto';tr.value=l.translation||''
-  tr.oninput=()=>{l.translation=tr.value;save()}
-  const time=el('input',el('label',row,'بداية السطر بالثواني من التسجيل الأصلي'))
-  time.type='number';time.className='cueTime';time.min=0;time.step=.1;time.value=l.at??''
-  time.onchange=()=>{
-   if(time.value===''||time.valueAsNumber<0){delete l.at;time.value=''}
-   else l.at=time.valueAsNumber
-   save()
-  }
-  for(const [label,step] of [['تقديم',-1],['تأخير',1],['حذف',0]]){
-   const b=el('button',row,label)
-   b.disabled=i+step<0||i+step>=lines.length
-   b.onclick=()=>{
-    lines.splice(i,1)
-    if(step)lines.splice(i+step,0,l)
-    save();edit()
-   }
-  }
- })
- const add=el('button',box,'＋ سطر حوار')
- add.id='addLine'
- add.onclick=()=>{(s.lines??=[]).push({speaker:'',text:''});persist();edit();$('dialogueEditor').querySelector('.lineRow:last-of-type input')?.focus()}
-}
+
 function voicesFor(s){
  const lang=s.voiceLang==='en'?'en':'ar'
  return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
