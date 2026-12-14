@@ -10,8 +10,32 @@ window.makeStage=()=>{
  const renderer=new T.WebGLRenderer({antialias:true}),canvas=renderer.domElement
  renderer.setSize(1440,768,false)
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(19,1.875,.1,350)
- let pending=false,zoom=1
- function paint(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;renderer.render(scene,cam)})}}
+ let pending=null,dirty=false,inView=true,draws=0
+ function visible(){return !document.hidden&&inView&&canvas.isConnected}
+ function requestPaint(){
+  if(pending!==null||!dirty||!visible())return
+  pending=requestAnimationFrame(now=>{
+   pending=null
+   if(!visible())return
+   dirty=false
+   renderer.render(scene,cam)
+   draws++
+   canvas.dispatchEvent(new Event('painted'))
+  })
+ }
+ function paint(){dirty=true;requestPaint()}
+ function visibility(){
+  if(visible())requestPaint()
+  else if(pending!==null){cancelAnimationFrame(pending);pending=null}
+ }
+ document.addEventListener('visibilitychange',visibility)
+ if(window.IntersectionObserver){
+  const observer=new IntersectionObserver(entries=>{
+   inView=entries.at(-1).isIntersecting
+   visibility()
+  })
+  observer.observe(canvas)
+ }
  const stage=theater(scene,paint)
  let sea,activePlace=null
  const loadedPlaces=new Map()
@@ -75,7 +99,7 @@ window.makeStage=()=>{
     texture.colorSpace=T.SRGBColorSpace;card.material.map=texture;card.material.needsUpdate=true
    }
    if(a.obj)card.material.color.set(/^#[0-9a-f]{6}$/i.test(a.tint)?a.tint:0xffb260)
-   c.data=a
+   c.data=a;c.previousPose=null
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
    const h=a.size*.36
    group.position.set((a.x-50)*.65,0,z)
@@ -100,6 +124,7 @@ window.makeStage=()=>{
  function change(key,value){
   if(!selected)return
   const {group,data,card,aspect,shade}=selected
+  selected.previousPose=null
   data[key]=value
   if(key==='x'||key==='y'){
    group.position.x=(data.x-50)*.65
@@ -160,6 +185,7 @@ window.makeStage=()=>{
   if(!hit)return
   hit.add(grab.offset)
   if(Math.hypot(e.clientX-grab.x,e.clientY-grab.y)>6)grab.dragged=true
+  selected.previousPose=null
   const {group,data}=selected
   group.position.x=T.MathUtils.clamp(hit.x,-30,30)
   group.position.z=T.MathUtils.clamp(hit.z,-12.8,16)
@@ -214,6 +240,10 @@ window.makeStage=()=>{
  function frame(id,a){
   const c=cast.get(id)
   if(!c)return
+  // Repeated end poses during a longer narration need no further GPU work.
+  const prev=c.previousPose
+  if(prev&&prev.x===a.x&&prev.y===a.y&&prev.yaw===a.yaw&&prev.lift===a.lift&&prev.size===a.size)return
+  c.previousPose={...a}
   const h=a.size*.36
   c.group.position.set((a.x-50)*.65,0,Math.max(-14,Math.min(16,(a.y-81)*1.6)))
   c.group.rotation.y=a.yaw*Math.PI/180
@@ -223,7 +253,7 @@ window.makeStage=()=>{
   c.shade.material.opacity=.9/(1+a.lift)
   paint()
  }
- return {canvas,frame,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+ return {canvas,drawCount:()=>draws,frame,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
   if(activePlace)activePlace.root.visible=false
   activePlace=null
