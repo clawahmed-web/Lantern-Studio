@@ -208,7 +208,19 @@ window.makeStage=()=>{
   for(const c of cast.values())if(!c.obj)c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
- return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+ function frame(id,a){
+  const c=cast.get(id)
+  if(!c)return
+  const h=a.size*.36
+  c.group.position.set((a.x-50)*.65,0,Math.max(-14,Math.min(16,(a.y-81)*1.6)))
+  c.group.rotation.y=a.yaw*Math.PI/180
+  c.card.position.y=h/2+a.lift
+  c.card.scale.set(h*(c.aspect||.5),h,c.obj?h:1)
+  c.shade.scale.x=c.card.scale.x*1.4
+  c.shade.material.opacity=.9/(1+a.lift)
+  paint()
+ }
+ return {canvas,frame,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
   if(activePlace)activePlace.root.visible=false
   activePlace=null
