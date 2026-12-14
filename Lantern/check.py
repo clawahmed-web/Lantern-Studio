@@ -20,6 +20,12 @@ with sync_playwright() as w:
  assert p.locator('#strip .thumb').count()==7
  p.keyboard.press('Tab')
  assert p.evaluate("getComputedStyle(document.activeElement).outlineStyle=='solid'")
+ p.locator('#strip button').nth(2).click()
+ p.locator('#quick button').nth(3).click()
+ assert p.evaluate('playing&&idx===2') and not p.locator('#quick').is_visible()
+ p.locator('#actions button').first.click();p.locator('#run').click()
+ assert p.evaluate('!playing&&idx===2')
+ p.evaluate('start()')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
