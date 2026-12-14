@@ -4,11 +4,14 @@ import {place} from './places.js'
 import {reef} from './reef.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import * as T from 'three'
-import {lamp,fence} from './london.js'
-import {chest} from './interior.js'
+import {lamp,fence,gifts} from './london.js'
+import {chest,chair,desk} from './interior.js'
 import {theater,radialMap} from './theater.js'
 window.makeStage=()=>{
  const renderer=new T.WebGLRenderer({antialias:true}),canvas=renderer.domElement
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFSoftShadowMap
+ renderer.shadowMap.autoUpdate=false
  const resolution=quality(renderer)
  let lastDrawEnd=null
  function setQuality(mode){if(resolution.select(mode))paint()}
@@ -44,18 +47,48 @@ window.makeStage=()=>{
   })
   observer.observe(canvas)
  }
- const stage=theater(scene,paint)
+ function shadowPaint(){renderer.shadowMap.needsUpdate=true;paint()}
+ const stage=theater(scene,shadows=>shadows?shadowPaint():paint())
  let sea,activePlace=null
  const loadedPlaces=new Map()
  const decor=new T.Group();scene.add(decor)
- for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
-  const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
- }
+ // Keep the first five slots stable for existing projects.
+ const contact=radialMap([[0,1],[.4,.86],[.62,.57],[.8,.2],[1,0]])
+ const catalog=[
+  [lamp,'الفانوس الأيسر',-19,-4,0,3,2.5],[lamp,'الفانوس الأيمن',19,-5,0,3,2.5],
+  [fence,'السياج الأيسر',-23,-7,12,11,2],[fence,'السياج الأيمن',23,-8,-12,11,2],
+  [chest,'الصندوق',-14,6,10,8,5],[chair,'الكرسي الوثير',11,4,-27,8,6],
+  [desk,'مكتب الحسابات',-11,2,9,15,8],[gifts,'هدايا العيد',17,6,-12,7,5]
+ ]
  let props=[]
- const stageProps=decor.children.map((group,i)=>({
-  group,base:group.position.clone(),yaw:group.rotation.y*180/Math.PI,id:'prop-'+i,
-  name:['الفانوس الأيسر','الفانوس الأيمن','السياج الأيسر','السياج الأيمن','الصندوق'][i]
- }))
+ const stageProps=catalog.map(([make,name,x,z,yaw,w,d],i)=>{
+  const group=new T.Group()
+  const shade=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({
+   color:0x100707,transparent:true,map:contact,opacity:.83,depthWrite:false}))
+  shade.rotation.x=-Math.PI/2;shade.position.y=.022
+  shade.raycast=()=>{}
+  decor.add(group,shade)
+  return {group,shade,make,base:new T.Vector3(x,0,z),yaw,id:'prop-'+i,name,hidden:i>=5}
+ })
+ function setProp(p){
+  const {group,data}=p
+  if(p.make&&!data.hidden){
+   if(!group.children.length)group.add(p.make())
+  }
+  group.position.set((data.x-50)*.65,data.lift,(data.y-81)*1.6)
+  group.rotation.y=data.yaw*Math.PI/180
+  group.scale.setScalar(data.size/50)
+  group.visible=!data.hidden
+  if(p.shade){
+   const shadow=p.shade
+   shadow.visible=group.visible
+   shadow.position.set(group.position.x,.022,group.position.z)
+   shadow.scale.copy(group.scale)
+   shadow.rotation.z=group.rotation.y
+   shadow.material.opacity=.83/(1+Math.max(data.lift,0))
+   shadowPaint()
+  }
+ }
  function furniture(s){
   if(!props.length)return []
   const field=decor.visible?'furniture':activePlace?'items_'+canvas.dataset.world:'fish'
@@ -65,10 +98,9 @@ window.makeStage=()=>{
    const old=values[i]||{}
    const num=(k,f)=>Number.isFinite(old[k])?old[k]:f
    const data={id:p.id,name:p.name,x:num('x',50+p.base.x/.65),y:num('y',81+p.base.z/1.6),
-    size:num('size',(p.scale||1)*50),lift:num('lift',p.base.y),yaw:num('yaw',p.yaw),hidden:!!old.hidden}
+    size:num('size',(p.scale||1)*50),lift:num('lift',p.base.y),yaw:num('yaw',p.yaw),hidden:old.hidden??!!p.hidden}
    values[i]=p.data=data
-   p.group.position.set((data.x-50)*.65,data.lift,(data.y-81)*1.6)
-   p.group.rotation.y=data.yaw*Math.PI/180;p.group.scale.setScalar(data.size/50);p.group.visible=!data.hidden
+   setProp(p)
    return data
   })
  }
@@ -149,16 +181,17 @@ window.makeStage=()=>{
   const {group,data,card,aspect,shade}=selected
   selected.previousPose=null
   data[key]=value
+  if(!card){
+   setProp(selected)
+   select(selected)
+   return
+  }
   if(key==='x'||key==='y'){
    group.position.x=(data.x-50)*.65
    group.position.z=(data.y-81)*1.6
    select(selected);return
   }
   group.rotation.y=(+data.yaw||0)*Math.PI/180
-  if(!card){
-   group.scale.setScalar(data.size/50);group.position.y=data.lift;group.visible=!data.hidden
-   paint();return
-  }
   const h=data.size*castUnit
   card.scale.set(h*(aspect||.5),h,card.material.isMeshStandardMaterial?h:1);card.position.y=h/2+(+data.lift||0)
   shade.scale.x=card.scale.x*1.4
@@ -213,6 +246,7 @@ window.makeStage=()=>{
   group.position.x=T.MathUtils.clamp(hit.x,-30,30)
   group.position.z=T.MathUtils.clamp(hit.z,-12.8,16)
   data.x=50+group.position.x/.65;data.y=81+group.position.z/1.6
+  if(selected.shade&&!selected.card)setProp(selected)
   select(selected)
  },true)
  function end(e){
@@ -233,8 +267,24 @@ window.makeStage=()=>{
   paint()
  }
  function preset(id){
-  orbit.target.set(0,id==='inside'?7:11,0)
-  cam.position.fromArray(({front:[0,20,107],side:[65,30,68],top:[0,96,1],inside:[0,10,32]})[id])
+  const views={front:[0,.088,106,10.3],wide:[0,.153,128,9.1],left:[-.53,.23,102,9.1],
+   side:[.53,.23,102,9.1],stage:[0,.185,75,8]}
+  if(id==='chair'){
+   const seat=stageProps[5]
+   if(!decor.visible||!seat.group.visible)return
+   const unit=Math.max(.55,seat.group.scale.y)
+   orbit.target.copy(seat.group.position)
+   orbit.target.y+=4*unit
+   const a=seat.group.rotation.y+.68
+   cam.position.set(Math.sin(a)*33,8,Math.cos(a)*33).multiplyScalar(unit).add(orbit.target)
+  }else if(Object.hasOwn(views,id)&&(canvas.dataset.world==='stage'||!canvas.dataset.world)){
+   const [angle,tilt,r,y]=views[id]
+   orbit.target.set(0,y,0)
+   cam.position.setFromSphericalCoords(r,Math.PI/2-tilt,angle).add(orbit.target)
+  }else{
+   orbit.target.set(0,id==='inside'?7:11,0)
+   cam.position.fromArray(({front:[0,20,107],side:[65,30,68],top:[0,96,1],inside:[0,10,32]})[id]||[0,20,107])
+  }
   orbit.update();view()
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
