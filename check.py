@@ -187,6 +187,11 @@ with sync_playwright() as w:
   assert p.evaluate('current().lighting.power===65')
   p.click('#lightKnobs button')
   assert p.evaluate('!current().lighting')
+  p.click('#holdShot')
+  p.locator('#angles button').nth(1).click()
+  assert abs(int(c.get_attribute('data-angle')))>20
+  p.click('#undoShot')
+  assert int(c.get_attribute('data-angle'))==0
   p.evaluate("Object.assign(current().cast[0],{x:50,yaw:0,lift:0,size:40});draw()")
  p.goto(url+'Studio.html')
  p.evaluate("current().world='stage';current().hide=true;current().cast=[{name:'Test',id:'test',x:50,y:81,size:40,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"200\"><rect width=\"100\" height=\"200\"/></svg>')}];render()")

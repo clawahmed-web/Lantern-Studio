@@ -165,6 +165,15 @@ window.makeStage=()=>{
   orbit.update();view()
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
+ function snapshot(){
+  return {eye:cam.position.toArray(),target:orbit.target.toArray()}
+ }
+ function recall(v){
+  if(![v?.eye,v?.target].every(arr=>Array.isArray(arr)&&arr.length===3&&arr.every(n=>Number.isFinite(n)&&Math.abs(n)<500)))return preset('front')
+  cam.position.fromArray(v.eye);orbit.target.fromArray(v.target)
+  if(orbit.target.distanceTo(cam.position)<1)return preset('front')
+  orbit.update();view()
+ }
  preset('front')
  function lighting(s){
   const settings=s.lighting||{}
@@ -178,7 +187,7 @@ window.makeStage=()=>{
   for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
- return {canvas,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
+ return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
