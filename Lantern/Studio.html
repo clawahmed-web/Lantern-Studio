@@ -31,6 +31,7 @@ body:not([data-mode=guided]) #guide{display:none}
 @media(max-width:850px){#mode{width:auto;margin:0 0 6px}}
 #sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#sets button{margin:0;padding:4px;font-size:13px}#sets svg{display:block;width:100%;height:auto;border-radius:6px}#sets button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 @keyframes rise{from{transform:translateY(480px)}to{transform:translateY(-480px)}}#sky .bubble{animation:rise 13s linear infinite}@media(prefers-reduced-motion:reduce){#sky .bubble{animation:none}}
+@keyframes orbit{to{transform:rotate(360deg)}}#strip svg *,#sets svg *{animation:none!important}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -80,6 +81,16 @@ worlds.sea=['تحت البحر',v=>`
  <path fill="#082644" d="M0 250Q210 455 540 342T900 250V480H0Z"/>
  <path fill="#235273" d="M0 355Q333 320 500 401T900 358V480H0Z"/>
  ${repeat(20,i=>`<g transform="translate(${i%2?900-i*10:i*10} 484) scale(${.4+i%6*.2})"><path stroke="${['#df6468','#147074','#f19c72'][i%3]}" stroke-width="12" stroke-linecap="round" fill="none" d="M0 0Q25 -77 0 -130 M7 -60Q-34 -70 -35 -105M9 -40Q40 -54 36 -102"/></g>`)}`,['#1bcaca','#071e46'],'عدد الأسماك']
+worlds.space=['الفضاء',v=>`
+ ${repeat(190,i=>`<circle cx="${i*167%908}" cy="${i*i*41%481}" r="${.55+i%4*.35}" fill="#fff8db" opacity="${.2+i%5*.17}"/>`)}
+ <g transform="translate(583 199) rotate(-19)">
+ <circle r="129" fill="#e19696" opacity=".13"/><circle r="118" fill="#da7568"/>
+ <path fill="#ffa782" d="M-111 -40Q0 -27 107 -50A118 118 0 0 0 -111 -40"/>
+ <path fill="#943c61" d="M-113 33Q10 57 112 36A118 118 0 0 1 -113 33"/>
+ <path fill="none" stroke="#ffddb3" stroke-width="17" d="M-117 -28A206 32 0 1 0 117 -28"/>
+ <g style="animation:orbit 25s linear infinite"><circle cx="${143+v*.75}" r="17" fill="#ffe6d4"/></g></g>
+ <path fill="#292242" stroke="#8071b1" stroke-width="6" d="M-30 412Q280 288 930 458V522H-30Z"/>
+ ${repeat(14,i=>`<ellipse cx="${i*79}" cy="${420+i*i%80}" rx="36" ry="8" fill="#171733"/>`)}`,['#090622','#433576'],'نصف قطر المدار']
 let serial=0
 const repeat=(n,fn)=>Array.from({length:n},(_,j)=>fn(j)).join('')
 function art(k,id='port',v=50){
