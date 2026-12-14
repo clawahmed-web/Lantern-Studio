@@ -147,6 +147,14 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 @media(max-height:500px){.play #sky:has(#roomGuide){width:min(77vw,124dvh)}}
 #endingScore,#endingHint{color:#75e4d2}
 #endingHint{font-size:14px}
+#progressModal{border-radius:16px;border:1px solid #51485d;width:min(560px,94vw);max-height:92dvh;background:#1c1b28;color:#fff5de;padding:0 16px 16px}
+#progressModal::backdrop{background:#090814cb}
+#progressSummary{color:#ffda96}
+#sectionProgress button{display:block;width:100%;margin:7px 0;text-align:right;font-size:15px}
+#sectionProgress span{float:left;color:#8ae7d7;font-variant-numeric:tabular-nums}
+#sectionProgress progress{display:block;width:100%;height:10px;accent-color:#80dccc;margin:5px 0}
+#resetProgress{margin-top:12px;font-size:14px}
+@media(max-width:460px){#showProgress{gap:5px;font-size:12px;padding:5px}#courseName{font-size:14px}.courseTop{gap:4px}#exitCourse{padding:5px}}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
@@ -182,10 +190,17 @@ body:not(.play) .zone{touch-action:none;cursor:move}
  <p>اختَر تجربة، ثم اضغط «الرجوع للمحرر» لتعديلها. مشروعك الأصلي يفضل مفتوحًا.</p>
  <div id="exampleList"></div>
 </dialog>
+<dialog id="progressModal" aria-label="إنجازي في الدليل">
+ <div class="courseTop"><b>إنجازي في الدليل</b><button onclick="$('progressModal').close()">إغلاق ×</button></div>
+ <p id="progressSummary"></p>
+ <div id="sectionProgress"></div>
+ <small>تُحتسب المحاولة بعد نجاح «تحقق من المحاولة». التقدم مرتبط بهذا المتصفح عند السماح بالتخزين، ولا ينتقل إلى ملف القصة.</small>
+ <button id="resetProgress">مسح تقدّم الدروس</button>
+</dialog>
 <dialog id="courseModal" aria-labelledby="courseName">
  <div class="courseTop">
   <b id="courseName">✦ دليل فانوس</b>
-  <div class="courseProgress"><output id="courseCount"></output><progress id="courseBar" value="0" max="30"></progress></div>
+  <button class="courseProgress" id="showProgress" onclick="openProgress()"><span>إنجازي</span><output id="courseCount"></output><progress id="courseBar" value="0" max="30"></progress></button>
   <button id="exitCourse" onclick="$('courseModal').close()">إغلاق ×</button>
  </div>
  <div class="courseShell">
@@ -4763,10 +4778,40 @@ function storeCourse(){
  if(practice||fixed)return
  try{localStorage.setItem('lanternCourse1',JSON.stringify({last:activeLesson,done:[...courseDone]}))}catch{}
 }
+function openProgress(){
+ const list=$('sectionProgress')
+ list.replaceChildren()
+ const done=courseDone.size
+ $('progressSummary').textContent=done===course.length?'✓ أنهيت كل الدروس. افتح أي قسم للمراجعة.':'أنهيت '+done+' من '+course.length+' • اختَر قسمًا لمتابعة أول درس متبقٍ.'
+ for(const name of new Set(course.map(item=>item.section))){
+  const ids=course.map((_,i)=>i).filter(i=>course[i].section===name)
+  const score=ids.filter(i=>courseDone.has(i)).length
+  const next=ids.find(i=>!courseDone.has(i))??ids[0]
+  const jump=el('button',list)
+  el('span',jump,score+' من '+ids.length)
+  el('b',jump,name)
+  const meter=el('progress',jump)
+  meter.max=ids.length;meter.value=score
+  meter.setAttribute('aria-label',name)
+  jump.onclick=()=>{
+   $('progressModal').close()
+   $('courseQuery').value=''
+   openLesson(next)
+  }
+ }
+ $('progressModal').showModal()
+}
+$('resetProgress').onclick=()=>{
+ if(!confirm('مسح علامات الدروس في هذا المتصفح؟ ملفات المشاريع لن تتغير.'))return
+ courseDone.clear()
+ $('progressModal').close()
+ $('courseQuery').value=''
+ openLesson(0)
+}
 function courseMenu(scroll=false){
  const list=$('courseList'),q=$('courseQuery').value.trim().toLowerCase()
  list.replaceChildren()
- $('courseCount').textContent=courseDone.size+' / '+course.length+' تمارين'
+ $('courseCount').textContent=courseDone.size+' من '+course.length
  $('courseBar').value=courseDone.size
  let group=''
  course.forEach((item,i)=>{
