@@ -10,6 +10,19 @@ section{grid-column:2;grid-row:1}#closePanel{display:none}
 @media(max-width:1050px){main{grid-template-columns:100px minmax(0,1fr) 260px;gap:8px;padding:10px}#tools b{font-size:13px}#tabs button{padding:7px 3px}}
 @media(max-width:850px){main{display:flex;align-items:stretch}#tools{order:-2}#tools b,#props{display:none}#tabs{display:flex;margin:0;gap:4px}#tabs button{font-size:13px}
 body.drawer:not(.play) #props{display:block;position:fixed;bottom:0;left:0;right:0;z-index:8;max-height:62dvh;box-shadow:0 -12px 60px #0009}#closePanel{display:block;margin-right:auto}#props>.row{position:sticky;top:-16px;background:inherit;z-index:2}}
+body{--ink:#100f16;--panel:#1c1b24;--edge:#393440;--accent:#ffd18a;--aqua:#75e4d2;max-width:1800px;background:radial-gradient(ellipse at 50% 25%,#302329,transparent 63%),var(--ink);font-family:"Segoe UI",Tahoma,system-ui;color:#faf1e7}
+header{padding:13px 2%;background:#15141beb;border-bottom:1px solid var(--edge)}strong{font-size:26px;color:var(--accent)}
+article,aside{background:var(--panel);border:1px solid var(--edge);border-radius:15px}
+article{padding:8px;box-shadow:0 16px 45px #0004}#sky{border-radius:10px}#dialog{font-size:17px;line-height:1.85}
+button,input,select,textarea{background:#262430;border-color:var(--edge);color:#f7eee5;font-family:inherit}
+button{transition:background .18s}button:hover{background:#453647}button.gold:hover,.on:hover{background:#ffe0b3}
+button.gold,.on{color:#24180f;background:var(--accent)}:focus-visible,button:focus-visible{outline:3px solid var(--aqua);outline-offset:1px}
+#actions button{background:#352933;color:#ffe0ac;border-color:#66503c}#actions{padding:5px}
+aside p{background:#222f33;color:#d2ece9;font-size:14px}#bar button{font-size:14px}#title{font-weight:600}
+#strip button{padding:6px;text-align:right;width:125px;flex:none;text-overflow:ellipsis;overflow:hidden;font-size:13px}
+#strip .thumb{display:block;height:54px;overflow:hidden;border-radius:6px;margin-bottom:4px;background:#191721}
+.thumb img{width:100%;height:100%;object-fit:cover}#strip .on{background:#442e23;color:var(--accent);border-color:var(--accent)}
+@media(prefers-reduced-motion:reduce){*,.walk,.float{animation:none!important;transition:none!important}}
 </style>
 </head><body><header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden="" id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -121,7 +134,10 @@ if(tab===4){
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
 }
-function strip(){$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
+function strip(){$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
+ if(x.bg)el('img',thumb).src=x.bg;else thumb.innerHTML=art(x.theme)
+ b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
+ if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
 function render(){stop();draw();if(!playing){edit();strip()}}
 function download(name,data,type){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)

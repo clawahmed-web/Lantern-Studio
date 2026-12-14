@@ -17,6 +17,9 @@ with sync_playwright() as w:
   assert p.locator('#props').is_visible()
   p.keyboard.press('Escape')
   assert p.locator('#props').is_visible()==(width>850)
+ assert p.locator('#strip .thumb').count()==7
+ p.keyboard.press('Tab')
+ assert p.evaluate("getComputedStyle(document.activeElement).outlineStyle=='solid'")
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
