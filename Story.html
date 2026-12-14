@@ -23,10 +23,11 @@ aside p{background:#222f33;color:#d2ece9;font-size:14px}#bar button{font-size:14
 #strip .thumb{display:block;height:54px;overflow:hidden;border-radius:6px;margin-bottom:4px;background:#191721}
 .thumb img{width:100%;height:100%;object-fit:cover}#strip .on{background:#442e23;color:var(--accent);border-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*,.walk,.float{animation:none!important;transition:none!important}}
+#quick{margin-bottom:15px;padding:6px;background:#191820;border-radius:14px;gap:4px}#quick button{flex:auto;font-size:14px;border:none;padding:8px}#quick button:nth-child(4){color:var(--accent)}
 </style>
 </head><body><header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden="" id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
-<section><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
+<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"></div><div id="dialog"></div><div id="actions" class="row"></div></article><div id="strip"></div><small class="edit">اختَر مشهدًا للتعديل أو اضغط على قرار لتجربة مساره. «عرض القصة» يبدأ من الصفر.</small></section></main>
 <script type="application/json" id="payload">{"name":"نور ومنارة النجوم","scenes":[{"name":"الميناء الغارق","text":"قبل الفجر بساعة، وجدَت نُور نجمةً ترتجف في شِباك الصيادين. همست النجمة «المنارة تنطفئ. لو جمعنا ثلاث شرارات، هترجع السفن لبيوتها».","theme":0,"choices":[["حرّر النجمة",2,1],["خذها في زجاجة",0,2]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"جسر الريح","text":"ردّت النجمة الجميل بشرارتين. عند الجسر قابلت نور طائرًا من ورق يحاول عبور العاصفة. هل تتوقف لمساعدته؟","theme":1,"choices":[["احمِ الطائر بجناح معطفك",1,3],["اسرع إلى المنارة",0,3]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"سوق الظلال","text":"خفت ضوء النجمة خلف الزجاج. عرض تاجر الظلال أن يشتري الزجاجة. من بعيد سمعت نور صوت بحّار يناديها.","theme":2,"choices":[["افتح الزجاجة واتبع الصوت",2,3],["بِع الزجاجة",-1,3]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"باب المنارة","text":"عند الباب قرأت نور نقشًا يقول «ثلاث شرارات تكفي لإيقاظ البحر». على الحائط مرآة قديمة، وتحتها مقبض نحاسي.","theme":0,"choices":[["وجّه المرآة نحو الفجر",1,4,3,5],["أدر المقبض",0,4,3,5]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"عودة السفن","text":"أضاءت المنارة! تحوّلت الشرارات إلى درب ذهبي على الماء. كانت أول سفينة تعود تحمل أبا نور، وفي يده خريطة لنجمة أخرى.","theme":1,"choices":[],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"الحارس الأخير","text":"لم تكفِ الشرارات. انفتح باب صغير وخرج الحارس. عرض على نور فرصة أخيرة لو تخلّت عن بوصلة جدها.","theme":2,"choices":[["أعطِ الحارس البوصلة",3,4,3,6],["احتفظ بالبوصلة",0,6]],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1},{"name":"جزيرة جديدة","text":"سكت البحر. قادت البوصلة نور إلى جزيرة تختبئ خلف الضباب. هناك وجدت السفن تنتظر المدّ، وقررت أن تبني منارة ثانية.","theme":2,"choices":[],"bg":"","hero":"","sound":"","x":35,"y":88,"size":36,"motion":1}]}</script>
 <script>
@@ -54,7 +55,7 @@ function speak(){stop();if(current().sound){audio=new Audio(current().sound);aud
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
 function start(){idx=0;total=0;render()}
-function play(v){panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;start()}
+function play(v){panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;resumeEdit=null;render()}else start()}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 function art(k){
 let [a,b]=[['#101441','#697bca'],['#432450','#ffae64'],['#081e35','#38b3a4']][k]
@@ -143,6 +144,9 @@ function download(name,data,type){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 function saveFile(){download('Lantern.json',JSON.stringify(project),'application/json')}
+let resumeEdit=null
+function openTab(i){tab=i;edit();panel(true)}
+function previewHere(){resumeEdit={idx,total};play(true);idx=resumeEdit.idx;total=resumeEdit.total;render()}
 const template='<!doctype html>'+document.documentElement.outerHTML
 function exportStory(){
  let data=JSON.stringify(project).replaceAll('<','\\u003c')
