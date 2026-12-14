@@ -22,6 +22,9 @@ with sync_playwright() as w:
  for k,v in [('voiceVolume','80'),('musicVolume','60'),('duck','50')]:p.fill('#'+k,v)
  p.fill('#clipTo','1')
  p.click('#applyClip')
+ p.check('#enableLip')
+ p.fill('#lipY','42')
+ assert p.locator('#lipOverlay').count()==1
  p.evaluate('tab=3;render()')
  p.select_option('.winFx','bell')
  p.select_option('.failFx','low')
@@ -33,7 +36,9 @@ with sync_playwright() as w:
   p.evaluate('total=0')
   p.click('#bar button[onclick="speak()"]')
   p.wait_for_function('speakingNow&&!music.paused&&music.volume===0.3&&audio.volume===0.8')
+  p.wait_for_function("current().lipY===42&&parseFloat($('lipOverlay')?.style.height)>3")
   p.wait_for_function('audio.paused&&music.volume===0.6&&!music.paused')
+  assert p.locator('#lipOverlay').count()==0
   p.evaluate('window.oldMusic=music')
   p.click('#actions button')
   assert p.evaluate('oldMusic.paused&&idx===1&&fxNode.frequency.value===880')
