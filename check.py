@@ -117,6 +117,12 @@ with sync_playwright() as w:
  assert p.locator('[data-layer=one]').evaluate('el=>el.style.left')=='55%'
  p.locator('#opacity').fill('35')
  assert p.locator('[data-layer=one]').evaluate("el=>el.style.opacity")=='0.35'
+ p.click('#propGroup summary')
+ for cb in p.locator('#propGroup input').all():cb.check()
+ pos=p.locator('[data-layer=one]').bounding_box()
+ p.mouse.move(pos['x']+pos['width']*.65,pos['y']+pos['height']*.55)
+ p.mouse.down();p.mouse.move(pos['x']+pos['width']*.65+40,pos['y']+pos['height']*.55+10);p.mouse.up()
+ assert p.evaluate('current().layers.every(item=>item.x>50)&&current().layers[0].x===current().layers[1].x')
  p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
  p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
