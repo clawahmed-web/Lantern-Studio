@@ -113,6 +113,8 @@ with sync_playwright() as w:
  assert p.locator('[data-layer=one]').bounding_box()['height'] < p.locator('#sky').bounding_box()['height']*.4
  assert abs(foot()-y)<1
  p.click('#perspective')
+ p.locator('#depth').fill('25');p.locator('#pan').fill('100')
+ assert p.locator('[data-layer=one]').evaluate('el=>el.style.left')=='55%'
  p.locator('#opacity').fill('35')
  assert p.locator('[data-layer=one]').evaluate("el=>el.style.opacity")=='0.35'
  p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
