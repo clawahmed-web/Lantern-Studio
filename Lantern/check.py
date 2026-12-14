@@ -80,6 +80,15 @@ with sync_playwright() as w:
  p.locator('[data-set=sea]').click()
  assert p.evaluate("project.places[0].data.world==='room'")
  p.evaluate('project=reference();persist();start();openTab(0)')
+ p.evaluate('openTab(1)')
+ image=p.locator('[data-media=bg]')
+ image.set_input_files('Theatre.png')
+ p.wait_for_function("current().bg.startsWith('data:image/png')")
+ old=p.evaluate('current().bg')
+ image.set_input_files({'name':'bad.png','mimeType':'image/png','buffer':b'not-a-png'})
+ p.wait_for_function("document.querySelector('#msg').textContent.includes('تالفة')")
+ assert p.evaluate('current().bg')==old
+ p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
