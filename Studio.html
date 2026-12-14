@@ -5107,7 +5107,7 @@ chapter('من فكرة إلى قصة','port',[
  'اضغط «تحقق من المحاولة» ثم «رجوع لمشروعي». في مشروعك الحقيقي احفظ ملفًا قبل اختيار «مشروع جديد».'],
  'لو ظهرت صفحة ثابتة داخل المحادثة، نزّل الملف وافتحه في المتصفح. جرّب الوضع الأفقي على الهاتف.',s=>s.name.trim()==='المرفأ'],
  [0,'اكتب مشهد البداية','أضف كلمة «البوصلة» إلى الحوار.',[
- 'حدّد الميناء من شريط المشاهد. اكتب في «النص والحوار» جملة قصيرة توضّح ما تريده نور.',
+ 'في «القصة» افتح «ملخّص القصة». اكتب نور، تشغيل المنارة، البطارية فارغة. اضغط «اعرض الملخّص». لا تضفه الآن. حدّد الميناء واكتب في «النص والحوار» ما تريده نور.',
  'اكتب «وجدت نور البوصلة في الشبكة». اسحب نور ثم اضغط «↶ تراجع» مرة لاستعادة موضعها. جرّب «↷ إعادة» لتكرار الحركة.',
  'افتح «معاينة من هنا»، ثم ارجع للمحرر. المعاينة تحمل رصيد اللحظة الحالية، و«عرض القصة» يبدأ من الصفر.'],
  'التراجع يحفظ آخر ٥٠ تعديلًا في الجلسة. لو غاب النص الأساسي راجع سطور الحوار في قسم الصوت.',s=>s.text.includes('البوصلة')],
@@ -5820,6 +5820,59 @@ function openPractice(seed){
 function panel(open){if(fixed)return;document.body.classList.toggle('drawer',open);if(!open)$('tabs').children[tab]?.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')panel(false)})
 /*author*/
+// Keep author notes in the project. Only an explicitly added scene reaches the audience.
+const briefFields=[['hero','البطل','نور',80],['goal','الهدف','تشغيل المنارة',240],['obstacle','العقبة','البطارية فارغة',240]]
+function briefPanel(p,add){
+ const box=el('details',p)
+ box.id='briefPanel'
+ el('summary',box,'ملخّص القصة')
+ el('small',box,'مسودة داخل المشروع. تظهر للجمهور فقط عند إضافتها كمشهد جديد.')
+ const fields=new Map()
+ for(const [key,title,sample,limit] of briefFields){
+  const input=el('input',el('label',box,title))
+  input.dir='auto'
+  input.id='brief-'+key
+  input.value=project.brief?.[key]??''
+  input.maxLength=limit
+  input.placeholder=sample
+  fields.set(key,input)
+  input.oninput=()=>{
+   ;(project.brief??={})[key]=input.value
+   input.removeAttribute('aria-invalid')
+   preview.replaceChildren()
+   accept.hidden=true
+   scheduleSave()
+  }
+ }
+ const view=el('button',box,'اعرض الملخّص')
+ view.id='previewBrief'
+ const preview=el('p',box)
+ preview.id='briefResult'
+ preview.setAttribute('aria-live','polite')
+ const accept=el('button',box,'أضف الملخّص كمشهد جديد')
+ accept.id='addBrief'
+ accept.hidden=true
+ view.onclick=()=>{
+  accept.hidden=true
+  for(const [key,label] of briefFields){
+   const input=fields.get(key)
+   if(!input.value.trim()){
+    preview.textContent='أكمل حقل «'+label+'» أولًا.'
+    input.setAttribute('aria-invalid','true')
+    input.focus()
+    return
+   }
+  }
+  const [hero,goal,obstacle]=briefFields.map(([k])=>fields.get(k).value.trim())
+  preview.textContent='بطل الحكاية هو '+hero+'. الهدف هو '+goal+'، والعقبة هي '+obstacle+'.'
+  accept.hidden=false
+ }
+ accept.onclick=()=>{
+  if(accept.hidden)return
+  add(scene(['ملخّص القصة',preview.textContent]))
+  $('msg').textContent='أُضيف مشهد مستقل. اربطه بقرار من مشهد سابق إذا أردت عرضه.'
+ }
+}
 function edit(){
  if(tab!==2&&!lipMeter)$('lipOverlay')?.remove()
  document.body.toggleAttribute('data-zones',tab===3)
@@ -5881,6 +5934,7 @@ if(tab===0){
  blend.onchange=()=>{s.blend=+blend.value;persist()}
  field('عنوان المشروع',project,'name');field('اسم المشهد',s,'name');field('النص والحوار',s,'text','long')
  const add=x=>{x.sceneId=newSceneId();idx=project.scenes.push(x)-1;persist();render()}
+ briefPanel(p,add)
  button('＋ مشهد',()=>add(scene(['مشهد جديد'])));button('نسخ المشهد',()=>add(structuredClone(s)))
  if(names.length>1){
   const row=el('div',p);row.className='row'
@@ -6965,7 +7019,7 @@ function audienceSource(html){
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- const data=encodeProject({...project,places:undefined})
+ const data=encodeProject({...project,places:undefined,brief:undefined})
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
@@ -7028,6 +7082,12 @@ function validDecisions(s,count){
 }
 function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+/*author*/
+ if(x.brief!=null&&(
+  typeof x.brief!=='object'||Array.isArray(x.brief)||
+  briefFields.some(([k,,,limit])=>x.brief[k]!=null&&(typeof x.brief[k]!=='string'||x.brief[k].length>limit))
+ ))throw new RangeError('راجع مسودة ملخّص القصة.')
+ /*/author*/
  if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
  x.scenes.forEach((s,i)=>{
   const fail=label=>{throw new RangeError('راجع '+label+' في المشهد '+(i+1)+'. لم يتم استبدال المشروع.')}
