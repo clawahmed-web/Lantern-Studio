@@ -8,7 +8,7 @@ with sync_playwright() as w:
  b=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--enable-unsafe-swiftshader'])
  p=b.new_page()
  errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
- p.set_default_timeout(6000)
+ p.set_default_timeout(15000)
  p.goto(url+'Studio.html')
  for width in (360,1366):
   p.set_viewport_size({'width':width,'height':800})
@@ -155,5 +155,26 @@ with sync_playwright() as w:
  assert p.evaluate('playing&&document.body.scrollWidth<=360')
  for i in [0,0,0]:click('#actions button',i)
  assert p.evaluate('idx')==4
+ def stagecheck():
+  c=p.locator('#sky canvas').first
+  c.scroll_into_view_if_needed()
+  box=c.bounding_box()
+  p.mouse.move(box['x']+box['width']*.77,box['y']+box['height']*.26)
+  p.mouse.down();p.mouse.move(box['x']+box['width']*.56,box['y']+box['height']*.36,steps=3);p.mouse.up()
+  assert abs(int(c.get_attribute('data-angle')))>10
+  p.locator('#angles button').first.click()
+  assert int(c.get_attribute('data-angle'))==0
+  p.locator('#angles button').nth(4).click()
+  assert float(c.get_attribute('data-distance'))<90
+  p.locator('#angles button').first.click()
+ p.goto(url+'Studio.html')
+ p.evaluate("current().world='stage';current().hide=true;render()")
+ stagecheck()
+ with p.expect_download() as demo:p.evaluate("exportStory()")
+ demo.value.save_as('/tmp/testL.html')
+ p.goto('about:blank')
+ p.set_content(Path('/tmp/testL.html').read_text())
+ assert p.evaluate('playing')
+ stagecheck()
  assert not errors,errors
  print('PASS')

@@ -1,3 +1,4 @@
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import * as T from 'three'
 import {lamp,fence} from './london.js'
 import {chest} from './interior.js'
@@ -49,7 +50,24 @@ window.makeStage=()=>{
   }
   paint()
  }
- function view(){cam.position.set(0,20,107);cam.lookAt(0,11,0);cam.zoom=zoom;cam.updateProjectionMatrix();stage.adapt(cam,false);paint()}
- view()
- return {canvas,actors,show(src,light,close,props,spot){stage.curtain(src);stage.light(light);zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()},light(v){stage.light(v)},zoom(){zoom=zoom===1?1.28:1;view();return zoom},props(){decor.visible=!decor.visible;paint()},spot(v){stage.highlight(v,-8,6)}}
+ const orbit=new OrbitControls(cam,canvas)
+ orbit.minDistance=8;orbit.maxDistance=154;orbit.maxPolarAngle=Math.PI*.49
+ orbit.target.set(0,11,0)
+ orbit.addEventListener('change',view)
+ function view(){
+  cam.updateProjectionMatrix();stage.adapt(cam,false)
+  canvas.dataset.angle=Math.round(orbit.getAzimuthalAngle()*180/Math.PI)
+  canvas.dataset.distance=orbit.getDistance().toFixed(1)
+  paint()
+ }
+ function preset(id){
+  orbit.target.set(0,id==='inside'?7:11,0)
+  cam.position.fromArray(({front:[0,20,107],side:[65,30,68],top:[0,96,1],inside:[0,10,32]})[id])
+  orbit.update();view()
+ }
+ function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
+ preset('front')
+ return {canvas,actors,preset,step,show(src,light,close,props,spot){
+  stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
+ }}
 }
