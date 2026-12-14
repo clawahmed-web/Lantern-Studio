@@ -130,8 +130,17 @@ body:not(.play) .zone{touch-action:none;cursor:move}
  #lessonArt{min-height:80px}.lessonActions{padding:9px;gap:5px}.lessonActions button{font-size:14px;padding:7px}
 }
 @media(max-height:500px){#lessonArt{display:none}.lessonActions{position:static}}
+#examplesModal{background:#171624;color:#ffdaa0;max-width:min(960px,96vw);max-height:92dvh;border:1px solid #474359;border-radius:18px;padding:0}
+#examplesModal::backdrop{background:#050410ce;backdrop-filter:blur(6px)}
+#examplesModal p{margin:14px 20px;color:#e2dfee}
+#exampleList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,78vw),1fr));gap:14px;padding:0 20px 20px}
+#exampleList button{text-align:right;padding:9px;min-width:0}
+#exampleList button div{overflow:hidden;aspect-ratio:15/7;border-radius:8px;margin-bottom:8px}
+#exampleList svg{width:100%;display:block}
+#exampleList b{color:#ffdc99;font-size:17px}
+#exampleList small{line-height:1.6;margin-top:4px}
 </style>
-<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
+<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
 <div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
@@ -160,6 +169,11 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 <small>اسحب الممثل لتحريكه • اسحب الفراغ للدوران حول المسرح • قرّب بإصبعين أو بعجلة الماوس • حرّك الكادر بالزر الأيمن</small>
 </div>
 <div id="dock"><button id="clean" onclick="cleanView()">إخفاء</button><button id="toggle" onclick="document.body.classList.toggle('controls')">☷ تحكّم</button><button aria-label="ملء الشاشة" onclick="if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{})">⛶</button></div><div id="dialog"></div><div id="actions" class="row"></div></article><div id="strip"></div><small class="edit">اختَر مشهدًا للتعديل أو اضغط على قرار لتجربة مساره. «عرض القصة» يبدأ من الصفر.</small></section></main>
+<dialog id="examplesModal" aria-label="تطبيقات الدليل">
+ <div class="courseTop"><b>✦ تطبيقات الدليل</b><button onclick="$('examplesModal').close()">إغلاق ×</button></div>
+ <p>اختَر تجربة، ثم اضغط «الرجوع للمحرر» لتعديلها. مشروعك الأصلي يفضل مفتوحًا.</p>
+ <div id="exampleList"></div>
+</dialog>
 <dialog id="courseModal" aria-labelledby="courseName">
  <div class="courseTop">
   <b id="courseName">✦ دليل فانوس</b>
@@ -4821,7 +4835,52 @@ function buildExercise(id){
  }
  return result
 }
+function caveLesson(){
+ const place=(name,text,choices,x,param)=>Object.assign(scene([name,text,0,choices]),{world:'cave',spatial:true,rig:2,x,y:81,size:34,param})
+ const scenes=[
+  place('الباب الحجري','لمحت نور تجويفًا في الباب على شكل بلّورة. هل تفتش بين الصخور أم تدفع الباب؟',[['أبحث عن بلّورة',0,1],['أفتح الممر',0,3,1,2]],50,25),
+  place('صدى أزرق','ومضت بلّورة في يد نور. المس نور أو اختر «آخذ البلّورة» لضمّها للحقيبة.',[['آخذ البلّورة',1,0],['أرجع من غيرها',0,0]],62,90),
+  place('الباب مغلق','لسه التجويف فاضي. ارجع للصخور واجمع البلّورة قبل محاولة فتح الباب.',[['أرجع للصخور',0,1]],42,10),
+  Object.assign(scene(['الممر المضيء','وضعت نور البلّورة في التجويف. انفتح الممر، ومن آخره ظهر ضوء المنارة.',1]),{world:'port',x:56,y:81})
+ ]
+ scenes[0].tools=[null,{mode:'use',name:'بلّورة'}]
+ scenes[0].lockedRoute=[false,true]
+ scenes[0].winFx=['','bell'];scenes[0].failFx=['','low']
+ Object.assign(scenes[1],{tools:[{mode:'take',name:'بلّورة'}],once:[true],heroChoice:0})
+ return {name:'سرّ كهف البلّور',scenes}
+}
+const examples=[
+ ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.']
+]
+function openExamples(){
+ const list=$('exampleList')
+ list.replaceChildren()
+ examples.forEach(([id,make,goal,tip],i)=>{
+  const tile=el('button',list)
+  tile.dataset.example=id
+  const thumb=el('div',tile)
+  thumb.innerHTML=art(1,id,50)
+  thumb.setAttribute('aria-hidden','true')
+  el('b',tile,make().name)
+  el('small',tile,goal)
+  tile.onclick=()=>openPractice({type:'example',id:i,tab:3})
+ })
+ $('examplesModal').showModal()
+}
+function examplePanel(box){
+ const [,make,goal,tip]=examples[practice.id]
+ el('b',box,make().name)
+ el('small',box,goal+' '+tip)
+ el('small',box,'القصة نسخة مؤقتة. احفظ ملف JSON للاحتفاظ بتعديلاتك أو صدّر العرض من التسليم.')
+ el('button',box,'تشغيل من البداية').onclick=()=>play(true)
+ el('button',box,'إعادة المثال الأصلي').onclick=()=>{if(confirm('إلغاء تعديلات التجربة وإعادة المثال؟'))initPractice()}
+}
 function initPractice(){
+ if(practice.type==='example'){
+  project=examples[practice.id][1]()
+  tab=practice.tab;brush='';layerId=null;groupIds.clear();autoPaused=false
+  play(true);return
+ }
  tab=practice.tab
  if(practice.type==='copy')project=structuredClone(practice.project)
  else if(practice.type==='lesson')project=buildExercise(practice.id)
@@ -4880,6 +4939,7 @@ function practicePanel(){
   copy.onclick=()=>openPractice({type:'copy',project,index:idx,tab})
   return
  }
+ if(practice.type==='example')return examplePanel(box)
  if(practice.type!=='guide')return courseTask(box)
  const [goal,passed,hint]=exercises[tab]
  el('b',box,'تدريب • '+lessons[tab][0])
@@ -5907,7 +5967,7 @@ $('loadFile').onchange=async e=>{
 }
 modeInit()
 if(practice){
- $('tutorialStart').hidden=true
+ $('tutorialStart').hidden=true;$('openExamples').hidden=true
  initPractice()
 }else play(!!fixed)
 </script></html>
