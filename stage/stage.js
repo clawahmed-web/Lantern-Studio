@@ -1,3 +1,4 @@
+import {reef} from './reef.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import * as T from 'three'
 import {lamp,fence} from './london.js'
@@ -10,6 +11,7 @@ window.makeStage=()=>{
  let pending=false,zoom=1
  function paint(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;renderer.render(scene,cam)})}}
  const stage=theater(scene,paint)
+ let sea
  const decor=new T.Group();scene.add(decor)
  for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
   const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
@@ -193,7 +195,13 @@ window.makeStage=()=>{
   for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
- return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot,world){
+ return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot,world,amount,custom){
+  if(world==='sea'&&!custom){
+   if(!sea){sea=reef();scene.add(sea)}
+   sea.visible=true
+   sea.userData.setCount(amount??50)
+  }else if(sea)sea.visible=false
+  canvas.dataset.reef=String(!!sea?.visible)
   stage.world(world);canvas.dataset.world=world
   props=props&&world==='stage'
   orbit.maxDistance=world==='stage'?154:96
