@@ -4081,7 +4081,7 @@ let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
 const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
 const practice=JSON.parse($('practiceSeed').textContent)
 $('practiceSeed').textContent='null'
-const SCHEMA_VERSION=2
+const SCHEMA_VERSION=3
 let protectLocal=false
 // Wire v2 uses fractions for screen geometry. Keep the editor in percent.
 // Camera vectors, 3D props and drawing coordinates use separate units.
@@ -4104,8 +4104,45 @@ function mapGeometry(data,reading){
  }
  for(const place of data.places??[])for(const layer of place.data.layers??[])scale(layer)
 }
+// IDs belong to the scene, never its current slot or its display name.
+function newSceneId(){
+ return 'scene-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+}
+function sceneIndex(scenes,strict){
+ const byId=new Map()
+ scenes.forEach((s,i)=>{
+  if(typeof s.sceneId!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(s.sceneId)||byId.has(s.sceneId)){
+   if(strict)throw Error('معرّف مشهد مكرّر أو غير صالح')
+   do{s.sceneId=newSceneId()}while(byId.has(s.sceneId))
+  }
+  byId.set(s.sceneId,i)
+ })
+ return byId
+}
+function remapLinks(scenes,resolve){
+ for(const scene of scenes)for(const choice of scene.choices){
+  for(const pos of [2,4]){
+   if(pos===4&&choice.length===3)continue
+   const target=resolve(choice[pos])
+   if(target==null)throw Error('وجهة قرار غير موجودة')
+   choice[pos]=target
+  }
+ }
+}
+function moveScene(delta){
+ const scenes=project.scenes,dest=idx+delta
+ if(dest<0||dest>=scenes.length||playing)return
+ const before=scenes.slice()
+ scenes.splice(dest,0,scenes.splice(idx,1)[0])
+ const order=new Map(scenes.map((scene,i)=>[scene,i]))
+ remapLinks(scenes,i=>order.get(before[i]))
+ idx=dest
+ persist();render()
+}
 function encodeProject(source){
+ sceneIndex(source.scenes,false)
  const data=structuredClone(source)
+ remapLinks(data.scenes,i=>Number.isInteger(i)?data.scenes[i]?.sceneId:null)
  mapGeometry(data,false)
  data.schemaVersion=SCHEMA_VERSION
  return data
@@ -4115,6 +4152,8 @@ function readProject(raw){
  const version=Object.hasOwn(data,'schemaVersion')?data.schemaVersion:1
  if(!Number.isSafeInteger(version)||version<1)throw Error()
  if(version>SCHEMA_VERSION)throw new RangeError('هذا المشروع من إصدار أحدث. افتحه بنسخة أحدث من فانوس.')
+ const ids=sceneIndex(data.scenes,version>=3)
+ if(version>=3)remapLinks(data.scenes,id=>ids.get(id))
  if(version>=2)mapGeometry(data,true)
  validateProject(data)
  delete data.schemaVersion
@@ -4668,9 +4707,9 @@ chapter('من فكرة إلى قصة','port',[
  'سطور الحوار في قسم الصوت لها أولوية العرض. احذف السطور المكتوبة إذا أردت إظهار النص الأساسي.',s=>s.text.includes('البوصلة')],
  [0,'ابنِ مشهدًا جديدًا','أضف مشهدًا ثامنًا وسمّه «الجزيرة».',[
  'من القصة اضغط «＋ مشهد». استخدم «نسخ المشهد» لو عايز تبدأ بالديكور والاختيارات نفسها.',
- 'اكتب الجزيرة في اسم المشهد الجديد وأضف جملة ختامية. المشهد بلا قرارات يُعامل كنهاية.',
+ 'سمّه الجزيرة وأضف جملة ختامية. جرّب «تقديم المشهد» و«تأخير المشهد». تظل الوجهات مرتبطة بالمشهد، والعرض يبدأ بأول مشهد في الترتيب.',
  'ارجع لمشهد سابق من الشريط. افتح القرارات وحدد الجزيرة كوجهة. جرّب المسار قبل حذف أي مشهد.'],
- 'لو رفض البرنامج الحذف، غيّر الوجهات التي تقود إلى هذا المشهد، بما فيها الوجهات البديلة.',s=>project.scenes.length>7&&project.scenes.slice(7).some(v=>v.name.trim()==='الجزيرة')],
+ 'لو رفض البرنامج الحذف، غيّر الوجهات التي تقود إلى هذا المشهد، بما فيها الوجهات البديلة.',s=>project.scenes.length>7&&project.scenes.some(v=>v.name.trim()==='الجزيرة')],
  [0,'انتقل بين اللقطات','اضبط المزج على نصف ثانية.',[
  'اختر المشهد الذي ستغادره. في «مزج المشهد مع التالي» اختر ٥٠٠ مللي ثانية.',
  'شغّل العرض واضغط «حرّر النجمة». راقب اختفاء الميناء وظهور الجسر، ثم ارجع للمحرر.',
@@ -5168,6 +5207,7 @@ function endingsLesson(){
  const p=reference()
  p.name='نهايتا نور'
  p.findEndings=true
+ p.scenes[4].returnEnding=true
  p.scenes[0].text='اجمع نهايتين مختلفتين. مع نور نجمة في شباك الصيادين، هل تحررها أم تأخذها في زجاجة؟'
  return p
 }
@@ -5183,7 +5223,7 @@ function showEndings(s){
  status.id='endingScore'
  if(s.choices.length)return
  const message=count===endings.length?'✓ اكتشفت كل النهايات!':
-  s===project.scenes[4]?'جرّب الزجاجة والبيع ثم احتفظ بالبوصلة.':'جرّب تحرير النجمة ومساعدة الطائر ثم أدر المقبض.'
+  s.returnEnding===true?'جرّب الزجاجة والبيع ثم احتفظ بالبوصلة.':'جرّب تحرير النجمة ومساعدة الطائر ثم أدر المقبض.'
  el('div',$('dialog'),message).id='endingHint'
 }
 const examples=[
@@ -5369,8 +5409,17 @@ if(tab===0){
  auto.onchange=()=>{s.autoSeconds=+auto.value;persist()}
  blend.onchange=()=>{s.blend=+blend.value;persist()}
  field('عنوان المشروع',project,'name');field('اسم المشهد',s,'name');field('النص والحوار',s,'text','long')
- const add=x=>{idx=project.scenes.push(x)-1;persist();render()}
+ const add=x=>{x.sceneId=newSceneId();idx=project.scenes.push(x)-1;persist();render()}
  button('＋ مشهد',()=>add(scene(['مشهد جديد'])));button('نسخ المشهد',()=>add(structuredClone(s)))
+ if(names.length>1){
+  const row=el('div',p);row.className='row'
+  for(const [delta,label,id] of [[-1,'تقديم المشهد','sceneEarlier'],[1,'تأخير المشهد','sceneLater']]){
+   const b=el('button',row,label)
+   b.id=id;b.disabled=idx+delta<0||idx+delta>=names.length
+   b.onclick=()=>moveScene(delta)
+  }
+  el('small',p,'المشهد '+(idx+1)+' من '+names.length+' • العرض يبدأ بأول مشهد. وجهات القرارات تفضل مرتبطة بالمشاهد بعد النقل.')
+ }
  if(names.length>1)button('حذف',()=>{
  if(project.scenes.some((x,i)=>i!==idx&&x.choices.some(c=>c[2]===idx||c[4]===idx)))return alert('غيّر القرارات المرتبطة بالمشهد أولًا')
  if(!confirm('حذف المشهد؟'))return

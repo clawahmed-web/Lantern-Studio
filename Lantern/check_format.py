@@ -56,6 +56,40 @@ with sync_playwright() as w:
  p.reload()
  assert save()==data
  placed()
+ # v2 still has integer destinations. Names may legitimately be repeated.
+ legacy2=json.loads(json.dumps(data))
+ legacy2['schemaVersion']=2
+ for i,s in enumerate(legacy2['scenes']):
+  del s['sceneId']
+  s['choices']=old['scenes'][i]['choices']
+ load(legacy2)
+ assert p.evaluate("current().choices[0][2]===1&&current().x===35")
+ load(data)
+ ids=[s['sceneId'] for s in data['scenes']]
+ assert len(set(ids))==len(ids) and first['choices'][0][2]==ids[1]
+ assert data['scenes'][3]['choices'][0][2:]==[ids[4],3,ids[5]]
+ for bad in [None,ids[1],'',42]:
+  load(dict(data,scenes=[dict(first,sceneId=bad)]+data['scenes'][1:]),'alert')
+ dangling=json.loads(json.dumps(data))
+ dangling['scenes'][3]['choices'][0][4]='deleted'
+ load(dangling,'alert')
+ assert save()==data
+ p.locator('#strip button').nth(1).click()
+ p.click('#sceneLater')
+ assert p.evaluate("idx===2&&current().name==='جسر الريح'&&project.scenes[0].choices[0][2]===2")
+ p.get_by_role('button',name='نسخ المشهد',exact=True).click()
+ assert p.evaluate("current().sceneId!==project.scenes[2].sceneId&&new Set(project.scenes.map(x=>x.sceneId)).size===8")
+ p.locator('#strip button').nth(5).click()
+ p.click('#sceneEarlier')
+ assert p.evaluate('project.scenes[3].choices[0][4]===4&&project.scenes[3].choices[0][2]===5')
+ moved=save()
+ assert moved['scenes'][3]['choices']==data['scenes'][3]['choices']
+ # Reorder an external file without updating any links.
+ moved['scenes'][4],moved['scenes'][5]=moved['scenes'][5],moved['scenes'][4]
+ load(moved)
+ p.reload()
+ assert save()==moved and p.locator('#sceneEarlier').is_disabled()
+ assert p.evaluate('project.scenes[3].choices[0][4]===5&&project.scenes[3].choices[0][2]===4')
  with p.expect_download() as d:p.evaluate('exportStory()')
  exported=Path(d.value.path()).read_text()
  p.evaluate('v=>localStorage.lantern1=JSON.stringify(v)',future)
@@ -66,6 +100,12 @@ with sync_playwright() as w:
  p.set_content(exported)
  assert p.evaluate('playing&&fixed.schemaVersion===SCHEMA_VERSION')
  placed()
+ p.locator('#actions button').first.click()
+ assert p.evaluate("idx===2&&current().name==='جسر الريح'")
+ p.evaluate('start()')
+ for i in [1,1,0]:p.locator('#actions button').nth(i).click()
+ assert p.evaluate("idx===5&&current().name==='الحارس الأخير'")
+ p.evaluate('start()')
  for i in [0,0,1]:p.locator('#actions button').nth(i).click()
  assert p.evaluate('idx===4&&total===3')
  assert not errors,errors
