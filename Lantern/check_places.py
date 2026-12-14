@@ -11,11 +11,13 @@ with sync_playwright() as w:
  p.set_default_timeout(15000)
  p.goto(url+'Studio.html')
  import sys
- names=['cave','space','city','room']
- world=sys.argv[1] if len(sys.argv)>1 else names[-1]
+ names=['cave','space','city','room','street']
+ names.append("sea")
+ world=sys.argv[1] if len(sys.argv)>1 else names[-2]
  p.evaluate("""names=>{
  project=reference()
- project.scenes=names.map((world,i)=>({...scene([world,'حرّك العناصر واختَر العالم التالي',0,[['التالي',0,(i+1)%names.length]]]),world,spatial:true,x:50,y:81,rig:2}))
+ project.name='جولة في ستة عوالم'
+ project.scenes=names.map((world,i)=>({...scene([['كهف البلور','الفضاء','المدينة','البيت','الشارع','تحت البحر'][i],'اسحب لتغيير زاوية الرؤية ثم انتقل للعالم التالي',0,[['التالي',0,(i+1)%names.length]]]),world,spatial:true,x:50,y:81,rig:2}))
  tab=1;render()
  }""",names)
  def inspect():
@@ -36,6 +38,11 @@ with sync_playwright() as w:
  with p.expect_download() as d:p.evaluate('exportStory()')
  d.value.save_as('/tmp/Worlds.html')
  p.goto('about:blank');p.set_content(Path('/tmp/Worlds.html').read_text())
+ Path("/tmp/Worlds.json").write_text(p.locator("#payload").text_content())
+ for expected in names:
+  assert p.evaluate("current().world")==expected
+  p.click("#actions button")
+ assert p.evaluate("current().world")==names[0]
  inspect()
  assert not errors,errors
  print('PASS',world)
