@@ -4048,9 +4048,43 @@ function dialoguePanel(p,s){
  add.id='addLine'
  add.onclick=()=>{(s.lines??=[]).push({speaker:'',text:''});persist();edit();$('dialogueEditor').querySelector('.lineRow:last-of-type input')?.focus()}
 }
+function voicesFor(s){
+ const lang=s.voiceLang==='en'?'en':'ar'
+ return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
+}
+function voicePanel(p,s){
+ const lang=el('select',el('label',p,'لغة الراوي عند غياب التسجيل'))
+ lang.id='voiceLang'
+ lang.add(new Option('العربية','ar'));lang.add(new Option('English','en'))
+ lang.value=s.voiceLang||'ar'
+ const voice=el('select',el('label',p,'صوت الجهاز'))
+ voice.id='voiceName'
+ voice.add(new Option('تلقائي',''))
+ const matches=voicesFor(s)
+ for(const v of matches)voice.add(new Option(v.name+' • '+v.lang,v.voiceURI))
+ voice.value=matches.some(v=>v.voiceURI===s.voiceURI)?s.voiceURI:''
+ el('small',p,matches.length?'':'لم يظهر صوت مطابق. ثبّت صوت اللغة على جهازك أو أضف تسجيلًا.').id='voiceHint'
+ lang.onchange=()=>{stop();s.voiceLang=lang.value;s.voiceURI='';persist();edit()}
+ voice.onchange=()=>{stop();s.voiceURI=voice.value;persist()}
+}
+window.speechSynthesis?.addEventListener('voiceschanged',()=>{
+ if(!playing&&tab===2&&$('voiceName')){
+  const v=$('voiceName'),s=current()
+  v.options.length=1
+  for(const a of voicesFor(s))v.add(new Option(a.name+' • '+a.lang,a.voiceURI))
+  if(voicesFor(s).some(a=>a.voiceURI===s.voiceURI))v.value=s.voiceURI
+  $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
+ }
+})
 function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
-const u=new SpeechSynthesisUtterance(dialogueText(current()));u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
+const s=current(),matches=voicesFor(s)
+const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
+if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
+const u=new SpeechSynthesisUtterance(dialogueText(s))
+u.lang=voice.lang;u.voice=voice
+u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
+speechSynthesis.speak(u)}
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
@@ -4348,7 +4382,7 @@ if(tab===1){
  }
  media('الشخصية','hero')
 }
-if(tab===2){media('التسجيل الصوتي','sound');library(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===2){media('التسجيل الصوتي','sound');library(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
  if(s.choices.length>1){
   const limit=el('select',el('label',p,'مهلة القرار بالثواني'))
