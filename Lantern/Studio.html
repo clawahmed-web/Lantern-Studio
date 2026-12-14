@@ -5934,7 +5934,8 @@ const scriptGuide=[
  ['تقسيم السيناريو','من «القصة» افتح «مسودة السيناريو». اكتب «مشهد ١: كهف» في سطر ثم الحوار في السطر التالي. أضف «Scene 2: City» وسطرًا جديدًا. اضغط «قسّم إلى مشاهد». جرّب تحديد فقرة في النص الأصلي. عاين مسودة واحدة أو نزّل عرضها المستقل دون تغيير مشروعك.'],
  ['اختيار المكان','استخدم عنوانًا مثل «المشهد ١: شارع ليلاً». طابق اسم مكان حفظته أو اختر من القائمة. عند غياب التطابق تظهر لوحة فارغة. شاهد النتيجة بالمعاينة، ثم احفظ المشروع للاحتفاظ باختياراتك.'],
  ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.'],
- ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.']
+ ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.'],
+ ['حوار المسودة','بعد توزيع الممثلين، اضغط «اقترح الحوار». راجع أول جملة لكل ممثل وعدّلها أو قدّمها. عند استبعاد ممثل يُحذف سطره من الحوار. لإظهار كل الفقرات مرة أخرى اختر «ارجع للنص الأصلي».']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -6003,7 +6004,7 @@ function draftSet(d){
 }
 function validDraftOption(o){
  return o&&typeof o==='object'&&!Array.isArray(o)&&
-  validPeople(o.people)&&
+  validPeople(o.people)&&validDraftDialogue(o)&&
   (o.shot==null||['wide','medium','original'].includes(o.shot))&&
   (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
 }
@@ -6156,11 +6157,71 @@ function castControls(parent,d,update){
  }
  refresh()
 }
+function validDraftDialogue(o){
+ if(o.dialogue==null)return true
+ const lines=o.dialogue
+ return Array.isArray(lines)&&lines.length<=12&&lines.every(line=>
+  typeof line?.text==='string'&&line.text.length<=200000&&o.people?.some(a=>a.name===line.speaker)
+ )&&new Set(lines.map(l=>l.speaker)).size===lines.length
+}
+function dialogueControls(parent,d,update){
+ const box=el('details',parent);box.id='draftDialogue'
+ const summary=el('summary',box)
+ const body=el('div',box),o=d.options
+ function refresh(){
+  const people=o.people||[]
+  if(o.dialogue)o.dialogue=o.dialogue.filter(l=>people.some(p=>p.name===l.speaker))
+  summary.textContent='حوار المسودة • '+(o.dialogue?o.dialogue.length+' سطر':'النص الأصلي')
+  body.replaceChildren()
+  el('small',body,'اقتراح أول جملة من النص لكل ممثل مختار. راجعها قبل التصدير. عند تفعيل الحوار تُعرض جمل القائمة وحدها ولا يتغيّر النص الأصلي.')
+  const propose=el('button',body,o.dialogue?'أكمل الجمل الناقصة':'اقترح الحوار')
+  propose.id='draftPropose'
+  propose.disabled=!people.length||people.length===o.dialogue?.length
+  propose.onclick=()=>{
+   const first=new Map()
+   for(const row of d.text.split('\n')){
+    const l=scriptSpeaker(row)
+    if(l&&!first.has(l.speaker.toLowerCase()))first.set(l.speaker.toLowerCase(),l.text)
+   }
+   o.dialogue??=[]
+   for(const {name} of people)if(!o.dialogue.some(l=>l.speaker===name)){
+    o.dialogue.push({speaker:name,text:first.get(name.toLowerCase())||''})
+   }
+   update();refresh()
+  }
+  if(!people.length)el('small',body,'اختر المتحدثين من «توزيع الممثلين» أولًا.')
+  if(!o.dialogue)return
+  if(!o.dialogue.length)el('small',body,'لا توجد جمل للعرض. اختر متحدثًا وأكمل الجمل أو ارجع إلى النص الأصلي.')
+  for(const [i,line] of o.dialogue.entries()){
+   const text=el('textarea',el('label',body,line.speaker))
+   text.value=line.text;text.className='draftLine';text.dir='auto';text.maxLength=200000
+   text.oninput=()=>{line.text=text.value;update()}
+   const row=el('div',body);row.className='row'
+   const up=el('button',row,'تقديم السطر');up.disabled=i===0;up.className='lineUp'
+   up.onclick=()=>{o.dialogue.splice(i,1);o.dialogue.splice(i-1,0,line);update();refresh()}
+   el('button',row,'حذف السطر').onclick=()=>{o.dialogue.splice(i,1);update();refresh()}
+  }
+  const reset=el('button',body,'ارجع للنص الأصلي')
+  reset.id='draftResetText'
+  reset.onclick=()=>{
+   if(!confirm('إزالة تعديلات الحوار من هذه المسودة وإظهار النص الأصلي؟'))return
+   delete o.dialogue;update();refresh()
+  }
+ }
+ refresh()
+ return refresh
+}
 function draftScene(d){
  const s=scene([d.title,d.text])
  Object.assign(s,{hide:true,world:'blank',motion:0},structuredClone(draftSet(d).data))
  applyShot(s,d)
  arrangeCast(s,d)
+ if(d.options.dialogue){
+  if(!d.options.dialogue.length||d.options.dialogue.some(l=>!l.text.trim()))
+   throw new RangeError('راجع الحوار في «'+d.title+'» وأكمل السطور أو ارجع للنص الأصلي.')
+  s.lines=d.options.dialogue.map(({speaker,text})=>({speaker,text}))
+  s.text=s.lines.map(l=>l.text).join('\n')
+ }
  return s
 }
 function draftHTML(scenes){
@@ -6231,7 +6292,8 @@ function draftWorkspace(source,notice){
   }
   placeControls(options,d,()=>{syncShot();update()})
   const syncShot=shotControls(options,d,parts,update)
-  castControls(options,d,update)
+  castControls(options,d,()=>{syncLines();update()})
+  const syncLines=dialogueControls(options,d,update)
   const blocks=el('div',main);blocks.className='draftBlocks'
   if(!d.blocks.length)el('small',blocks,'عنوان بلا نص. ارجع إلى الأصل لكتابة الفقرة.')
   let next=0
