@@ -3974,14 +3974,14 @@ function stop(){audio?.pause();window.speechSynthesis?.cancel()}
 function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
-let hasKey=false
-function start(){hasKey=false;idx=0;total=0;render()}
+let hasKey=false,claimed=new Set()
+function start(){claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cleanView(false)})
-function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;resumeEdit=null;render()}else start()}
+function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;claimed=resumeEdit.claimed;resumeEdit=null;render()}else start()}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="180" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 const worlds={port:['المنارة',null],blank:['لوحة فارغة',()=>'<rect width="900" height="480" fill="#263343"/>']}
 worlds.cave=['كهف البلّور',v=>`
@@ -4276,6 +4276,9 @@ if(tab===3){
  field(c.length===5?'عند تحقيق الشرط':'الوجهة',c,2,names)
  if(c.length===5){field('الحد الأدنى بعد القرار',c,3,'number');field('لو الناتج أقل',c,4,names)}
  button(c.length===5?'إلغاء الشرط':'＋ شرط',()=>{if(c.length===5)c.splice(3);else c.push(3,0);persist();render()})
+ const once=el('input',el('label',p,'منح الشرارات الموجبة مرة واحدة في كل جولة'))
+ once.type='checkbox';once.className='rewardOnce';once.checked=!!s.once?.[i]
+ once.onchange=()=>{(s.once??=[])[i]=once.checked;persist()}
  const keyMode=el('select',el('label',p,'مفتاح القصة'))
  keyMode.className='keyMode'
  for(const [mode,label] of [['none','بدون تغيير'],['give','الحصول على مفتاح'],['drop','ترك المفتاح'],['need','يتطلب مفتاحًا'],['use','يتطلب المفتاح ويستهلكه']])keyMode.add(new Option(label,mode))
@@ -4283,7 +4286,7 @@ if(tab===3){
  keyMode.onchange=()=>{(s.keyModes??=[])[i]=keyMode.value;persist();draw()}
  el('small',p,'إذا كان المفتاح مطلوبًا وغائبًا، يظل المشهد كما هو دون تغيير الرصيد. يُستهلك المفتاح عند نجاح الشرط فقط.')
  zonePanel(p,s,i)
- button('حذف القرار',()=>{s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
+ button('حذف القرار',()=>{s.once?.splice(i,1);s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
  else if(s.heroChoice>i)s.heroChoice--
  s.choices.splice(i,1);persist();render()})
  })
@@ -4303,7 +4306,7 @@ function inspector(){
 function strip(){inspector();$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
  if(x.bg&&!x.useArt){let pic=el('img',thumb);pic.src=x.bg;pic.style.objectFit=x.fit===1?'contain':'cover'}else thumb.innerHTML=art(x.theme,x.world,x.param)
  b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
- if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
+ if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;claimed=new Set();hasKey=false;render()}})}
 let autoTimer,autoPaused=false
 function scheduleScene(){
  clearTimeout(autoTimer)
@@ -4399,7 +4402,9 @@ function chooseScene(s,choice){
  function commit(){
   if(before!==renderId)return
   const [,delta,to,min,alt]=choice
-  total+=delta
+  const once=delta>0&&s.once?.[s.choices.indexOf(choice)]===true
+  if(!once||!claimed.has(choice))total+=delta
+  if(once)claimed.add(choice)
   const success=min==null||total>=min
   if(keyMode==='give')hasKey=true
   if(keyMode==='drop'||(keyMode==='use'&&success))hasKey=false
@@ -4418,7 +4423,7 @@ function download(name,data,type){
 function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapshot();download('Lantern.json',JSON.stringify(project),'application/json')}
 let resumeEdit=null
 function openTab(i){tab=i;if(i!==1&&brush){brush="";draw()}edit();panel(true)}
-function previewHere(){resumeEdit={idx,total,hasKey};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;render()}
+function previewHere(){resumeEdit={idx,total,hasKey,claimed};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;claimed=new Set(resumeEdit.claimed);render()}
 function setMode(v){
  document.body.dataset.mode=v;$('mode').value=v
  try{if(!fixed)localStorage.setItem('lanternMode',v)}catch{}
