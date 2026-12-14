@@ -185,6 +185,8 @@ body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:a
 .draftPerson label{min-width:0}
 #draftRoutes .draftPerson{grid-template-columns:1.1fr 1fr minmax(85px,.45fr)}
 @media(max-width:600px){.draftPerson,#draftRoutes .draftPerson{grid-template-columns:minmax(0,1fr)}}
+.toolPair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:5px 0 12px}
+.toolPair label{min-width:0}
 .draftCommands{margin-top:16px}
 @media(max-width:700px){
  #draftBoard{width:100vw;height:100dvh;border-radius:0}
@@ -5937,7 +5939,8 @@ const scriptGuide=[
  ['تأطير المشهد','اكتب مشهدين بنفس اسم المكان وأضف سطر حوار في الثاني. راجع اقتراح العامة عند أول زيارة والمتوسطة عند عودة الحوار. اختر «كما في القالب» للاحتفاظ بالكاميرا الأصلية. جرّب المعاينة في متصفح يدعم WebGL2.'],
  ['توزيع الممثلين','اكتب سطرًا لكل من نور وسليم. افتح «توزيع الممثلين» واضغط «وزّع المتحدثين». ستظهر الشخصيتان عند ثلث العرض وثلثيه. عيّن صورتهما من المشروع أو جرّب الشخصيات المؤقتة. استبعد أحدهما لإعادة التوزيع.'],
  ['حوار المسودة','بعد توزيع الممثلين، اضغط «اقترح الحوار». راجع أول جملة لكل ممثل وعدّلها أو قدّمها. عند استبعاد ممثل يُحذف سطره من الحوار. لإظهار كل الفقرات مرة أخرى اختر «ارجع للنص الأصلي».'],
- ['اقتراح قرارين','أضف عنوانين بعد مشهد البداية. افتح «مسار المشهد» واقترح قرارين. غيّر وجهة كل واحد ورصيده. جرّب «اجعلها نهاية» على آخر مشهدين. عاين السيناريو من البداية وجرّب كل فرع قبل تنزيله.']
+ ['اقتراح قرارين','أضف عنوانين بعد مشهد البداية. افتح «مسار المشهد» واقترح قرارين. غيّر وجهة كل واحد ورصيده. جرّب «اجعلها نهاية» على آخر مشهدين. عاين السيناريو من البداية وجرّب كل فرع قبل تنزيله.'],
+ ['استمرارية الأدوات','اختر «الحصول على» واكتب بوصلة، ثم استهلكها في المشهد التالي. اطلب نفس البوصلة في قرار لاحق واضغط «فحص استمرارية الأدوات». راجع المسار المشار إليه، ثم أعد الفحص بعد تعديل الشرط. قد يكون المنع مقصودًا.']
 ]
 function splitDraft(text){
  const rows=text.split('\n'),drafts=[]
@@ -6006,7 +6009,7 @@ function draftSet(d){
 }
 function validDraftOption(o,count){
  return o&&typeof o==='object'&&!Array.isArray(o)&&
-  validDraftRoutes(o.routes,count)&&validPeople(o.people)&&validDraftDialogue(o)&&
+  validDraftTool(o.tool)&&validDraftRoutes(o.routes,count)&&validPeople(o.people)&&validDraftDialogue(o)&&
   (o.shot==null||['wide','medium','original'].includes(o.shot))&&
   (o.place==null||typeof o.place==='string'&&(Object.hasOwn(worlds,o.place)||o.place.startsWith('saved:')))
 }
@@ -6226,9 +6229,74 @@ function draftScene(d){
  }
  return s
 }
+function validDraftTool(tool){
+ return tool==null||['none','take','need','use'].includes(tool.mode)&&typeof tool.name==='string'&&tool.name.length<=40
+}
+function draftToolEditor(parent,owner,update){
+ const row=el('div',parent);row.className='toolPair'
+ const mode=el('select',el('label',row,'أثر القرار في الحقيبة'));mode.className='scriptTool'
+ for(const [key,title] of [['none','بدون أداة'],['take','الحصول على'],['need','يتطلب وجود'],['use','استهلاك']])mode.add(new Option(title,key))
+ mode.value=owner.tool?.mode||'none'
+ const name=el('input',el('label',row,'اسم الأداة'))
+ name.maxLength=40;name.className='scriptItem';name.placeholder='مثلاً بوصلة'
+ name.value=owner.tool?.name||''
+ name.disabled=mode.value==='none'
+ function save(){
+  name.disabled=mode.value==='none'
+  if(name.disabled)delete owner.tool
+  else owner.tool={mode:mode.value,name:name.value}
+  update()
+ }
+ mode.onchange=name.oninput=save
+}
+function attachRoutes(s,d,i,count){
+ const o=d.options
+ const issue=routeIssue(o.routes)
+ if(issue)throw new RangeError('المشهد '+(i+1)+' • '+issue)
+ const branches=o.routes??(i+1<count?[{label:'متابعة',delta:0,to:i+1,tool:o.tool}]:[])
+ s.choices=branches.map(r=>[r.label.trim(),r.delta,r.to])
+ if(branches.some(r=>r.tool?.mode&&r.tool.mode!=='none')){
+  s.tools=branches.map((r,j)=>{
+   if(!r.tool||r.tool.mode==='none')return {mode:'none',name:''}
+   const name=r.tool.name.trim()
+   if(!name)throw new RangeError('اكتب اسم الأداة في المشهد '+(i+1)+' • القرار '+(j+1))
+   return {mode:r.tool.mode,name}
+  })
+ }
+ return s
+}
+// Distinguish arrivals at a scene with different inventories. Only the draft
+// tool operations affect reachability here. The publishing editor has extra rules.
+function checkContinuity(scenes){
+ const seen=new Set(),queue=[],warnings=new Map()
+ let partial=false
+ function add(index,bag,via){
+  const key=JSON.stringify([index,...Array.from(bag).sort()])
+  if(seen.has(key))return
+  if(seen.size>=2048||bag.size>128){partial=true;return}
+  seen.add(key);queue.push({index,bag,via})
+ }
+ add(0,new Set(),null)
+ for(const {index,bag,via} of queue){
+  const s=scenes[index]
+  for(const [j,decision] of s.choices.entries()){
+   const tool=s.tools?.[j]
+   if((tool?.mode==='need'||tool?.mode==='use')&&!bag.has(tool.name)){
+    const id=index+'-'+j
+    if(!warnings.has(id))warnings.set(id,'المشهد '+(index+1)+' «'+s.name+'» • القرار «'+decision[0]+'» يحتاج «'+tool.name+'» وهي غير متاحة '+(via==null?'عند البداية':'عند الوصول من المشهد '+(via+1))+'.')
+    continue
+   }
+   const next=new Set(bag)
+   if(tool?.mode==='take')next.add(tool.name)
+   if(tool?.mode==='use')next.delete(tool.name)
+   add(decision[2],next,index)
+  }
+ }
+ return {warnings:[...warnings.values()],partial,states:seen.size}
+}
 function validDraftRoutes(routes,count){
  return routes==null||Array.isArray(routes)&&[0,2].includes(routes.length)&&routes.every(r=>
-  typeof r?.label==='string'&&r.label.length<=120&&Number.isInteger(r.to)&&r.to>=0&&r.to<count&&
+  validDraftTool(r?.tool)&&typeof r?.label==='string'&&r.label.length<=120&&Number.isInteger(r.to)&&r.to>=0&&r.to<count&&
   Number.isSafeInteger(r.delta)&&Math.abs(r.delta)<=9999)
 }
 function routeIssue(routes){
@@ -6259,7 +6327,10 @@ function routeControls(parent,parts,index,update){
   finish.onclick=()=>{o.routes=[];refresh();update()}
   const link=el('button',body,'اتبع ترتيب النص')
   link.onclick=()=>{delete o.routes;refresh();update()}
-  if(!o.routes?.length)return
+  if(!o.routes?.length){
+   if(!o.routes&&index<parts.length-1)draftToolEditor(body,o,update)
+   return
+  }
   const feedback=el('small',body);feedback.id='routeFeedback';feedback.role='status'
   function inspect(){feedback.textContent=routeIssue(o.routes)||'تختلف نتيجة القرارين. جرّب المسارين في معاينة السيناريو.'}
   for(const [i,r] of o.routes.entries()){
@@ -6276,6 +6347,7 @@ function routeControls(parent,parts,index,update){
    to.onchange=()=>{r.to=Number(to.value);inspect();update()}
    score.oninput=()=>{r.delta=Math.max(-9999,Math.min(9999,Math.trunc(Number(score.value))));inspect();update()}
    score.onchange=()=>{score.value=r.delta}
+   draftToolEditor(body,r,update)
   }
   inspect()
  }
@@ -6283,14 +6355,7 @@ function routeControls(parent,parts,index,update){
 }
 function draftSequence(parts){
  suggestShots(parts)
- return parts.map((d,i)=>{
-  const issue=routeIssue(d.options.routes)
-  if(issue)throw new RangeError('المشهد '+(i+1)+' • '+issue)
-  const s=draftScene(d)
-  if(d.options.routes)s.choices=d.options.routes.map(r=>[r.label.trim(),r.delta,r.to])
-  else if(i+1<parts.length)s.choices=[['متابعة',0,i+1]]
-  return s
- })
+ return parts.map((d,i)=>attachRoutes(draftScene(d),d,i,parts.length))
 }
 function draftHTML(scenes){
  const data={name:'معاينة السيناريو',scenes}
@@ -6387,6 +6452,18 @@ function draftWorkspace(source,notice){
   sequence.onclick=()=>run(false,true)
   const saveAll=el('button',actions,'تنزيل السيناريو HTML');saveAll.id='downloadScenario'
   saveAll.onclick=()=>run(true,true)
+  const audit=el('button',actions,'فحص استمرارية الأدوات');audit.id='auditDraft'
+  audit.onclick=()=>{
+   invalidate()
+   try{
+    const routes=parts.map((d,i)=>attachRoutes({name:d.title},d,i,parts.length))
+    const {warnings,partial,states}=checkContinuity(routes)
+    el('p',result,'تم فحص '+states+' حالة وصول من البداية • '+warnings.length+' تنبيه')
+    for(const warning of warnings)el('p',result,warning)
+    if(partial)el('p',result,'الفحص جزئي لكثرة الاحتمالات. راجع باقي الفروع يدويًا.')
+    el('small',result,'قد يكون المنع مقصودًا. اختبر القرارات في المعاينة، ولا يشمل الفحص الفروع المعزولة عن البداية.')
+   }catch(e){result.textContent=e.message}
+  }
   const result=el('div',main);result.className='draftResult'
   result.setAttribute('aria-live','polite')
   const output=el('div',main)
