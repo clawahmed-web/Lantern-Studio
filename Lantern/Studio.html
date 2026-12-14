@@ -2,9 +2,17 @@
 <style>
 *{box-sizing:border-box}body{background:#101322;color:#edf0ff;margin:auto;max-width:1440px;font:16px/1.7 system-ui}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:18px 3%;border-bottom:1px solid #30364c}strong{color:#ffda91;font-size:24px;margin-left:auto}button,select,input,textarea,a{background:#252b43;border:1px solid #414862;border-radius:10px;padding:8px 12px;font:inherit;color:inherit;max-width:100%;text-decoration:none}button,a,select{cursor:pointer}button:hover,a:hover{border-color:#ffcb79}.gold,.on{background:#ffd18a;color:#231827;font-weight:bold}main{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;padding:2% 3%}aside,article{background:#191e32;padding:16px;border-radius:18px;min-width:0}label,small{display:block;color:#b6c0db;font-size:14px;margin-top:10px}input,textarea,select{width:100%;background:#101627}textarea{height:108px}nav button{flex:auto;padding:6px}h2,h3,p{margin:8px 0}aside p{background:#23314b;border-right:3px solid #66d6cd;padding:12px;border-radius:8px;font-size:14px}section{min-width:0}#sky{aspect-ratio:16/8.5;position:relative;overflow:hidden;border-radius:16px;background:#222}svg,#bg{width:100%;height:100%;object-fit:cover}#hero{position:absolute;transform:translate(-50%,-100%);object-fit:contain;touch-action:none;cursor:move;user-select:none}.float{animation:float 3s ease-in-out infinite alternate}@keyframes float{to{translate:0 -12px}}.walk{animation:walk 2s ease-out}@keyframes walk{from{translate:60vw}}.score{margin-right:auto;color:#75e4d2}#dialog{padding:14px 4%;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}#actions button{flex:auto;background:#32425c}#actions button:hover{background:#405579}#msg{margin:auto;font-size:14px;color:#7ce0ce}#strip{display:flex;gap:6px;overflow:auto;padding:12px 0}#strip button{white-space:nowrap}hr{border:1px solid #323954}body.play aside,body.play #strip,body.play .edit{display:none}body.play main{display:block;max-width:950px;margin:auto}body.play #hero{cursor:auto}#bar{margin-bottom:12px}#bar b{overflow-wrap:anywhere}button:focus-visible{outline:3px solid cyan}
 @media(max-width:850px){main{display:flex;flex-direction:column}section{order:-1}body{font-size:14px}header{padding:10px}#dialog{font-size:16px}strong{font-size:19px}}
+main{grid-template-columns:128px minmax(0,1fr) 300px;padding:18px;gap:15px;align-items:start}
+#tools{grid-column:1;grid-row:1;padding:12px}#tabs{margin-top:10px;display:grid}
+#props{grid-column:3;grid-row:1;max-height:calc(100dvh - 118px);overflow:auto}
+section{grid-column:2;grid-row:1}#closePanel{display:none}
+#editor button{margin:6px 0 0 5px}
+@media(max-width:1050px){main{grid-template-columns:100px minmax(0,1fr) 260px;gap:8px;padding:10px}#tools b{font-size:13px}#tabs button{padding:7px 3px}}
+@media(max-width:850px){main{display:flex;align-items:stretch}#tools{order:-2}#tools b,#props{display:none}#tabs{display:flex;margin:0;gap:4px}#tabs button{font-size:13px}
+body.drawer:not(.play) #props{display:block;position:fixed;bottom:0;left:0;right:0;z-index:8;max-height:62dvh;box-shadow:0 -12px 60px #0009}#closePanel{display:block;margin-right:auto}#props>.row{position:sticky;top:-16px;background:inherit;z-index:2}}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
-<main><aside><nav id="tabs"></nav><p id="guide"></p><div id="editor"></div></aside>
+<main><aside id="tools"><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
 <section><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"></div><div id="dialog"></div><div id="actions" class="row"></div></article><div id="strip"></div><small class="edit">اختَر مشهدًا للتعديل أو اضغط على قرار لتجربة مساره. «عرض القصة» يبدأ من الصفر.</small></section></main>
 <script type="application/json" id="payload">null</script>
@@ -33,7 +41,7 @@ function speak(){stop();if(current().sound){audio=new Audio(current().sound);aud
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
 function start(){idx=0;total=0;render()}
-function play(v){playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;start()}
+function play(v){panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;start()}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 function art(k){
 let [a,b]=[['#101441','#697bca'],['#432450','#ffae64'],['#081e35','#38b3a4']][k]
@@ -61,9 +69,12 @@ const lessons=[
 ['الصوت','١. اختر «باب المنارة». ٢. اضغط استمع لسماع النقش بصوت الجهاز إن توفر. ٣. حمّل تسجيلك ثم اضغط استمع مرة تانية.'],
 ['القرارات','١. اختر «باب المنارة». ٢. راجع شرط المرآة. بنضيف المكافأة الأول، ولو الناتج ٣ أو أكتر بنوصل للسفن. ٣. غيّر الحد إلى ٥ وجرّب من البداية. المشهد من غير قرارات يبقى نهاية.'],
 ['التسليم','١. اعرض القصة واختر تحرير النجمة ثم مساعدة الطائر ثم المقبض. ٢. جرّب الزجاجة ثم البيع ثم المقبض لمقابلة الحارس. ٣. احفظ ملف التعديل وصدّر نسخة للعرض على الموبايل.']]
+function panel(open){document.body.classList.toggle('drawer',open);if(!open)$('tabs').children[tab]?.focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')panel(false)})
 function edit(){
+$('panelName').textContent=lessons[tab][0]
 let s=current(),p=$('editor');p.replaceChildren();$('guide').textContent=lessons[tab][1]
-$('tabs').replaceChildren();lessons.forEach(([label],i)=>{let b=el('button',$('tabs'),label);if(tab===i)b.className='on';b.onclick=()=>{tab=i;edit()}})
+$('tabs').replaceChildren();lessons.forEach(([label],i)=>{let b=el('button',$('tabs'),label);if(tab===i)b.className='on';b.onclick=()=>{tab=i;edit();panel(true)}})
 function button(name,fn){el('button',p,name).onclick=fn}
 function field(name,obj,key,type='text'){
  let l=el('label',p,name),list=Array.isArray(type),a=el(list?'select':type==='long'?'textarea':'input',l)
