@@ -109,3 +109,19 @@ builders.room=({item,shape,box})=>{
  }
  return v=>sofa.position.x=(v-50)*.16
 }
+builders.street=({root,item,box,shape})=>{
+ const road=new T.Group();root.add(road)
+ box(road,0x303143,0,.04,0,22,.08,66)
+ for(let i=-5;i<=5;i++)box(road,0xffdd93,0,.1,i*6,.35,.05,3,true)
+ for(const side of [-1,1]){
+  box(road,0xbc9883,side*13,.22,0,4,.44,66)
+  for(let j=0;j<3;j++){
+   const g=item('فانوس '+(j+1+(side>0?3:0)),side*13,.44,j*11-12)
+   box(g,0x292438,0,5,0,.45,10,.45)
+   box(g,0x41344b,0,.75,0,1.3,1.5,1.3)
+   box(g,0xffdf88,0,11,0,1.5,2,1.5,true)
+   shape(g,new T.ConeGeometry(1.7,1.5,4),0x41344b,0,12.75,0).rotation.y=Math.PI/4
+  }
+ }
+ return v=>road.rotation.y=(v-50)*.003
+}
