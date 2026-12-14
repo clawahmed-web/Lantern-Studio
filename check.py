@@ -166,6 +166,7 @@ with sync_playwright() as w:
   p.mouse.move(box['x']+box['width']*.77,box['y']+box['height']*.26)
   p.mouse.down();p.mouse.move(box['x']+box['width']*.56,box['y']+box['height']*.36,steps=3);p.mouse.up()
   assert abs(int(c.get_attribute('data-angle')))>10
+  if p.locator("body.play:not(.controls)").count():p.click("#toggle")
   p.locator('#angles button').first.click()
   assert int(c.get_attribute('data-angle'))==0
   p.locator('#angles button').nth(4).click()

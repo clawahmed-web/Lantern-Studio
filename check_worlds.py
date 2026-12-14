@@ -12,6 +12,7 @@ with sync_playwright() as w:
  p.goto(url+'Studio.html')
  p.evaluate("project=reference();Object.assign(current(),{world:'sea',spatial:true,x:50,y:81,rig:2});tab=1;render()")
  def inspect(world,attr):
+  if p.locator("body.play:not(.controls)").count():p.click("#toggle")
   canvas=p.locator('#sky canvas').first
   assert canvas.get_attribute('data-world')==world
   assert canvas.get_attribute('data-'+attr)=='true'
