@@ -66,6 +66,7 @@ window.makeStage=()=>{
    const h=a.size*.36
    group.position.set((a.x-50)*.65,0,z)
    card.scale.set(h*(c.aspect||.5),h,1);card.position.y=h/2+(+a.lift||0);group.rotation.y=(+a.yaw||0)*Math.PI/180
+   shade.material.opacity=.9/(1+(+a.lift||0))
    shade.scale.set(card.scale.x*1.4,2,1)
   }
   paint()
@@ -86,6 +87,11 @@ window.makeStage=()=>{
   if(!selected)return
   const {group,data,card,aspect,shade}=selected
   data[key]=value
+  if(key==='x'||key==='y'){
+   group.position.x=(data.x-50)*.65
+   group.position.z=(data.y-81)*1.6
+   select(selected);return
+  }
   group.rotation.y=(+data.yaw||0)*Math.PI/180
   if(!card){
    group.scale.setScalar(data.size/50);group.position.y=data.lift;group.visible=!data.hidden
