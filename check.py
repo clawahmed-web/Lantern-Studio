@@ -5,7 +5,7 @@ url="http://127.0.0.1:%d/"%server.server_port
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 with sync_playwright() as w:
- b=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+ b=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--enable-unsafe-swiftshader'])
  p=b.new_page()
  errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
  p.set_default_timeout(6000)
@@ -37,6 +37,9 @@ with sync_playwright() as w:
   p.locator('[data-set="'+key+'"]').click()
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
+ assert p.locator('#sky canvas').count()==1
+ p.wait_for_timeout(1000)
+ p.locator('#sky').screenshot(path='/tmp/lanternStage.png')
  p.evaluate('project=reference();persist();start();openTab(0)')
  p.evaluate("openTab(1)")
  p.locator('[data-set=city]').click()
