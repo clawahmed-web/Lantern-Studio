@@ -140,8 +140,8 @@ def generate(p,course):
      return document.querySelectorAll('article').length
     }""")
     assert result==30
-    p.pdf(path='Tutorial-081.pdf',prefer_css_page_size=True, print_background=True, tagged=True,outline=True)
-    print('Generated Tutorial-081.pdf (30 lessons, 14 A4 pages)')
+    p.pdf(path='Tutorial.pdf',prefer_css_page_size=True, print_background=True, tagged=True,outline=True)
+    print('Generated Tutorial.pdf (30 lessons, 14 A4 pages)')
 
 if __name__=='__main__':
     with sync_playwright() as w:

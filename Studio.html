@@ -4089,7 +4089,7 @@ function mapGeometry(data,reading){
  function scale(item,keys=['x','y','size']){
   for(const k of keys){
    const n=item[k]
-   if(!Number.isFinite(n)||n<0||n>(reading?1:100))throw Error('إحداثيات غير صالحة')
+   if(!Number.isFinite(n)||n<0||n>(reading?1:100))throw new RangeError('راجع إحداثيات الشخصيات والطبقات ومناطق القرار.')
    item[k]=reading?Number((n*100).toFixed(10)):Number((n/100).toFixed(12))
   }
  }
@@ -4581,9 +4581,11 @@ function cameraList(s){
   remove.onclick=()=>{if(confirm('حذف هذه الزاوية؟')){s.shots.splice(i,1);cameraList(s);if(!fixed)persist()}}
  }
 }
+function validView(view){
+ return [view?.eye,view?.target].every(v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<500))
+}
 function validShots(list){
- return list==null||Array.isArray(list)&&list.every(x=>typeof x?.name==='string'&&x.name.length<=48&&
-  [x.view?.eye,x.view?.target].every(v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<500)))
+ return list==null||Array.isArray(list)&&list.every(x=>typeof x?.name==='string'&&x.name.length<=48&&validView(x.view))
 }
 function holdShot(){
  const s=current()
@@ -4849,7 +4851,7 @@ chapter('المراجعة والتسليم','city',[
  'اضغط «حفظ المشروع JSON» في التسليم أو «حفظ ملف» بالأعلى. راجع التنزيلات وغيّر اسم النسخة لتعرف تاريخها.',
  'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
- 'التحقق يرصد طلب التنزيل. تأكد بنفسك من وجود الملف على الجهاز، فالمعاينة المدمجة قد تمنع التنزيل.',()=>courseDownloads.has('Lantern.json')],
+ 'تأكد من وجود الملف على الجهاز. لو فشل الفتح راجع رقم المشهد والقسم المذكور في التنبيه أو ارجع لنسخة سليمة. يظل المشروع المفتوح كما هو.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
  'راجع الروابط والصوت ثم اضغط «تصدير القصة HTML». نزّل Story.html وافتحه في تبويب مستقل بمتصفح حديث.',
  'اختبر القرارين والعودة للبداية والتشغيل من دون إنترنت. جرّب الهاتف بالعرض الأفقي، واسحب الفراغ لتدوير الكاميرا في المشاهد الثلاثية.',
@@ -5858,7 +5860,7 @@ function modeInit(){let v='guided';try{if(!practice)v=localStorage.getItem('lant
 
 let brush='',ink='#ffbe68',pen=6,snap=false
 function validDrawing(paths){
- return paths==null||Array.isArray(paths)&&paths.every(path=>path&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=900)))
+ return paths==null||Array.isArray(paths)&&paths.every(path=>path&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&inRange(p[0],0,900)&&inRange(p[1],0,480)))
 }
 function painting(s){
  const active=!playing&&tab===1&&brush
@@ -5946,9 +5948,8 @@ function savedSets(p,s){
  }
 }
 function validPlaces(list){
- return list==null||Array.isArray(list)&&list.every(x=>x&&typeof x.name==='string'&&x.data&&[0,1,2].includes(x.data.theme)&&typeof x.data.bg==='string'&&(!x.data.bg||x.data.bg.startsWith('data:image/'))&&layerValid(x.data.layers)&&validDrawing(x.data.paths)&&[x.data.world,x.data.param,x.data.rig].every(v=>v==null||typeof v==='string'||typeof v==='number'))
+ return list==null||Array.isArray(list)&&list.every(x=>typeof x?.name==='string'&&x.data&&validSet(x.data))
 }
-
 let layerId=null,groupIds=new Set()
 let motionFrame=0
 function easeTrack(mode,u){
@@ -6135,7 +6136,10 @@ function keyPanel(props,s,actor){
  }
 }
 function validCast(arr){
- return arr==null||Array.isArray(arr)&&arr.every(a=>a&&(a.interval==null||[250,500,1000,1500,2000,3000,5000,10000].includes(a.interval))&&(a.keys==null||Array.isArray(a.keys)&&a.keys.every(k=>k&&["x","y","size","yaw","lift"].every(n=>Number.isFinite(k[n]))))&&(!a.obj||validModel(a.obj))&&[a.yaw,a.lift].every(v=>v==null||Number.isFinite(v))&&typeof a.id==='string'&&typeof a.name==='string'&&typeof a.src==='string'&&a.src.startsWith('data:image/')&&[a.x,a.y,a.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100))
+ return validImages(arr,a=>validAngles(a)&&flags(a,['shortTurn'])&&
+  allowed(a.interval,[250,500,1000,1500,2000,3000,5000,10000])&&allowed(a.ease,['linear','in','out','smooth'])&&
+  (a.tint==null||hexColor(a.tint))&&(a.obj==null||typeof a.obj==='string'&&a.obj.length<=2000000&&validModel(a.obj))&&
+  (a.keys==null||Array.isArray(a.keys)&&a.keys.every(k=>k&&validPosition(k)&&inRange(k.yaw,-180,180)&&inRange(k.lift,0,15))))
 }
 function showCast(s){
  const actors=s.cast||[],in3D=spatial(s)&&stage3?.canvas.parentNode===$('sky')
@@ -6241,7 +6245,8 @@ function castPanel(p,s,field,button){
  }
 }
 function layerValid(arr){
- return arr==null||Array.isArray(arr)&&arr.every(l=>l&&typeof l.id==='string'&&typeof l.name==='string'&&typeof l.src==='string'&&l.src.startsWith('data:image/')&&[l.x,l.y,l.size].every(x=>Number.isFinite(x)&&x>=0&&x<=100)&&[0,1].includes(l.front))
+ return validImages(arr,l=>[0,1].includes(l.front)&&allowed(l.pivot,[0,1])&&flags(l,['hidden','locked','perspective'])&&
+  [l.opacity,l.depth,l.rotation].every(optionalPercent))
 }
 function layerView(s,front){
  for(const l of s.layers||[]){
@@ -6351,9 +6356,75 @@ function exportStory(){
  let data=JSON.stringify(encodeProject({...project,places:undefined})).replaceAll('<','\\u003c')
  download('Story.html',template.replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
 }
+// Missing optional controls in legacy projects use the editor defaults.
+function inRange(v,lo,hi){return Number.isFinite(v)&&v>=lo&&v<=hi}
+function optionalPercent(v){return v==null||inRange(v,0,100)}
+function allowed(v,values){return v==null||values.includes(v)}
+function flags(x,keys){return keys.every(k=>x[k]==null||typeof x[k]==='boolean')}
+function hexColor(v){return typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v)}
+function mediaValue(v,type){return typeof v==='string'&&(!v||v.startsWith('data:'+type+'/'))}
+function validPosition(x){return [x.x,x.y,x.size].every(v=>inRange(v,0,100))}
+function validAngles(x){return (x.yaw==null||inRange(x.yaw,-180,180))&&(x.lift==null||inRange(x.lift,0,15))}
+function validImages(arr,test){
+ const ids=new Set()
+ return arr==null||Array.isArray(arr)&&arr.every(x=>{
+  if(typeof x?.id!=='string'||!x.id.trim()||ids.has(x.id))return false
+  ids.add(x.id)
+  return typeof x.name==='string'&&x.src&&mediaValue(x.src,'image')&&validPosition(x)&&test(x)
+ })
+}
+function validSet(s){
+ const light=s.lighting
+ if(light!=null){
+  const limits={power:[10,180],azimuth:[-180,180],brightness:[0,100],spotX:[-27,27],spotZ:[-14,16]}
+  if(typeof light!=='object'||Array.isArray(light)||(light.gel!=null&&!hexColor(light.gel)))return false
+  if(!Object.entries(limits).every(([k,r])=>light[k]==null||inRange(light[k],...r)))return false
+ }
+ return [0,1,2].includes(s.theme)&&mediaValue(s.bg,'image')&&layerValid(s.layers)&&validDrawing(s.paths)&&
+  (s.world==null||typeof s.world==='string')&&allowed(s.fit,[0,1])&&allowed(s.rig,[0,1,2,3])&&
+  optionalPercent(s.param)&&optionalPercent(s.pan)&&flags(s,['spatial','spot','useArt','noProps','close'])&&
+  (s.camera==null||validView(s.camera))&&validShots(s.shots)&&
+  ['furniture','fish',...Object.keys(worlds).map(k=>'items_'+k)].every(k=>s[k]==null||
+   Array.isArray(s[k])&&s[k].every(a=>a&&typeof a==='object'&&!Array.isArray(a)&&flags(a,['hidden'])&&
+    ['x','y','size','lift','yaw'].every(f=>a[f]==null||Number.isFinite(a[f]))))
+}
+function validSound(s){
+ if(s.soundSeconds!=null&&(!Number.isFinite(s.soundSeconds)||s.soundSeconds<=0))return false
+ if(s.clipFrom!=null||s.clipTo!=null){
+  const from=s.clipFrom??0,to=s.clipTo??s.soundSeconds
+  if(!inRange(from,0,s.soundSeconds)||!inRange(to,0,s.soundSeconds)||from>=to)return false
+ }
+ return mediaValue(s.sound,'audio')&&(s.music==null||mediaValue(s.music,'audio'))&&
+  allowed(s.voiceLang,['ar','en'])&&[s.voiceURI,s.soundName].every(v=>v==null||typeof v==='string')&&
+  flags(s,['syncAudio','lips'])&&[s.voiceVolume,s.musicVolume,s.duck,s.lipWidth,s.lipX,s.lipY].every(optionalPercent)&&
+  (s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>typeof l?.speaker==='string'&&typeof l.text==='string'&&
+   (l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
+}
+function validDecisions(s,count){
+ if(!Array.isArray(s.choices))return false
+ const n=s.choices.length,dest=i=>Number.isInteger(i)&&i>=0&&i<count
+ const options=(arr,check)=>arr==null||Array.isArray(arr)&&arr.length<=n&&arr.every(v=>v==null||check(v))
+ const fx=v=>['','bell','low','click'].includes(v)
+ return s.choices.every(c=>Array.isArray(c)&&typeof c[0]==='string'&&Number.isFinite(c[1])&&dest(c[2])&&
+  (c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))&&
+  [s.heroChoice,s.choiceDefault].every(v=>v==null||Number.isInteger(v)&&v>=-1&&v<n)&&
+  allowed(s.choiceTime,[0,1,3,5,10,20,30,60])&&allowed(s.autoSeconds,[0,1,3,5,10,20,30])&&allowed(s.blend,[0,250,500,1000,2000])&&
+  options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode))&&
+  options(s.winFx,fx)&&options(s.failFx,fx)&&options(s.keyModes,v=>['none','give','drop','need','use'].includes(v))&&
+  [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
+}
 function validateProject(x){
- const str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.music==null||str(s.music)&&s.music.startsWith('data:audio/'))&&[s.voiceVolume,s.musicVolume,s.duck].every(v=>v==null||Number.isFinite(v)&&v>=0&&v<=100)&&(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+ if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
+ x.scenes.forEach((s,i)=>{
+  const fail=label=>{throw new RangeError('راجع '+label+' في المشهد '+(i+1)+'. لم يتم استبدال المشروع.')}
+  if(typeof s.name!=='string'||typeof s.text!=='string'||![0,1,2].includes(s.motion)||
+   !flags(s,['hide','roomGuide','returnEnding','circuit']))fail('خصائص المشهد')
+  if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
+  if(!validSet(s))fail('المكان والطبقات والكاميرا')
+  if(!validSound(s))fail('الصوت والحوار والتوقيت')
+  if(!validDecisions(s,x.scenes.length))fail('القرارات والوجهات')
+ })
 }
 $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
