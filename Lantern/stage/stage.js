@@ -166,7 +166,19 @@ window.makeStage=()=>{
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
  preset('front')
- return {canvas,actors,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
+ function lighting(s){
+  const settings=s.lighting||{}
+  const read=(key,d,min,max)=>Number.isFinite(settings[key])?T.MathUtils.clamp(settings[key],min,max):d
+  stage.light(['sunset','night','day','work'][s.rig]||'sunset')
+  const power=read('power',100,10,180)
+  stage.highlight(!!s.spot,-8,6)
+  stage.tune({power,gel:/^#[a-f0-9]{6}$/i.test(settings.gel)?settings.gel:null,
+    azimuth:read('azimuth',null,-180,180),spotX:read('spotX',-8,-27,27),spotZ:read('spotZ',6,-14,16),
+    brightness:read('brightness',null,0,100)})
+  for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
+  paint()
+ }
+ return {canvas,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
