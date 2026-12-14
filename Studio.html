@@ -4081,10 +4081,39 @@ let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
 const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
 const practice=JSON.parse($('practiceSeed').textContent)
 $('practiceSeed').textContent='null'
-if(fixed)project=fixed
-else if(practice)tab=practice.tab
-else try{let old=localStorage.getItem(key);if(old)project=JSON.parse(old)}catch{}
-function persist(){if(practice){$('msg').textContent='تجربة مؤقتة';return}try{localStorage.setItem(key,JSON.stringify(project));$('msg').textContent='محفوظ على الجهاز ✓'}catch{$('msg').textContent='التخزين ممتلئ • احفظ ملفًا الآن'}}
+const SCHEMA_VERSION=1
+let protectLocal=false
+function encodeProject(source){
+ return {...source,schemaVersion:SCHEMA_VERSION}
+}
+function readProject(raw){
+ const data=JSON.parse(raw)
+ const version=Object.hasOwn(data,'schemaVersion')?data.schemaVersion:1
+ if(!Number.isSafeInteger(version)||version<1)throw Error()
+ if(version>SCHEMA_VERSION)throw new RangeError('هذا المشروع من إصدار أحدث. افتحه بنسخة أحدث من فانوس.')
+ validateProject(data)
+ delete data.schemaVersion
+ return data
+}
+function openInitialProject(){
+ if(practice)return true
+ try{
+  if(fixed)project=readProject($('payload').textContent)
+  else{
+   const old=localStorage.getItem(key)
+   if(old)project=readProject(old)
+  }
+ }catch(e){
+  if(!fixed&&e.name==='SecurityError'){$('msg').textContent='التخزين المحلي غير متاح • احفظ ملفًا يدويًا';return true}
+  protectLocal=true
+  const message=e instanceof RangeError?e.message:'تعذّر فتح النسخة المحفوظة.'
+  $('msg').textContent=message
+  if(fixed){$('sky').textContent=message;return false}
+  $('msg').textContent+=' الحفظ التلقائي متوقف لحمايتها. احفظ ملفًا يدويًا.'
+ }
+ return true
+}
+function persist(){if(fixed)return;if(protectLocal){$('msg').textContent='الحفظ التلقائي متوقف • احفظ ملفًا يدويًا';return}if(practice){$('msg').textContent='تجربة مؤقتة';return}try{localStorage.setItem(key,JSON.stringify(encodeProject(project)));$('msg').textContent='محفوظ على الجهاز ✓'}catch{$('msg').textContent='التخزين ممتلئ • احفظ ملفًا الآن'}}
 function replace(p){if(!confirm('استبدال المشروع الحالي؟ احفظ ملفًا أولًا لو محتاجه.'))return;project=p;tab=0;persist();start()}
 function demo(){replace(reference())}
 function openStage(){
@@ -4754,7 +4783,7 @@ chapter('المراجعة والتسليم','city',[
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
  'اضغط «حفظ المشروع JSON» في التسليم أو «حفظ ملف» بالأعلى. راجع التنزيلات وغيّر اسم النسخة لتعرف تاريخها.',
- 'في المحرر اضغط «فتح»، واختر ملف JSON وأكّد الاستبدال بعد حفظ أي عمل مفتوح. راجع المشاهد والوسائط.',
+ 'اضغط «فتح» واختر JSON. تُقرأ المشاريع القديمة بلا رقم إصدار أيضًا. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'التحقق يرصد طلب التنزيل. تأكد بنفسك من وجود الملف على الجهاز، فالمعاينة المدمجة قد تمنع التنزيل.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
@@ -5431,6 +5460,7 @@ if(tab===4){
   if(ids.length)el('p',audit,title+' • '+ids.map(i=>(i+1)+' '+names[i]).join('، '))
  }
  el('small',audit,'الفحص يتتبع الروابط فقط دون تقييم شروط الرصيد والأدوات. الحلقات المقصودة لا تمنع التصدير.')
+ el('small',p,'صيغة المشروع • '+SCHEMA_VERSION+' • يقبل الملفات القديمة دون رقم إصدار')
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
@@ -5742,7 +5772,7 @@ function download(name,data,type){
  if(practice)courseDownloads.add(name)
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
-function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapshot();download('Lantern.json',JSON.stringify(project),'application/json')}
+function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapshot();download('Lantern.json',JSON.stringify(encodeProject(project)),'application/json')}
 let resumeEdit=null
 function openTab(i){tab=i;if(i!==1&&brush){brush="";draw()}edit();panel(true)}
 function previewHere(){resumeEdit={idx,total,hasKey,claimed,bag};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=new Set(resumeEdit.bag);claimed=new Set(resumeEdit.claimed);render()}
@@ -6244,20 +6274,23 @@ const template='<!doctype html>'+document.documentElement.outerHTML
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- let data=JSON.stringify({...project,places:undefined}).replaceAll('<','\\u003c')
+ let data=JSON.stringify(encodeProject({...project,places:undefined})).replaceAll('<','\\u003c')
  download('Story.html',template.replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
+}
+function validateProject(x){
+ const str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.music==null||str(s.music)&&s.music.startsWith('data:audio/'))&&[s.voiceVolume,s.musicVolume,s.duck].every(v=>v==null||Number.isFinite(v)&&v>=0&&v<=100)&&(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
 }
 $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
- let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.music==null||str(s.music)&&s.music.startsWith('data:audio/'))&&[s.voiceVolume,s.musicVolume,s.duck].every(v=>v==null||Number.isFinite(v)&&v>=0&&v<=100)&&(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
- replace(x)
- }catch{alert('ملف المشروع غير صالح')}
+ const candidate=readProject(await f.text())
+ replace(candidate)
+ }catch(error){alert(error instanceof RangeError?error.message:'ملف المشروع غير صالح')}
 }
 modeInit()
 if(practice){
  $('tutorialStart').hidden=true;$('openExamples').hidden=true
  initPractice()
-}else play(!!fixed)
+}else if(openInitialProject())play(!!fixed)
 </script></html>
