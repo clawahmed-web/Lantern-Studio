@@ -1,4 +1,4 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فانوس • استوديو الحكايات</title>
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>فانوس • استوديو الحكايات</title>
 <style>
 *{box-sizing:border-box}body{background:#101322;color:#edf0ff;margin:auto;max-width:1440px;font:16px/1.7 system-ui}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:18px 3%;border-bottom:1px solid #30364c}strong{color:#ffda91;font-size:24px;margin-left:auto}button,select,input,textarea,a{background:#252b43;border:1px solid #414862;border-radius:10px;padding:8px 12px;font:inherit;color:inherit;max-width:100%;text-decoration:none}button,a,select{cursor:pointer}button:hover,a:hover{border-color:#ffcb79}.gold,.on{background:#ffd18a;color:#231827;font-weight:bold}main{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;padding:2% 3%}aside,article{background:#191e32;padding:16px;border-radius:18px;min-width:0}label,small{display:block;color:#b6c0db;font-size:14px;margin-top:10px}input,textarea,select{width:100%;background:#101627}textarea{height:108px}nav button{flex:auto;padding:6px}h2,h3,p{margin:8px 0}aside p{background:#23314b;border-right:3px solid #66d6cd;padding:12px;border-radius:8px;font-size:14px}section{min-width:0}#sky{aspect-ratio:16/8.5;position:relative;overflow:hidden;border-radius:16px;background:#222}svg,#bg{width:100%;height:100%;object-fit:cover}#hero{position:absolute;transform:translate(-50%,-100%);object-fit:contain;touch-action:none;cursor:move;user-select:none}.float{animation:float 3s ease-in-out infinite alternate}@keyframes float{to{translate:0 -12px}}.walk{animation:walk 2s ease-out}@keyframes walk{from{translate:60vw}}.score{margin-right:auto;color:#75e4d2}#dialog{padding:14px 4%;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}#actions button{flex:auto;background:#32425c}#actions button:hover{background:#405579}#msg{margin:auto;font-size:14px;color:#7ce0ce}#strip{display:flex;gap:6px;overflow:auto;padding:12px 0}#strip button{white-space:nowrap}hr{border:1px solid #323954}body.play aside,body.play #strip,body.play .edit{display:none}body.play main{display:block;max-width:950px;margin:auto}body.play #hero{cursor:auto}#bar{margin-bottom:12px}#bar b{overflow-wrap:anywhere}button:focus-visible{outline:3px solid cyan}
 @media(max-width:850px){main{display:flex;flex-direction:column}section{order:-1}body{font-size:14px}header{padding:10px}#dialog{font-size:16px}strong{font-size:19px}}
@@ -145,6 +145,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .roomTools{position:absolute;top:2%;right:3%;left:3%;display:flex;align-items:center;gap:6px;font-size:clamp(12px,1.7vw,20px);color:#ffe3ac}
 .roomTools button{font-size:inherit;padding:3px 9px}
 #roomStage{flex:1}
+.play #sky:has(#roomGuide){width:min(92vw,145dvh)}
 @media(max-height:500px){.play #sky:has(#roomGuide){width:min(77vw,124dvh)}}
 #endingScore,#endingHint{color:#75e4d2}
 #endingHint{font-size:14px}
@@ -5233,7 +5234,7 @@ chapter('المراجعة والتسليم','city',[
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'في المحرر الرئيسي افتح «التسليم» ثم «نسخ الاسترداد» واضغط «فحص النسخ». احفظ ملفك قبل اختيار أحدث نسخة سليمة. افحص رقم المشهد إذا فشل الفتح.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
- 'جرّب كتابة «٢ < ٣» وجملة بالإنجليزية في الحوار. راجع الصوت، ثم اضغط «تصدير القصة HTML». افتح Story.html وقارن النص حرفيًا.',
+ 'جرّب كتابة «٢ < ٣» وجملة بالإنجليزية في الحوار. اضغط «فحص العرض دون إنترنت» وراجع أي وسيط ناقص برقم المشهد. راجع الصوت، ثم اضغط «تصدير القصة HTML». افتح Story.html وقارن النص حرفيًا.',
  'اختبر القرارين والعودة للبداية والتشغيل من دون إنترنت. جرّب الهاتف بالعرض الأفقي، واسحب الفراغ لتدوير الكاميرا في المشاهد الثلاثية.',
  'العرض المستقل فيه قرارات القصة وتحكم المسرح. أدوات التأليف والتدريب موجودة في المحرر فقط. احتفظ بملف المشروع للتعديل وافتح العرض في المتصفح.'],
  'ملف العرض يحتوي كل فروع القصة حتى غير المزارة. هذا الإصدار يصدّر HTML، وتصدير APK وMP4 ضمن خطة لاحقة.',()=>courseDownloads.has('Story.html')]
@@ -5969,6 +5970,7 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ offlinePanel(p)
  recoveryPanel(p)
  audioAudit(p)
  tracePanel(p)
@@ -5989,6 +5991,40 @@ if(tab===4){
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'الحفظ التلقائي يخص هذا المتصفح. الوسائط الكبيرة تُحفظ محليًا مرة واحدة. نزّل JSON لنقل المشروع. العرض يشمل الصور والصوت ويعمل دون اتصال.')
 }
+}
+function offlinePanel(p){
+ const run=el('button',p,'فحص العرض دون إنترنت')
+ run.id='checkOffline'
+ const report=el('div',p)
+ report.id='offlineReport'
+ report.setAttribute('aria-live','polite')
+ el('small',p,'يفحص تضمين الوسائط بكل مشاهد العرض دون طلب الشبكة. جرّب الصوت والصورة فعليًا على جهاز الجمهور. القراءة الآلية تعتمد على أصوات الجهاز.')
+ run.onclick=()=>{
+  report.replaceChildren()
+  const media=new Set(),bad=[]
+  const labels={bg:'الخلفية',hero:'الشخصية الأساسية',music:'الموسيقى',sound:'الصوت',obj:'المجسّم',src:'صورة'}
+  project.scenes.forEach((s,i)=>{
+   for(const [owner,key] of bundleSlots({scenes:[s]})){
+    const src=owner[key]
+    if(src==null||src===''){
+     if(key!=='src')continue
+    }
+    const kind=key==='sound'||key==='music'?'audio':'image'
+    const ok=typeof src==='string'&&(
+     key==='obj'?src.length<=2000000&&validModel(src):
+      mediaValue(src,kind)&&src.indexOf(',')>0&&src.indexOf(',')<src.length-1
+    )
+    if(ok)media.add(src)
+    else bad.push('المشهد '+(i+1)+' • '+labels[key]+(owner!==s?' • '+owner.name:''))
+   }
+  })
+  const broken=auditStory(project.scenes).broken
+  const problems=[...bad,...broken]
+  report.dataset.ok=String(!problems.length)
+  el('p',report,problems.length?'راجع العناصر التالية قبل التصدير':'الوسائط مضمّنة وروابط القرارات سليمة')
+  el('small',report,project.scenes.length+' مشهد • '+media.size+' وسيط مميّز • نسخة العرض فقط')
+  for(const item of problems)el('p',report,item)
+ }
 }
 function audioAudit(p){
  const run=el('button',p,'فحص الصوت والترجمة')

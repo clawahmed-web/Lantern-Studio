@@ -36,6 +36,7 @@ with sync_playwright() as w:
  check()
  with p.expect_download() as d:p.evaluate('exportStory()')
  p.goto('about:blank');p.set_content(Path(d.value.path()).read_text())
+ check(True)
  p.set_viewport_size(dict(width=390,height=810))
  check(True)
  assert not errors,errors
