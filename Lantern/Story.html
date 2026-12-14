@@ -4375,6 +4375,12 @@ function validPlaces(list){
 
 let layerId=null,groupIds=new Set()
 let motionFrame=0
+function easeTrack(mode,u){
+ if(mode==='smooth')return u*u*(3-2*u)
+ if(mode==='in')return u*u
+ if(mode==='out')return u*(2-u)
+ return u
+}
 function runTrack(s,only){
  cancelAnimationFrame(motionFrame)
  const tracks=(s.cast||[]).filter(a=>(!only||only===a)&&a.keys?.length>=2)
@@ -4386,7 +4392,7 @@ function runTrack(s,only){
   for(const a of tracks){
    const t=Math.min(a.keys.length-1,(now-start<0?0:now-start)/(a.interval||1000))
    const i=Math.min(Math.floor(t),a.keys.length-2)
-   const from=a.keys[i],to=a.keys[i+1],f=t-i
+   const from=a.keys[i],to=a.keys[i+1],f=easeTrack(a.ease,t-i)
    const pose={}
    for(const key of ['x','y','yaw','lift','size'])pose[key]=from[key]+f*(to[key]-from[key])
    if($('sky').contains(stage3?.canvas||null))stage3.frame(a.id,pose)
@@ -4404,6 +4410,11 @@ function keyPanel(props,s,actor){
  const keys=actor.keys||[]
  const count=el('small',props,'سجّل وضعين أو أكتر ثم عاين الحركة • '+keys.length)
  const duration=el('select',el('label',props,'المدة بين كل وضعين • بالثواني'))
+ const ease=el('select',el('label',props,'سرعة الحركة داخل كل انتقال'))
+ ease.className='keyEase'
+ for(const [id,name] of [['linear','ثابتة'],['smooth','بداية ونهاية هادئة'],['in','تسارع'],['out','تباطؤ']])ease.add(new Option(name,id))
+ ease.value=actor.ease||'linear'
+ ease.onchange=()=>{actor.ease=ease.value;persist();draw()}
  duration.className='keyTime'
  for(const ms of [250,500,1000,1500,2000,3000,5000,10000])duration.add(new Option(String(ms/1000),ms))
  duration.value=actor.interval||1000

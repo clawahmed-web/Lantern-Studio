@@ -26,9 +26,11 @@ with sync_playwright() as w:
  p.evaluate("current().cast[0].x=78;draw()")
  p.locator('.recordPose').first.click()
  p.locator('.keyTime').first.select_option('2000')
+ p.locator('.keyEase').first.select_option('smooth')
  def observe():
   p.evaluate("""()=>{window.steps=[];window.times=[];const f=stage3.frame;stage3.frame=(id,a)=>{steps.push(a.x);times.push(performance.now());f(id,a)}}""")
  def check():
+  assert p.evaluate("current().cast[0].ease==='smooth'&&easeTrack('smooth',.25)===.15625&&easeTrack('in',.5)===.25&&easeTrack('out',.5)===.75&&easeTrack(null,.5)===.5")
   p.wait_for_function('steps.includes(78)')
   assert p.evaluate("current().cast[0].interval===2000&&times.at(-1)-times[0]>1200")
   assert p.evaluate("steps.some(x=>x>50&&x<78)&&current().cast[0].x===78")
