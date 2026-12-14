@@ -194,6 +194,13 @@ with sync_playwright() as w:
   p.click('#holdShot')
   p.locator('#angles button').nth(1).click()
   assert abs(int(c.get_attribute('data-angle')))>20
+  p.click('#cameraBook summary')
+  p.fill('#cameraName','جانب'+str(int(p.evaluate('playing'))))
+  p.click('#addCamera')
+  p.locator('#angles button').first.click()
+  assert int(c.get_attribute('data-angle'))==0
+  p.locator('#cameraList div button').first.click()
+  assert abs(int(c.get_attribute('data-angle')))>20
   p.click('#undoShot')
   assert int(c.get_attribute('data-angle'))==0
   p.evaluate("Object.assign(current().cast[0],{x:50,y:81,yaw:0,lift:0,size:40});draw()")
