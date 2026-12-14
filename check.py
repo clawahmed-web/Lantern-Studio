@@ -7,9 +7,16 @@ from pathlib import Path
 with sync_playwright() as w:
  b=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
  p=b.new_page()
- p.on('pageerror',lambda e:print('ERR',e))
- p.set_default_timeout(1800)
+ errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
+ p.set_default_timeout(6000)
  p.goto(url+'Studio.html')
+ for width in (360,1366):
+  p.set_viewport_size({'width':width,'height':800})
+  assert p.evaluate('document.body.scrollWidth<=innerWidth')
+  p.locator('#tabs button').first.click()
+  assert p.locator('#props').is_visible()
+  p.keyboard.press('Escape')
+  assert p.locator('#props').is_visible()==(width>850)
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
@@ -35,4 +42,5 @@ with sync_playwright() as w:
  assert p.evaluate('playing&&document.body.scrollWidth<=360')
  for i in [0,0,0]:click('#actions button',i)
  assert p.evaluate('idx')==4
+ assert not errors,errors
  print('PASS')
