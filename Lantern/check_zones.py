@@ -22,11 +22,22 @@ with sync_playwright() as w:
  drag('.zoneGrip',40,30)
  assert p.evaluate('validZones(current())&&current().zones[0].x<70&&current().zones[0].w>30')
  expected=p.evaluate('current().zones[0]')
+ p.locator('.keyMode').first.select_option('use')
+ p.evaluate("current().choices.push(['key',0,0]);render()")
+ p.locator('.keyMode').last.select_option('give')
  def verify():
   assert p.evaluate('current().zones[0]')==expected
   assert p.locator('.zoneGrip').count()==0
   p.click('.zone')
-  assert p.evaluate('idx===1&&total===3')
+  assert p.evaluate('idx===0&&total===0&&!hasKey')
+  p.locator('#actions button').last.click()
+  assert p.evaluate('hasKey')
+  p.click('.zone')
+  assert p.evaluate('idx===1&&total===3&&!hasKey')
+  p.evaluate('start()')
+  p.locator('#actions button').last.click()
+  p.evaluate('start()')
+  assert p.evaluate('!hasKey')
  p.evaluate('play(true)')
  verify()
  p.evaluate('play(false)')
