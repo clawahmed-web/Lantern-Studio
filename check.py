@@ -106,6 +106,9 @@ with sync_playwright() as w:
  assert p.locator('[data-layer=one]').is_visible()
  p.click('#layer-hidden');assert not p.locator('[data-layer=one]').count()
  p.click('#layer-hidden');p.click('#layer-locked')
+ p.select_option('#pivot','1')
+ def foot():return p.locator('[data-layer=one]').evaluate('el=>el.getBoundingClientRect().bottom')
+ y=foot();p.locator('#propSize').fill('44');assert abs(foot()-y)<1
  p.locator('#opacity').fill('35')
  assert p.locator('[data-layer=one]').evaluate("el=>el.style.opacity")=='0.35'
  p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
