@@ -64,6 +64,14 @@ function start(){idx=0;total=0;render()}
 function play(v){panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;resumeEdit=null;render()}else start()}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 const worlds={port:['المنارة',null],blank:['لوحة فارغة',()=>'<rect width="900" height="480" fill="#263343"/>']}
+worlds.cave=['كهف البلّور',v=>`
+ <circle cx="453" cy="194" r="130" fill="#8ce4de" opacity=".22"/>
+ <path fill="#358d95" d="M0 140L360 300 470 260 560 285 900 120V480H0Z"/>
+ <path fill="#184255" d="M0 0H900V480H0ZM174 375L330 353 363 182 400 125 509 90 605 221 670 380Z" fill-rule="evenodd"/>
+ <path fill="#111b34" d="M0 0H900V480H0ZM100 407L200 157 310 106 430 42 644 66 714 170 787 408Z" fill-rule="evenodd"/>
+ <path fill="#21405b" d="M140 480L323 350H579L771 480Z"/>
+ ${repeat(14,i=>`<path fill="#0b1227" d="M${i*70-30} 0l47 ${24+i*i%95} 36 -118Z"/>`)}
+ ${repeat(18,i=>`<g transform="translate(${i%2?717+i*10:177-i*10} ${400+i*5}) rotate(${i%2?15:-15})"><path d="M-29 0V-96L0 -${110+i*6} 28 -94V0Z" fill="#5ab4cb"/><path d="M0 0V-${110+i*6}L28 -94V0Z" fill="#a2fff8" opacity="${v/100}"/><path d="M-29 -96L0 -76V0H-29Z" fill="#6060b8"/></g>`)}`,['#1a4880','#85f4de'],'وهج البلّور']
 let serial=0
 const repeat=(n,fn)=>Array.from({length:n},(_,j)=>fn(j)).join('')
 function art(k,id='port',v=50){
