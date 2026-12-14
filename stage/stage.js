@@ -16,6 +16,7 @@ window.makeStage=()=>{
  }
  const cast=new Map(),shadowMap=radialMap([[0,1],[.42,.65],[1,0]])
  function actors(list){
+  select(null)
   const ids=new Set(list.map(p=>p.id))
   for(const [id,c] of cast)if(!ids.has(id)){
    scene.remove(c.group)
@@ -42,6 +43,7 @@ window.makeStage=()=>{
     })
     texture.colorSpace=T.SRGBColorSpace;card.material.map=texture;card.material.needsUpdate=true
    }
+   c.data=a
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
    const h=a.size*.36
    group.position.set((a.x-50)*.65,0,z)
@@ -50,6 +52,62 @@ window.makeStage=()=>{
   }
   paint()
  }
+ const ray=new T.Raycaster(),ground=new T.Plane(new T.Vector3(0,1,0),0)
+ const pixel=document.createElement('canvas');pixel.width=pixel.height=1
+ const context=pixel.getContext('2d',{willReadFrequently:true})
+ const marker=new T.Mesh(new T.RingGeometry(1.6,1.8,48),new T.MeshBasicMaterial({color:0xffdb84,side:T.DoubleSide}))
+ marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker)
+ let selected=null,grab=null,listener=()=>{}
+ function select(c){
+  selected=c
+  marker.visible=!!c
+  if(c)marker.position.set(c.group.position.x,.09,c.group.position.z)
+  listener(c?.data||null);paint()
+ }
+ function pointer(e){
+  const box=canvas.getBoundingClientRect()
+  cam.updateMatrixWorld();scene.updateMatrixWorld()
+  ray.setFromCamera(new T.Vector2(2*(e.clientX-box.left)/box.width-1,1-2*(e.clientY-box.top)/box.height),cam)
+ }
+ function pick(){
+  const cards=[...cast.values()].filter(c=>c.card.visible)
+  for(const hit of ray.intersectObjects(cards.map(c=>c.card))){
+   const image=hit.object.material.map.image
+   context.clearRect(0,0,1,1)
+   context.drawImage(image,Math.floor(hit.uv.x*image.width),Math.floor((1-hit.uv.y)*image.height),1,1,0,0,1,1)
+   if(context.getImageData(0,0,1,1).data[3]>18)return cards.find(c=>c.card===hit.object)
+  }
+ }
+ canvas.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0||grab)return
+  pointer(e)
+  const c=pick()
+  select(c)
+  if(!c)return
+  const plane=ground.clone()
+  plane.constant=-Math.max(0,Math.min(cam.position.y-1,c.card.position.y))
+  const hit=ray.ray.intersectPlane(plane,new T.Vector3())
+  if(!hit)return
+  grab={id:e.pointerId,plane,offset:c.group.position.clone().sub(hit)}
+  orbit.enabled=false;canvas.setPointerCapture(e.pointerId);e.stopImmediatePropagation()
+ },true)
+ canvas.addEventListener('pointermove',e=>{
+  if(!grab||e.pointerId!==grab.id)return
+  pointer(e)
+  const hit=ray.ray.intersectPlane(grab.plane,new T.Vector3())
+  if(!hit)return
+  hit.add(grab.offset)
+  const {group,data}=selected
+  group.position.x=T.MathUtils.clamp(hit.x,-30,30)
+  group.position.z=T.MathUtils.clamp(hit.z,-12.8,16)
+  data.x=50+group.position.x/.65;data.y=81+group.position.z/1.6
+  select(selected)
+ },true)
+ function end(e){
+  if(grab?.id!==e.pointerId)return
+  grab=null;orbit.enabled=true;canvas.dispatchEvent(new Event('moved'))
+ }
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end,true)
  const orbit=new OrbitControls(cam,canvas)
  orbit.minDistance=8;orbit.maxDistance=154;orbit.maxPolarAngle=Math.PI*.49
  orbit.target.set(0,11,0)
@@ -67,7 +125,7 @@ window.makeStage=()=>{
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
  preset('front')
- return {canvas,actors,preset,step,show(src,light,close,props,spot){
+ return {canvas,actors,listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
