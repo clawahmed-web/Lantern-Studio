@@ -12,11 +12,22 @@ with sync_playwright() as w:
   p.evaluate('i=>{idx=i;render()}',i)
   p.locator('.toolName').first.fill('بوصلة')
   p.locator('.toolAction').first.select_option(mode)
+ p.evaluate('tab=4;render()')
+ p.click('#branchMap summary')
+ assert p.locator('.branchNode').count()==3
+ assert 'A' in p.locator('[data-path="بديل"]').inner_text()
+ p.click('[data-path="نجاح"]')
+ assert p.evaluate('idx===2&&total===0&&!bag.size')
  def pick(i):
   p.locator('#actions button').nth(i).click()
  def verify():
   pick(1);pick(0)
   assert p.evaluate('idx===1&&total===0')
+  p.evaluate('start()')
+  pick(0);pick(1)
+  p.evaluate('total=-1')
+  pick(0)
+  assert p.evaluate('idx===0&&total===1&&bag.size===1')
   p.evaluate('start()')
   pick(0);pick(0);pick(1)
   assert p.evaluate("bag.size===1&&bag.has('بوصلة')") and p.locator('#bag').is_visible()

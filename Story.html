@@ -68,6 +68,12 @@ body:not(.play):not([data-zones]) .zone{display:none}
 .play .zone:hover,.play .zone:focus-visible{background:#85581bdd}
 body:not(.play) .zone{touch-action:none;cursor:move}
 .zoneGrip{position:absolute;right:0;bottom:0;width:22px;height:22px;background:linear-gradient(135deg,transparent 40%,#ffd18a 42%);cursor:nwse-resize}
+#branchMap{margin:10px 0}
+#branchMap summary{cursor:pointer}
+.branchNode{background:#15141b;border-radius:10px;padding:10px;margin:8px 0}
+.branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
+.branchLine button{color:#75e4d2;text-align:start}
+.branchLine button[data-path="بديل"]{color:#ffd18a}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -4326,11 +4332,36 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ branchMap(p)
  let seen=new Set([0]);for(let i of seen)for(let c of project.scenes[i].choices){seen.add(c[2]);if(c.length===5)seen.add(c[4])}
  el('p',p,'عدد المشاهد '+names.length+' • النهايات '+project.scenes.filter(x=>!x.choices.length).length+' • مشاهد غير مرتبطة بالبداية '+(names.filter((_,i)=>!seen.has(i)).join('، ')||'لا يوجد'))
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
+}
+function branchMap(p){
+ const map=el('details',p)
+ map.id='branchMap'
+ el('summary',map,'خريطة فروع القصة')
+ el('small',map,'اضغط على الوجهة لفتح المشهد في المحرر دون تنفيذ القرار.')
+ const label=i=>(i+1)+' • '+(project.scenes[i]?.name||'بلا اسم')
+ project.scenes.forEach((s,i)=>{
+  const node=el('div',map)
+  node.className='branchNode'
+  el('b',node,label(i))
+  if(!s.choices.length)el('small',node,'نهاية')
+  for(const [name,delta,to,min,alt] of s.choices){
+   const branch=el('div',node)
+   branch.className='branchLine'
+   el('small',branch,(name||'متابعة')+(min==null?'':' • الحد '+min))
+   for(const [dest,tag] of min==null?[[to,'متابعة']]:[[to,'نجاح'],[alt,'بديل']]){
+    const link=el('button',branch,tag+' ← '+label(dest))
+    link.dataset.path=tag
+    link.disabled=!project.scenes[dest]
+    link.onclick=()=>{idx=dest;tab=0;render();panel(true)}
+   }
+  }
+ })
 }
 function inspector(){
  let info=$('inspection')||el('div',$('props'));info.id='inspection'
