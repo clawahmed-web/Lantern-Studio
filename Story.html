@@ -4005,7 +4005,7 @@ function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',
 function draw(){
 let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent='الشرارات  ✦ '+total
 $('sky').innerHTML=s.bg&&!s.useArt?'':art(s.theme,s.world,s.param)
-if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg}
+if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg;img.style.objectFit=s.fit===1?'contain':'cover'}
 if(s.world==='stage')theaterView(s)
 painting(s);let h=el('img',$('sky'));h.id='hero';h.src=s.hero||avatar;h.draggable=false;h.className=['','float','walk'][s.motion];position()
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
@@ -4076,7 +4076,13 @@ if(tab===1){
  if(!spec[1])
  field('لون السماء',s,'theme',['ليلي','غروب','زمردي']);field('حركة الشخصية',s,'motion',['ثابتة','طفو','دخول']);field('الحجم',s,'size','range')
  button(s.hide?'إظهار الشخصية':'إخفاء الشخصية',()=>{s.hide=!s.hide;persist();render()})
- media('الخلفية','bg');media('الشخصية','hero')
+ media('الخلفية','bg')
+ if(s.bg&&!s.useArt&&s.world!=='stage'){
+  s.fit??=0
+  field('عرض الصورة',s,'fit',['ملء وقص الأطراف','احتواء الصورة بالكامل'])
+  p.lastElementChild.querySelector('select').id='fit'
+ }
+ media('الشخصية','hero')
 }
 if(tab===2){media('التسجيل الصوتي','sound');button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
@@ -4101,7 +4107,7 @@ function inspector(){
  let s=current();info.textContent='المشهد '+(idx+1)+' من '+project.scenes.length+' • '+s.choices.length+' قرارات • الموضع '+Math.round(s.x)+'%، '+Math.round(s.y)+'% • الحجم '+s.size+'%'
 }
 function strip(){inspector();$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
- if(x.bg&&!x.useArt)el('img',thumb).src=x.bg;else thumb.innerHTML=art(x.theme,x.world,x.param)
+ if(x.bg&&!x.useArt){let pic=el('img',thumb);pic.src=x.bg;pic.style.objectFit=x.fit===1?'contain':'cover'}else thumb.innerHTML=art(x.theme,x.world,x.param)
  b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
  if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
 function render(){stop();draw();if(!playing){edit();strip()}}
@@ -4185,7 +4191,7 @@ function savedSets(p,s){
  const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
  el('small',box,'اكتب اسمًا ثم احفظ المكان. افتح مشهدًا آخر واختر الاسم لتطبيق نسخة مستقلة. الحوار والممثل والقرارات لا تتغير.')
  const label=el('input',box);label.placeholder='اسم المكان';label.maxLength=60
- const fields=['theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
+ const fields=['fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
  function refresh(){persist();render();$('places').open=true}
  const save=el('button',box,'حفظ المكان');save.id='savePlace'
  save.onclick=()=>{
