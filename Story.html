@@ -4269,7 +4269,30 @@ function saveInline(data){
  localStorage.setItem(key,JSON.stringify(data))
  $('msg').textContent='محفوظ على الجهاز ✓'
 }
+// Coalesce continuous edits, with a deadline for long typing sessions.
+let saveTimer=null,saveDeadline=null,busyRevision=0
+function scheduleSave(){
+ if(fixed||practice||protectLocal)return persist()
+ ++saveRevision
+ clearTimeout(saveTimer)
+ saveTimer=setTimeout(flushSave,350)
+ saveDeadline??=setTimeout(flushSave,2000)
+ $('msg').textContent='تعديلات قيد الحفظ…'
+}
+function flushSave(){
+ if(saveTimer!==null)return persist()
+}
+if(!fixed&&!practice){
+ window.addEventListener('pagehide',flushSave)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()})
+ window.addEventListener('beforeunload',e=>{
+  flushSave()
+  if(busyRevision&&busyRevision===saveRevision){e.preventDefault();e.returnValue=true}
+ })
+}
 function persist(){
+ clearTimeout(saveTimer);clearTimeout(saveDeadline)
+ saveTimer=saveDeadline=null
  if(fixed)return
  if(protectLocal){$('msg').textContent='الحفظ التلقائي متوقف • احفظ ملفًا يدويًا';return}
  if(practice){$('msg').textContent='تجربة مؤقتة';return}
@@ -4280,10 +4303,11 @@ function persist(){
   const slots=mediaSlots(data).filter(([obj,k])=>typeof obj[k]==='string'&&obj[k].length>=largeMedia)
   if(!slots.length){saveInline(data);return}
   $('msg').textContent='جارٍ حفظ الوسائط…'
+  busyRevision=revision
   return writeMedia(data,slots,revision).catch(()=>{
    if(revision!==saveRevision)return
    try{saveInline(encodeProject(project))}catch{warn()}
-  })
+  }).finally(()=>{if(revision===busyRevision)busyRevision=0})
  }catch{warn()}
 }
 function replace(p){if(!confirm('استبدال المشروع الحالي؟ احفظ ملفًا أولًا لو محتاجه.'))return;project=p;tab=0;persist();start()}
@@ -4432,7 +4456,7 @@ function mouthPanel(p,s){
  for(const [key,title,val] of [['lipX','أفقي',50],['lipY','رأسي',38],['lipWidth','عرض الفم',15]]){
   const slider=el('input',el('label',p,title))
   slider.id=key;slider.type='range';slider.value=s[key]??val
-  slider.oninput=()=>{s[key]=+slider.value;persist();placeMouth(s,.5)}
+  slider.oninput=()=>{s[key]=+slider.value;scheduleSave();placeMouth(s,.5)}
  }
 }
 function mixPanel(p,s){
@@ -4458,7 +4482,7 @@ function mixPanel(p,s){
   slider.oninput=()=>{
    s[key]=+slider.value;val.textContent=s[key]+'%'
    if(audio)audio.volume=(s.voiceVolume??100)/100
-   musicLevel(speakingNow);persist()
+   musicLevel(speakingNow);scheduleSave()
   }
  }
  if(s.music)el('button',p,'إزالة الموسيقى').onclick=()=>{delete s.music;persist();render()}
@@ -4485,7 +4509,7 @@ function dialoguePanel(p,s){
  el('small',box,'عند ضبط التوقيت تظهر السطور المؤقتة فقط أثناء التسجيل. اكتب الترجمة بنفسك، والراوي يقرأ النص الأصلي.')
  el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
  const lines=s.lines||[]
- function save(){stop();persist();draw()}
+ function save(){stop();scheduleSave();draw()}
  lines.forEach((l,i)=>{
   const row=el('div',box)
   row.className='lineRow'
@@ -4956,7 +4980,7 @@ chapter('المراجعة والتسليم','city',[
  'تقدر تمسح السجل يدويًا قبل اختبار جديد. يسجل المحرر حتى ٢٠٠ قرار، والعرض المصدّر لا يسجل قرارات الجمهور.'],
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
- 'انتظر «محفوظ على الجهاز». الوسائط الكبيرة تُخزّن في المتصفح مرة واحدة. لنقلها اضغط «حفظ المشروع JSON» أو «حفظ ملف» وراجع التنزيلات.',
+ 'اكتب بسرعة وانتظر تحوّل «قيد الحفظ» إلى «محفوظ على الجهاز». تُحفظ الوسائط الكبيرة مرة واحدة. لنقلها اضغط «حفظ المشروع JSON» أو «حفظ ملف».',
  'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'تأكد من وجود الملف على الجهاز. لو فشل الفتح راجع رقم المشهد والقسم المذكور في التنبيه أو ارجع لنسخة سليمة. يظل المشروع المفتوح كما هو.',()=>courseDownloads.has('Lantern.json')],
@@ -5480,7 +5504,7 @@ function field(name,obj,key,type='text'){
  let l=el('label',p,name),list=Array.isArray(type),a=el(list?'select':type==='long'?'textarea':'input',l)
  if(list)type.forEach((v,i)=>a.add(new Option(v,i)))
  else if(type!=='long')a.type=type
- a.value=obj[key];a.oninput=()=>{obj[key]=list||type==='number'||type==='range'?Number(a.value)||0:a.value;persist();draw();strip()}
+ a.value=obj[key];a.oninput=()=>{obj[key]=list||type==='number'||type==='range'?Number(a.value)||0:a.value;scheduleSave();draw();strip()}
 }
 function media(label,key){
  let a=el('input',el('label',p,label));a.type='file';a.dataset.media=key;a.accept=key==='sound'?'audio/*':'image/*'
@@ -5608,7 +5632,7 @@ if(tab===3){
  mode.value=s.tools?.[i]?.mode||'none'
  tool.oninput=mode.onchange=()=>{
   ;(s.tools??=[])[i]={name:tool.value.trim(),mode:mode.value}
-  persist()
+  scheduleSave()
  }
  const keyMode=el('select',el('label',p,'مفتاح القصة'))
  keyMode.className='keyMode'
@@ -5865,7 +5889,7 @@ function zonePanel(p,s,i){
    z[key]=+input.value
    z.x=Math.min(z.x,100-z.w);z.y=Math.min(z.y,100-z.h)
    for(const k of ['x','y'])p.querySelector('[data-zone="'+i+k+'"]').value=z[k]
-   persist();draw()
+   scheduleSave();draw()
   }
  }
 }
@@ -6307,12 +6331,12 @@ function castPanel(p,s,field,button){
   if(actor.obj){
    const tint=el('input',el('label',props,'لون المجسّم'))
    tint.type='color';tint.className='modelTint';tint.value=actor.tint||'#ffb260'
-   tint.oninput=()=>{actor.tint=tint.value;draw();persist()}
+   tint.oninput=()=>{actor.tint=tint.value;draw();scheduleSave()}
   }
   for(const [label,key] of [['أفقي','x'],[spatial(s)?'عمق المشهد':'رأسي','y'],['الحجم','size']]){
    const input=el('input',el('label',props,label));input.type='range';input.value=actor[key]
    if(key==='y'&&spatial(s)){input.min=73;input.max=91}
-   input.oninput=()=>{actor[key]=+input.value;persist();draw()}
+   input.oninput=()=>{actor[key]=+input.value;scheduleSave();draw()}
   }
   keyPanel(props,s,actor)
   const rename=el('input',el('label',props,'اسم الممثل'))
