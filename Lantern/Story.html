@@ -4081,16 +4081,41 @@ let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
 const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
 const practice=JSON.parse($('practiceSeed').textContent)
 $('practiceSeed').textContent='null'
-const SCHEMA_VERSION=1
+const SCHEMA_VERSION=2
 let protectLocal=false
+// Wire v2 uses fractions for screen geometry. Keep the editor in percent.
+// Camera vectors, 3D props and drawing coordinates use separate units.
+function mapGeometry(data,reading){
+ function scale(item,keys=['x','y','size']){
+  for(const k of keys){
+   const n=item[k]
+   if(!Number.isFinite(n)||n<0||n>(reading?1:100))throw Error('إحداثيات غير صالحة')
+   item[k]=reading?Number((n*100).toFixed(10)):Number((n/100).toFixed(12))
+  }
+ }
+ for(const scene of data.scenes){
+  scale(scene)
+  for(const actor of scene.cast??[]){
+   scale(actor)
+   for(const key of actor.keys??[])scale(key)
+  }
+  for(const zone of scene.zones??[])if(zone!=null)scale(zone,['x','y','w','h'])
+  for(const layer of scene.layers??[])scale(layer)
+ }
+ for(const place of data.places??[])for(const layer of place.data.layers??[])scale(layer)
+}
 function encodeProject(source){
- return {...source,schemaVersion:SCHEMA_VERSION}
+ const data=structuredClone(source)
+ mapGeometry(data,false)
+ data.schemaVersion=SCHEMA_VERSION
+ return data
 }
 function readProject(raw){
  const data=JSON.parse(raw)
  const version=Object.hasOwn(data,'schemaVersion')?data.schemaVersion:1
  if(!Number.isSafeInteger(version)||version<1)throw Error()
  if(version>SCHEMA_VERSION)throw new RangeError('هذا المشروع من إصدار أحدث. افتحه بنسخة أحدث من فانوس.')
+ if(version>=2)mapGeometry(data,true)
  validateProject(data)
  delete data.schemaVersion
  return data
@@ -4783,7 +4808,7 @@ chapter('المراجعة والتسليم','city',[
  'الضغط على البداية يعيد الجولة. سجّل ملاحظاتك قبل إعادة التشغيل.',()=>rehearsal.length>=2&&$('rehearsal')?.open],
  [4,'احفظ نسخة قابلة للتعديل','اطلب تنزيل مشروع التدريب بصيغة JSON.',[
  'اضغط «حفظ المشروع JSON» في التسليم أو «حفظ ملف» بالأعلى. راجع التنزيلات وغيّر اسم النسخة لتعرف تاريخها.',
- 'اضغط «فتح» واختر JSON. تُقرأ المشاريع القديمة بلا رقم إصدار أيضًا. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
+ 'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'التحقق يرصد طلب التنزيل. تأكد بنفسك من وجود الملف على الجهاز، فالمعاينة المدمجة قد تمنع التنزيل.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
@@ -5460,7 +5485,7 @@ if(tab===4){
   if(ids.length)el('p',audit,title+' • '+ids.map(i=>(i+1)+' '+names[i]).join('، '))
  }
  el('small',audit,'الفحص يتتبع الروابط فقط دون تقييم شروط الرصيد والأدوات. الحلقات المقصودة لا تمنع التصدير.')
- el('small',p,'صيغة المشروع • '+SCHEMA_VERSION+' • يقبل الملفات القديمة دون رقم إصدار')
+ el('small',p,'صيغة المشروع • '+SCHEMA_VERSION+' • يقبل الملفات القديمة ويحافظ على أماكن العناصر')
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
