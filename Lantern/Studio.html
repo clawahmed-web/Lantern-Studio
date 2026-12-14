@@ -4177,14 +4177,17 @@ function mediaSlots(data){
  }
  return slots
 }
-async function mediaDigest(src){
+function mediaDigest(src){return digestText(src)}
+async function digestText(src){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src))
  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')
 }
-async function mediaTransaction(mode,work){
+function mediaTransaction(mode,work){return localTransaction('lantern-assets','media',mode,work)}
+function recoveryTransaction(mode,work){return localTransaction('lantern-recovery','versions',mode,work)}
+async function localTransaction(name,collection,mode,work){
  const db=await new Promise((resolve,reject)=>{
-  const r=indexedDB.open('lantern-assets',1)
-  r.onupgradeneeded=()=>r.result.createObjectStore('media')
+  const r=indexedDB.open(name,1)
+  r.onupgradeneeded=()=>r.result.createObjectStore(collection,{autoIncrement:collection==='versions'})
   r.onerror=()=>reject(r.error)
   let blocked=false
   r.onblocked=()=>{blocked=true;reject(Error())}
@@ -4192,10 +4195,10 @@ async function mediaTransaction(mode,work){
  })
  try{
   return await new Promise((resolve,reject)=>{
-   const tx=db.transaction('media',mode)
+   const tx=db.transaction(collection,mode)
    tx.onabort=()=>reject(tx.error||Error())
    tx.oncomplete=()=>resolve()
-   work(tx.objectStore('media'))
+   work(tx.objectStore(collection))
   })
  }finally{db.close()}
 }
@@ -4215,7 +4218,7 @@ async function writeMedia(data,slots,revision){
  })
  if(revision!==saveRevision)return
  // Publish the manifest only after all the records have committed.
- localStorage.setItem(key,JSON.stringify({localMedia:1,data}))
+ publishSave({localMedia:1,data})
  $('msg').textContent='محفوظ على الجهاز ✓ • وسائط كبيرة فريدة '+bySource.size
 }
 async function restoreMedia(data){
@@ -4261,12 +4264,88 @@ async function openInitialProject(){
   const message=e instanceof RangeError?e.message:restoring?'تعذّر استرجاع الوسائط. افتح نسخة JSON كاملة.':'تعذّر فتح النسخة المحفوظة.'
   $('msg').textContent=message
   if(fixed){$('sky').textContent=message;return}
-  $('msg').textContent+=' الحفظ التلقائي متوقف لحمايتها. احفظ ملفًا يدويًا.'
+  $('msg').textContent+=' الحفظ التلقائي متوقف لحمايتها. افتح التسليم ← نسخ الاسترداد ثم احفظ ملفًا يدويًا.'
  }finally{if(restoring)document.body.inert=false}
  play(!!fixed)
 }
+// Backups are optional, local and serialized. Errors must not undo the main save.
+let recoveryQueue=Promise.resolve(),recoveryWarning=false
+async function readRecovery(raw){
+ const parsed=JSON.parse(raw)
+ return parsed?.localMedia===1?restoreMedia(parsed.data):decodeProject(parsed)
+}
+function publishSave(data){
+ const raw=JSON.stringify(data)
+ localStorage.setItem(key,raw)
+ const date=Date.now()
+ recoveryQueue=recoveryQueue.then(async()=>{
+  const digest=await digestText(raw)
+  await readRecovery(raw)
+  await recoveryTransaction('readwrite',store=>{
+   const last=store.openCursor(null,'prev')
+   last.onsuccess=()=>{
+    const cursor=last.result
+    if(cursor?.value?.raw===raw&&cursor.value.digest===digest)return
+    store.add({date,raw,digest})
+    const keys=store.getAllKeys()
+    keys.onsuccess=()=>{for(const k of keys.result.slice(0,-3))store.delete(k)}
+   }
+  })
+  recoveryWarning=false
+ }).catch(()=>{recoveryWarning=true})
+}
+async function readVersions(){
+ await recoveryQueue
+ let rows=[]
+ await recoveryTransaction('readonly',store=>{
+  const req=store.getAll()
+  req.onsuccess=()=>{rows=req.result.reverse()}
+ })
+ return rows
+}
+async function verifyVersion(row){
+ if(!Number.isFinite(row?.date)||typeof row.raw!=='string'||await digestText(row.raw)!==row.digest)throw Error()
+ return readRecovery(row.raw)
+}
+function recoveryPanel(p){
+ if(fixed||practice)return
+ const box=el('details',p);box.id='recovery'
+ el('summary',box,'نسخ الاسترداد على الجهاز')
+ el('small',box,'آخر ٣ نسخ في المتصفح، من الأحدث للأقدم. احفظ مشروعك في ملف قبل الاسترداد. مسح بيانات المتصفح يزيل النسخ.')
+ const scan=el('button',box,'فحص النسخ');scan.id='checkRecovery'
+ const list=el('div',box);list.id='recoveryList';list.setAttribute('aria-live','polite')
+ scan.onclick=async()=>{
+  scan.disabled=true;list.textContent='جارٍ فحص الملفات والوسائط…'
+  try{
+   await flushSave()
+   const rows=await readVersions()
+   list.replaceChildren()
+   let good=0
+   for(const row of rows){
+    try{
+     const candidate=await verifyVersion(row)
+     const when=new Date(row.date).toLocaleString('ar-EG')
+     el('p',list,candidate.name+' • '+when)
+     const open=el('button',list,++good===1?'استرداد أحدث نسخة سليمة':'استرداد هذه النسخة')
+     open.className='restoreVersion'
+     open.onclick=async()=>{
+      open.disabled=true
+      try{
+       const recovered=await verifyVersion(row)
+       if(open.isConnected)replace(recovered)
+      }catch{open.textContent='تعذّر الاسترداد • أعد الفحص'}
+      finally{open.disabled=false}
+     }
+    }catch{el('small',list,'تم تخطّي نسخة تالفة أو ناقصة الوسائط.')}
+   }
+   if(!good)el('p',list,'لا توجد نسخ سليمة متاحة حتى الآن.')
+   if(recoveryWarning)el('p',list,'تعذّر إنشاء آخر نسخة استرداد. احفظ ملف JSON يدويًا.')
+  }catch{list.textContent='تعذّر فتح مخزن الاسترداد في هذا المتصفح. استخدم نسخة JSON.'}
+  finally{scan.disabled=false}
+ }
+}
 function saveInline(data){
- localStorage.setItem(key,JSON.stringify(data))
+ publishSave(data)
  $('msg').textContent='محفوظ على الجهاز ✓'
 }
 // Each history entry describes project content, not playback or selection.
@@ -5059,7 +5138,7 @@ chapter('المراجعة والتسليم','city',[
  'اكتب بسرعة وانتظر تحوّل «قيد الحفظ» إلى «محفوظ على الجهاز». تُحفظ الوسائط الكبيرة مرة واحدة. لنقلها اضغط «حفظ المشروع JSON» أو «حفظ ملف».',
  'اضغط «فتح» واختر JSON. المشاريع القديمة تفتح بنفس مواضع الشخصيات. جرّب الحفظ وإعادة الفتح وقارن الموضع. إذا كان الإصدار أحدث من محرّرك، حدّث فانوس أولًا. أكّد الاستبدال بعد حفظ عملك.',
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
- 'تأكد من وجود الملف على الجهاز. لو فشل الفتح راجع رقم المشهد والقسم المذكور في التنبيه أو ارجع لنسخة سليمة. يظل المشروع المفتوح كما هو.',()=>courseDownloads.has('Lantern.json')],
+ 'في المحرر الرئيسي افتح «التسليم» ثم «نسخ الاسترداد» واضغط «فحص النسخ». احفظ ملفك قبل اختيار أحدث نسخة سليمة. افحص رقم المشهد إذا فشل الفتح.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
  'راجع الروابط والصوت ثم اضغط «تصدير القصة HTML». نزّل Story.html وافتحه في تبويب مستقل بمتصفح حديث.',
  'اختبر القرارين والعودة للبداية والتشغيل من دون إنترنت. جرّب الهاتف بالعرض الأفقي، واسحب الفراغ لتدوير الكاميرا في المشاهد الثلاثية.',
@@ -5732,6 +5811,7 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ recoveryPanel(p)
  audioAudit(p)
  tracePanel(p)
  branchMap(p)
