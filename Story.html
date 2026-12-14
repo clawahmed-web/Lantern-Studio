@@ -4634,6 +4634,7 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ audioAudit(p)
  tracePanel(p)
  branchMap(p)
  const report=auditStory(project.scenes)
@@ -4648,6 +4649,78 @@ if(tab===4){
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
+}
+function audioAudit(p){
+ const run=el('button',p,'فحص الصوت والترجمة')
+ run.id='checkAudio'
+ const report=el('div',p)
+ report.id='audioReport'
+ const status=el('small',report,'يفحص التسجيلات والموسيقى محليًا دون تشغيلها.')
+ status.role='status'
+ const list=el('div',report)
+ run.onclick=async()=>{
+  run.disabled=true
+  list.replaceChildren()
+  const files=new Map(),scenes=project.scenes
+  async function duration(src){
+   if(!src)return 0
+   if(typeof src!=='string'||!src.startsWith('data:audio/'))return 0
+   if(!files.has(src))files.set(src,new Promise(resolve=>{
+    const probe=new Audio()
+    const timer=setTimeout(()=>finish(false),6000)
+    function finish(ok){
+     const seconds=probe.duration
+     clearTimeout(timer)
+     probe.oncanplay=probe.onerror=null
+     probe.removeAttribute('src');probe.load()
+     resolve(ok&&Number.isFinite(seconds)&&seconds>0?seconds:0)
+    }
+    probe.preload='auto'
+    probe.oncanplay=()=>finish(true)
+    probe.onerror=()=>finish(false)
+    probe.src=src
+   }))
+   return files.get(src)
+  }
+  let warnings=0
+  try{
+   for(const [i,s] of scenes.entries()){
+    if(!run.isConnected)return
+    status.textContent='فحص المشهد '+(i+1)+' من '+scenes.length
+    const notes=[],lines=s.lines||[]
+    const [seconds,music]=await Promise.all([duration(s.sound),duration(s.music)])
+    if(s.sound&&!seconds)notes.push('تعذّر تشغيل تسجيل الراوي.')
+    if(s.music&&!music)notes.push('تعذّر تشغيل الموسيقى.')
+    if(!s.sound){
+     const voices=voicesFor(s)
+     if(!dialogueText(s).trim())notes.push('لا تسجيل ولا نص للراوي.')
+     else if(!voices.length)notes.push('لا تسجيل ولا صوت جهاز مطابق للغة حاليًا.')
+     else notes.push('بدون تسجيل. سيقرأ النص صوت الجهاز'+(s.voiceURI&&!voices.some(v=>v.voiceURI===s.voiceURI)?' البديل':'')+'.')
+    }
+    const from=s.clipFrom??0,to=s.clipTo??seconds
+    if(seconds&&!(Number.isFinite(from)&&Number.isFinite(to)&&from>=0&&from<to&&to<=seconds+.001))
+     notes.push('راجع حدود القص. مدة التسجيل '+seconds.toFixed(2)+' ثانية.')
+    const timed=lines.some(l=>l.text.trim()&&Number.isFinite(l.at)),used=new Set()
+    lines.forEach((l,j)=>{
+     if(!timed||!l.text.trim())return
+     let issue=''
+     if(!Number.isFinite(l.at))issue='بلا توقيت ولن يظهر مع السطور المؤقتة'
+     else if(!seconds)issue='لا تسجيل صالح لمزامنة السطر'
+     else if(l.at<from||l.at>=to||l.at>=seconds)issue='بداية السطر خارج جزء التشغيل'
+     else if(used.has(l.at))issue='وقت البداية مكرر'
+     used.add(l.at)
+     if(issue)notes.push('سطر '+(j+1)+' • '+(l.speaker||l.text).slice(0,32)+' • '+issue)
+    })
+    if(!notes.length)continue
+    warnings++
+    const row=el('div',list)
+    el('b',row,(i+1)+' • '+(s.name||'مشهد بلا اسم'))
+    for(const note of notes)el('small',row,note)
+    el('button',row,'فتح الصوت والحوار').onclick=()=>{idx=i;tab=2;render();panel(true)}
+   }
+   status.textContent='تم فحص '+scenes.length+' مشاهد • مشاهد للمراجعة '+warnings
+  }finally{run.disabled=false}
+ }
 }
 function auditStory(scenes){
  const broken=[],out=scenes.map(()=>[]),back=scenes.map(()=>[]),ends=[]
