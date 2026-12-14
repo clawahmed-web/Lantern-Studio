@@ -4219,6 +4219,7 @@ function mediaSlots(data){
  for(const s of data.scenes){
   for(const field of ['bg','hero','sound','music'])slots.push([s,field])
   for(const a of s.cast??[])slots.push([a,'src'])
+  for(const item of [s,...s.cast??[]])if(item.cutSource)slots.push([item,'cutSource'])
   for(const l of s.layers??[])slots.push([l,'src'])
  }
  for(const {data:place} of data.places??[]){
