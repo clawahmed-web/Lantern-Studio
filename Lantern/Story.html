@@ -4550,7 +4550,7 @@ function draw(){
  cancelAnimationFrame(motionFrame)
 $('director').hidden=true
 $('bag').hidden=!bag.size;$('bag').textContent='حقيبة • '+bag.size
-let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent='الشرارات  ✦ '+total+(hasKey?' • 🔑':'')
+let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent=(s.scoreName||'الشرارات')+'  ✦ '+total+(hasKey?' • 🔑':'')
 $('sky').innerHTML=s.bg&&!s.useArt?'':art(s.theme,s.world,s.param)
 if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg;img.style.objectFit=s.fit===1?'contain':'cover'}
 if(spatial(s))theaterView(s)
@@ -4849,8 +4849,23 @@ function caveLesson(){
  Object.assign(scenes[1],{tools:[{mode:'take',name:'بلّورة'}],once:[true],heroChoice:0})
  return {name:'سرّ كهف البلّور',scenes}
 }
+function seaLesson(){
+ const dive=(name,text,choices,x=50,param=55)=>Object.assign(
+  scene([name,text,2,choices]),{world:'sea',rig:2,spatial:true,x,y:81,size:32,lift:2,param})
+ const scenes=[
+  dive('الغطسة','صوّر السمكة المرجانية وارجع للغواصة. معاك ٥ وحدات هوا في اللعبة. كل دقيقة بوحدة، وسيب وحدة احتياطي.',[['انزل للشعاب',5,1]]),
+  dive('تحت الموج','السمكة عدّت بين الصخور. لو استنيت، هتصوّرها من قريب. طريق الرجوع دقيقتين.',[['صوّر دلوقتي • دقيقة',-1,2],['استنى • ٣ دقايق',-3,3]],32,85),
+  dive('لمعة فضية','الصورة طلعت واضحة! فاضل ٤ وحدات. هترجع بالصورة ولا تستنى دقيقتين كمان للقطة تانية؟',[['ارجع دلوقتي',-2,4,1,5],['لقطة تانية وارجع',-4,4,1,5]],63,75),
+  dive('قُرب الشعاب','لقطة قريبة! فاضل وحدتين وطريق الرجوع دقيقتين. احسب الاحتياطي قبل ما تكمّل.',[['راجع الخطة',-2,4,1,5]],62,95),
+  dive('ألبوم البحر','رجعت بالصورة ومعاك وحدتين. دقيقة للتصوير ودقيقتين للرجوع سابوا احتياطي كفاية.',[],48,45),
+  dive('إنذار الهوا','الخطة دي هتستهلك الخمس وحدات كلها. الغواصة أوقفت المحاكاة. جرّب تختصر وقت التصوير.',[],42,25)
+ ]
+ for(const s of scenes)s.scoreName='الهواء'
+ return {name:'صورة من الأعماق',scenes}
+}
 const examples=[
- ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.']
+ ['cave',caveLesson,'ابحث عن بلّورة واحدة لتفتح الباب.','راقب الحقيبة والشرارات. راجع إعدادات الأداة والفرع البديل في أول قرارين.'],
+ ['sea',seaLesson,'صوّر السمكة وارجع باحتياطي هواء.','كل دقيقة في الاختيارات تستهلك وحدة. قارن كلفة طريقين في سجل الاختبار.']
 ]
 function openExamples(){
  const list=$('exampleList')
