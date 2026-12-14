@@ -74,10 +74,15 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
 .branchLine button{color:#75e4d2;text-align:start}
 .branchLine button[data-path="بديل"]{color:#ffd18a}
-#dialog{white-space:pre-line;overflow-wrap:anywhere}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}</style>
+#dialog{white-space:pre-line;overflow-wrap:anywhere}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
+#timelineSeek{flex:1;width:80px;padding:0;accent-color:#ffd18a}
+#timelineClock{font:12px monospace;color:#75e4d2}
+@media(max-height:480px){.play #bar:has(#timeline:not([hidden])){flex-wrap:wrap;gap:3px}}
+</style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
-<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button></div>
+<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
+<div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
 <article><div id="sky"><div id="boot" role="status" style="position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4%;background:radial-gradient(ellipse at top,#644534,#171326 80%)"><b style="color:#ffda98">✦ فانوس • فتح المسرح</b>لو الرسالة فضلت ظاهرة، نزّل الملف وافتحه في Chrome خارج معاينة المحادثة.</div></div><div id="director" hidden>
 <div class="row"><button id="holdShot" onclick="holdShot()">حفظ اللقطة</button><button id="undoShot" onclick="undoShot()">استرجاع اللقطة</button><button id="saveShot" onclick="saveFile()">تنزيل المشروع</button></div>
 <div class="row"><select style="width:auto;max-width:55%" id="castPicker" aria-label="اختيار عنصر" onchange="stage3.choose(this.value)"></select><button onclick="stage3.choose('')">إلغاء التحديد</button></div>
@@ -3997,6 +4002,10 @@ function audioDuration(src){
 function trimPanel(p,s){
  if(!s.sound||!Number.isFinite(s.soundSeconds))return
  const box=el('div',p)
+ const sync=el('input',el('label',box,'مزامنة مفاتيح الممثلين مع تسجيل الراوي'))
+ sync.id='syncAudio';sync.type='checkbox';sync.checked=!!s.syncAudio
+ sync.onchange=()=>{stop();s.syncAudio=sync.checked;persist();draw()}
+ el('small',box,'اضغط «استمع» لبدء التشغيل. أول وضع للممثل عند بداية الجزء. توقيت الحوار من بداية الملف الأصلي.')
  el('small',box,'جزء التشغيل بالثواني • الملف الأصلي محفوظ بالكامل')
  const a=el('input',el('label',box,'من')),b=el('input',el('label',box,'إلى'))
  a.id='clipFrom';b.id='clipTo'
@@ -4013,11 +4022,11 @@ function trimPanel(p,s){
    note.textContent='راجع البداية والنهاية • لم يتم تغيير الجزء المحفوظ'
    return
   }
-  stop();s.clipFrom=from;s.clipTo=to;persist()
+  stop();s.clipFrom=from;s.clipTo=to;persist();draw()
   note.textContent='مدة الجزء '+(to-from).toFixed(2)+' ثانية'
  }
  el('button',box,'استعادة التسجيل بالكامل').onclick=()=>{
-  stop();delete s.clipFrom;delete s.clipTo;persist();edit()
+  stop();delete s.clipFrom;delete s.clipTo;persist();render()
  }
 }
 function library(p,s){
@@ -4138,6 +4147,7 @@ function mixPanel(p,s){
  if(s.music)el('button',p,'إزالة الموسيقى').onclick=()=>{delete s.music;persist();render()}
 }
 function stop(){
+ unlinkRecording()
  fxNode?.stop();fxNode=null
  $('mixStop').hidden=true
  soundSession++
@@ -4240,9 +4250,10 @@ function monitor(){
 track.ontimeupdate=monitor
 track.volume=(sceneNow.voiceVolume??100)/100
 track.onplaying=()=>{musicLevel(true);monitor()}
-track.onended=()=>{closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
-track.play().catch(()=>{if(session===soundSession){closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
+track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),matches=voicesFor(s)
 const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
@@ -4454,8 +4465,10 @@ painting(s);layerView(s,0);let h=el('img',$('sky'));h.id='hero';h.src=s.hero||av
 h.onclick=()=>tapHero(s)
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
 h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
-showCast(s);layerView(s,1);showZones(s);if(playing)runTrack(s);h.onlostpointercapture=()=>{drag=false;persist();inspector()}
-$('dialog').textContent=dialogueText(s);$('actions').replaceChildren()
+showCast(s);layerView(s,1);showZones(s);showTimeline(s);if(playing&&!hasTimeline(s))runTrack(s);h.onlostpointercapture=()=>{drag=false;persist();inspector()}
+$('dialog').textContent=dialogueText(s)
+if(hasTimeline(s)&&!linkedAudio)poseAt(s,s.clipFrom??0,s.clipFrom??0)
+$('actions').replaceChildren()
 for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة').onclick=()=>chooseScene(s,choice)
 if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
 }
@@ -4986,16 +4999,90 @@ function trackYaw(start,end,f,short){
  const turn=((delta+180)%360+360)%360-180
  return f===1?end:start+turn*f
 }
-function runTrack(s,only){
+let timelineFrame=0,linkedAudio=null
+function hasTimeline(s){return s.syncAudio===true&&!!s.sound&&Number.isFinite(s.soundSeconds)}
+function showTimeline(s){
+ const enabled=hasTimeline(s)
+ $('timeline').hidden=!enabled
+ if(!enabled)return
+ const slider=$('timelineSeek')
+ slider.min=s.clipFrom??0
+ slider.max=s.clipTo??s.soundSeconds
+ function display(time){
+  slider.value=time
+  $('timelineClock').textContent=(+slider.value).toFixed(2)+' / '+(+slider.max).toFixed(2)
+ }
+ slider.oninput=()=>{
+  const time=+slider.value
+  if(linkedAudio&&audio===linkedAudio)linkedAudio.currentTime=time
+  cancelAnimationFrame(motionFrame)
+  poseAt(s,time,slider.min)
+  display(time)
+ }
+ $('timelinePause').onclick=()=>{
+  if(!linkedAudio)return
+  if(linkedAudio.paused){
+   linkedAudio.play().catch(()=>$('msg').textContent='تعذّر استئناف التسجيل')
+   music?.play().catch(()=>{})
+  }else{
+   linkedAudio.pause()
+   music?.pause()
+   $('timelinePause').textContent='استئناف'
+  }
+ }
+ $('timelinePause').disabled=!linkedAudio
+ display(linkedAudio?.currentTime??+slider.min)
+}
+function poseAt(s,seconds,from){
+ syncCaption(s,seconds)
+ const actors=(s.cast||[]).filter(a=>a.keys?.length>=2)
+ poseFrame(actors,Math.max(0,seconds-from)*1000)
+}
+function linkRecording(s,track){
+ if(!hasTimeline(s))return
+ linkedAudio=track
  cancelAnimationFrame(motionFrame)
- const tracks=(s.cast||[]).filter(a=>(!only||only===a)&&a.keys?.length>=2)
- if(!tracks.length)return
- const start=performance.now()
- function tick(now){
-  if(current()!==s)return
+ showTimeline(s)
+ $('mixStop').hidden=false
+ const from=s.clipFrom??0,to=s.clipTo??s.soundSeconds
+ function tick(){
+  if(track!==linkedAudio||s!==current())return
+  const time=Math.min(to,Math.max(from,track.currentTime))
+  poseAt(s,time,from)
+  $('timelineSeek').value=time
+  $('timelineClock').textContent=time.toFixed(2)+' / '+to.toFixed(2)
+  if(!track.paused)timelineFrame=requestAnimationFrame(tick)
+ }
+ track.onseeked=()=>{cancelAnimationFrame(timelineFrame);tick()}
+ track.onplay=()=>{
+  $('timelinePause').textContent='إيقاف مؤقت'
+  cancelAnimationFrame(timelineFrame)
+  tick()
+ }
+}
+function unlinkRecording(ended=false){
+ if(!linkedAudio)return
+ const s=current()
+ cancelAnimationFrame(timelineFrame)
+ linkedAudio.onplay=linkedAudio.onseeked=null
+ linkedAudio=null
+ $('timelinePause').disabled=true
+ $('timelinePause').textContent='إيقاف مؤقت'
+ if(ended){
+  const end=s.clipTo??s.soundSeconds
+  poseAt(s,end,s.clipFrom??0)
+  $('timelineSeek').value=end
+  $('timelineClock').textContent=end.toFixed(2)+' / '+end.toFixed(2)
+  if(!music)$('mixStop').hidden=true
+ }else if(hasTimeline(s)){
+  showTimeline(s)
+  poseAt(s,s.clipFrom??0,s.clipFrom??0)
+ }
+}
+function poseFrame(tracks,elapsed){
   let more=false
   for(const a of tracks){
-   const t=Math.min(a.keys.length-1,(now-start<0?0:now-start)/(a.interval||1000))
+   const t=Math.min(a.keys.length-1,elapsed/(a.interval||1000))
    const i=Math.min(Math.floor(t),a.keys.length-2)
    const from=a.keys[i],to=a.keys[i+1],f=easeTrack(a.ease,t-i)
    const pose={}
@@ -5008,6 +5095,16 @@ function runTrack(s,only){
    }
    more||=t<a.keys.length-1
   }
+  return more
+}
+function runTrack(s,only){
+ cancelAnimationFrame(motionFrame)
+ const tracks=(s.cast||[]).filter(a=>(!only||only===a)&&a.keys?.length>=2)
+ if(!tracks.length)return
+ const start=performance.now()
+ function tick(now){
+  if(current()!==s)return
+  const more=poseFrame(tracks,Math.max(0,now-start))
   if(more)motionFrame=requestAnimationFrame(tick)
  }
  motionFrame=requestAnimationFrame(tick)
