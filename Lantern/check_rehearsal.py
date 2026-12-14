@@ -27,7 +27,7 @@ with sync_playwright() as w:
  p.evaluate('idx=0;render()')
  for name,line in [('نور','أهلاً'),('سليم','مرحبًا')]:
   p.click('#addLine')
-  p.locator('.lineRow input').last.fill(name)
+  p.locator('.lineRow').last.locator('input').first.fill(name)
   p.locator('.lineRow textarea').last.fill(line)
  p.locator('.lineRow').last.get_by_text('تقديم').click()
  p.evaluate('tab=4;render()')
