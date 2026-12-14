@@ -213,5 +213,18 @@ with sync_playwright() as w:
  p.set_content(Path('/tmp/testL.html').read_text())
  assert p.evaluate('playing')
  stagecheck()
+ p.goto(url+'Studio.html')
+ p.evaluate("project=reference();current().world='sea';tab=1;render()")
+ p.evaluate("openTab(1)");p.click('#spatial')
+ assert p.locator('#sky canvas').get_attribute('data-world')=='sea'
+ assert p.locator('#castPicker option').count()==2
+ p.locator('#angles button').nth(1).click()
+ assert abs(int(p.locator('#sky canvas').get_attribute('data-angle')))>20
+ p.locator('#angles button').first.click()
+ p.wait_for_timeout(550)
+ p.locator('#sky').screenshot(path='/tmp/sea36.png')
+ p.evaluate('openTab(1)')
+ p.evaluate("openTab(1)");p.click('#spatial')
+ assert p.locator('#sky svg').count()==1
  assert not errors,errors
  print('PASS')

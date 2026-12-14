@@ -315,7 +315,7 @@ export function theater(scene,dirty) {
       maps.set(key,tex)
       if(maps.size>4){let old=maps.keys().next().value;maps.get(old).dispose();maps.delete(old)}
     })
-    tex.colorSpace=T.SRGBColorSpace
+    tex.wrapS=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace
   }
   function light(name){
     const [asset,sky,bounce,h,k,energy,r,back,f,fill,cast,strength]=presets[name]
@@ -341,7 +341,29 @@ export function theater(scene,dirty) {
   }
   highlight(false)
   light('sunset')
+  let openWorld=false
+  const surface=material(0x243654)
+  const ground=mesh(scene,new T.CircleGeometry(59,96),surface,0,-.01,0)
+  ground.rotation.x=-PI/2;ground.visible=false
+  const panorama=mesh(scene,new T.CylinderGeometry(100,100,106,128,1,true),skyMaterial,0,34,0)
+  panorama.visible=false
+  // The inside of the cylinder has inward normals. Repeat the backdrop around the perimeter.
+  panorama.geometry.scale(-1,1,1)
+  const uv=panorama.geometry.attributes.uv
+  for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*3+.0)
+  function world(name){
+    openWorld=name!=='stage'
+    const palette={sea:0x114760,cave:0x153349,room:0x965035,street:0x323543,city:0x262034,space:0x372f56,port:0x1e364a}
+    surface.color.set(Object.hasOwn(palette,name)?palette[name]:0x303947)
+    scene.background.set(openWorld?surface.color:0x0e0b10)
+    decks.visible=floor.visible=!openWorld
+    panorama.visible=ground.visible=openWorld
+  }
   function adapt(camera,plan) {
+    if(openWorld){
+      for(const part of [rack,valance,seats,...drapes,backdrop,rear])part.visible=false
+      return
+    }
     const {y,z,x}=camera.position
     const aerial=plan || y>34 || (z<25 && y>19)
     rack.visible=!aerial && z>13 && Math.abs(x)<34
@@ -364,5 +386,5 @@ export function theater(scene,dirty) {
     }
     dirty(true)
   }
-  return {light,tune,curtain,highlight,adapt,floor,ready:()=>!!skyMaterial.map}
+  return {world,light,tune,curtain,highlight,adapt,floor,ready:()=>!!skyMaterial.map}
 }
