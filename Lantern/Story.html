@@ -5746,6 +5746,7 @@ function validDecisions(s,count){
 }
 function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+
  if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
  x.scenes.forEach((s,i)=>{
   const fail=label=>{throw new RangeError('راجع '+label+' في المشهد '+(i+1)+'. لم يتم استبدال المشروع.')}
