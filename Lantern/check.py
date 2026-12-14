@@ -45,7 +45,7 @@ with sync_playwright() as w:
  p.wait_for_function('!!stage3')
  p.evaluate('current().cast=[{id:"cast1",name:"one",src:avatar,x:42,y:81,size:30},{id:"cast2",name:"two",src:avatar,x:70,y:81,size:30}];render()')
  assert p.locator('#cast details').count()==2
- p.locator('#cast details summary').first.click();p.locator('#cast details button').first.click()
+ p.locator('#cast details summary').first.click();p.locator('#cast details button').filter(has_text='حذف الممثل').first.click()
  assert p.evaluate('current().cast.length===1 && current().cast[0].id==="cast2"')
  p.wait_for_timeout(450)
  p.locator('#sky').screenshot(path='/tmp/lanternStage.png')
@@ -142,9 +142,9 @@ with sync_playwright() as w:
   assert p.evaluate('idx')==end
  p.evaluate('start()')
  for i in range(5):click('#tabs button',i)
- with p.expect_download() as d: click('#editor button',1)
- d.value.save_as('Story.html')
- with p.expect_download() as d: click('#editor button')
+ with p.expect_download() as d: p.get_by_text('تصدير القصة HTML',exact=True).click()
+ exported=Path(d.value.path()).read_text()
+ with p.expect_download() as d: p.get_by_text('حفظ المشروع JSON',exact=True).click()
  d.value.save_as('/tmp/lantern.json')
  p.on('dialog',lambda d:d.accept())
  p.set_input_files('#loadFile','/tmp/lantern.json')
@@ -154,7 +154,7 @@ with sync_playwright() as w:
  p.reload()
  assert p.input_value('textarea')=='test'
  p.set_viewport_size({'width':360,'height':800})
- p.goto(url+'Story.html')
+ p.goto('about:blank');p.set_content(exported)
  print(p.evaluate('[playing,document.body.scrollWidth]'))
  assert p.evaluate('playing&&document.body.scrollWidth<=360')
  for i in [0,0,0]:click('#actions button',i)
