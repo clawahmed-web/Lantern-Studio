@@ -150,7 +150,7 @@ window.makeStage=()=>{
   plane.constant=-Math.max(0,Math.min(cam.position.y-1,c.card?.position.y??c.group.position.y+2))
   const hit=ray.ray.intersectPlane(plane,new T.Vector3())
   if(!hit)return
-  grab={id:e.pointerId,plane,offset:c.group.position.clone().sub(hit)}
+  grab={x:e.clientX,y:e.clientY,id:e.pointerId,plane,offset:c.group.position.clone().sub(hit)}
   orbit.enabled=false;canvas.setPointerCapture(e.pointerId);e.stopImmediatePropagation()
  },true)
  canvas.addEventListener('pointermove',e=>{
@@ -159,6 +159,7 @@ window.makeStage=()=>{
   const hit=ray.ray.intersectPlane(grab.plane,new T.Vector3())
   if(!hit)return
   hit.add(grab.offset)
+  if(Math.hypot(e.clientX-grab.x,e.clientY-grab.y)>6)grab.dragged=true
   const {group,data}=selected
   group.position.x=T.MathUtils.clamp(hit.x,-30,30)
   group.position.z=T.MathUtils.clamp(hit.z,-12.8,16)
@@ -167,7 +168,9 @@ window.makeStage=()=>{
  },true)
  function end(e){
   if(grab?.id!==e.pointerId)return
+  const tap=e.type==='pointerup'&&!grab.dragged&&Math.hypot(e.clientX-grab.x,e.clientY-grab.y)<=6&&selected?.data.id==='base-actor'
   grab=null;orbit.enabled=true;canvas.dispatchEvent(new Event('moved'))
+  if(tap)canvas.dispatchEvent(new Event('heroTap'))
  }
  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end,true)
  const orbit=new OrbitControls(cam,canvas)

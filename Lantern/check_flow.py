@@ -10,7 +10,13 @@ with sync_playwright() as w:
  p.evaluate("project=reference();idx=tab=total=0;project.scenes=[scene(['A','',0,[['go',2,1]]]),scene(['B','',0,[['back',0,0]]])];render()")
  p.select_option('#blend','500')
  p.select_option('#autoSeconds','1')
+ p.evaluate('tab=3;render()')
+ p.select_option('#heroChoice','0')
  def sequence():
+  p.locator('#hero').dispatch_event('click')
+  p.wait_for_function('idx===1&&!pendingScene')
+  assert p.evaluate('total===2')
+  p.evaluate('start()')
   p.click('#pauseFlow')
   p.wait_for_timeout(1200)
   assert p.evaluate('idx===0')
