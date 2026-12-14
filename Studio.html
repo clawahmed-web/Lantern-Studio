@@ -4052,7 +4052,7 @@ if(tab===0){
  persist();start()})
 }
 if(tab===1){
- brushes(p,s,button);el('h3',p,'مكتبة الأماكن')
+ savedSets(p,s);brushes(p,s,button);el('h3',p,'مكتبة الأماكن')
  const grid=el('div',p);grid.id='sets'
  for(const [id,[label]] of Object.entries(worlds)){
   const b=el('button',grid);b.dataset.set=id;b.innerHTML=art(s.theme,id);el('span',b,label)
@@ -4169,16 +4169,47 @@ function brushes(p,s,button){
  const undo=el('button',box,'تراجع');undo.id='undoArt';undo.onclick=()=>{s.paths?.pop();persist();draw()}
 }
 
+function savedSets(p,s){
+ const list=project.places||[]
+ const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
+ el('small',box,'اكتب اسمًا ثم احفظ المكان. افتح مشهدًا آخر واختر الاسم لتطبيق نسخة مستقلة. الحوار والممثل والقرارات لا تتغير.')
+ const label=el('input',box);label.placeholder='اسم المكان';label.maxLength=60
+ const fields=['theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
+ function refresh(){persist();render();$('places').open=true}
+ const save=el('button',box,'حفظ المكان');save.id='savePlace'
+ save.onclick=()=>{
+  const name=label.value.trim()
+  if(!name||list.some(x=>x.name===name)){label.setCustomValidity('أدخل اسمًا جديدًا');label.reportValidity();return}
+  const data={};for(const k of fields)if(s[k]!=null)data[k]=structuredClone(s[k])
+  ;(project.places??=[]).push({name,data});refresh()
+ }
+ label.oninput=()=>label.setCustomValidity('')
+ for(const [i,item] of list.entries()){
+   const b=el('button',box,item.name);b.className='applyPlace'
+   b.onclick=()=>{
+    if(!confirm('تطبيق هذا المكان بدل الديكور الحالي؟'))return
+    for(const k of fields)delete s[k]
+    for(const k of fields)if(item.data[k]!=null)s[k]=structuredClone(item.data[k])
+    brush='';refresh()
+   }
+   el('button',box,'حذف').onclick=()=>{if(confirm('حذف القالب من المكتبة؟')){list.splice(i,1);refresh()}}
+   el('hr',box)
+ }
+}
+function validPlaces(list){
+ return list==null||Array.isArray(list)&&list.every(x=>x&&typeof x.name==='string'&&x.data&&[0,1,2].includes(x.data.theme)&&typeof x.data.bg==='string'&&(!x.data.bg||x.data.bg.startsWith('data:image/'))&&validDrawing(x.data.paths)&&[x.data.world,x.data.param,x.data.rig].every(v=>v==null||typeof v==='string'||typeof v==='number'))
+}
+
 const template='<!doctype html>'+document.documentElement.outerHTML
 function exportStory(){
- let data=JSON.stringify(project).replaceAll('<','\\u003c')
+ let data=JSON.stringify({...project,places:undefined}).replaceAll('<','\\u003c')
  download('Story.html',template.replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
 }
 $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
