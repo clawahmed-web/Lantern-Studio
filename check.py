@@ -38,6 +38,10 @@ with sync_playwright() as w:
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
  assert p.locator('#sky canvas').count()==1
+ assert p.locator('#hero').is_hidden()
+ p.select_option('#castPicker','base-actor')
+ p.locator('[data-pose=yaw]').fill('30')
+ assert p.evaluate('current().yaw===30')
  p.wait_for_function('!!stage3')
  p.evaluate('current().cast=[{id:"cast1",name:"one",src:avatar,x:42,y:81,size:30},{id:"cast2",name:"two",src:avatar,x:70,y:81,size:30}];render()')
  assert p.locator('#cast details').count()==2

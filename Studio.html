@@ -38,7 +38,7 @@ body:not([data-mode=guided]) #guide{display:none}
 .prop{position:absolute;transform:translate(-50%,-50%);object-fit:contain;touch-action:none;max-width:100%;cursor:move}.prop.selected{outline:1px dashed var(--accent)}.play .prop{pointer-events:none}
 #director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting)) #hero{pointer-events:none}
 #lightKnobs label{flex:1;min-width:105px}#lightKnobs input{padding:0;height:30px}#lightPanel summary{cursor:pointer;color:#ffd18a}#pose label{flex:1;min-width:75px}#pose input{padding:0;accent-color:#ffd18a}</style>
-<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
+<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"></div><div id="director" hidden>
@@ -3922,6 +3922,15 @@ else try{let old=localStorage.getItem(key);if(old)project=JSON.parse(old)}catch{
 function persist(){try{localStorage.setItem(key,JSON.stringify(project));$('msg').textContent='محفوظ على الجهاز ✓'}catch{$('msg').textContent='التخزين ممتلئ • احفظ ملفًا الآن'}}
 function replace(p){if(!confirm('استبدال المشروع الحالي؟ احفظ ملفًا أولًا لو محتاجه.'))return;project=p;tab=0;persist();start()}
 function demo(){replace(reference())}
+function openStage(){
+ if(current().world!=='stage'){
+  if(!confirm('إضافة مشهد تدريب مستقل إلى المشروع؟ يمكنك الرجوع للمشهد السابق من شريط المشاهد.'))return
+  const s=scene(['تدريب الخشبة','اسحب نور من جسمها. اسحب الفراغ للدوران، ثم حدد الصندوق وحركه. احفظ اللقطة، غيّر اتجاه الإضاءة واسترجع اللقطة.'])
+  Object.assign(s,{world:'stage',x:46,y:81,size:40,motion:0})
+  idx=project.scenes.push(s)-1;total=0;persist()
+ }
+ tab=1;brush='';render();$('sky').scrollIntoView({block:'center'})
+}
 function fresh(){replace({name:'حكايتي',scenes:[scene(['البداية','اكتب أول سطر في الحكاية'])]})}
 function stop(){audio?.pause();window.speechSynthesis?.cancel()}
 function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
@@ -3929,7 +3938,7 @@ if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متا
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
 function start(){idx=0;total=0;render()}
 function play(v){panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;resumeEdit=null;render()}else start()}
-const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
+const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="180" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 const worlds={port:['المنارة',null],blank:['لوحة فارغة',()=>'<rect width="900" height="480" fill="#263343"/>']}
 worlds.cave=['كهف البلّور',v=>`
  <circle cx="453" cy="194" r="130" fill="#8ce4de" opacity=".22"/>
@@ -4150,7 +4159,7 @@ if(tab===1){
  const spec=Object.hasOwn(worlds,s.world)?worlds[s.world]:worlds.port
  if(spec[3]){field(spec[3],s,'param','range');p.lastElementChild.querySelector('input').id='setParam'}
  if(!spec[1])
- field('لون السماء',s,'theme',['ليلي','غروب','زمردي']);field('حركة الشخصية',s,'motion',['ثابتة','طفو','دخول']);field('الحجم',s,'size','range')
+ field('لون السماء',s,'theme',['ليلي','غروب','زمردي']);if(s.world!=='stage')field('حركة الشخصية',s,'motion',['ثابتة','طفو','دخول']);field('الحجم',s,'size','range')
  button(s.hide?'إظهار الشخصية':'إخفاء الشخصية',()=>{s.hide=!s.hide;persist();render()})
  media('الخلفية','bg')
  if(s.bg&&!s.useArt&&s.world!=='stage'){
@@ -4300,9 +4309,18 @@ function validCast(arr){
 function showCast(s){
  const actors=s.cast||[],in3D=s.world==='stage'&&stage3?.canvas.parentNode===$('sky')
  if(in3D){
+  const list=s.hide?[...actors]:[{
+    id:'base-actor',name:'الشخصية الأساسية',src:s.hero||avatar,
+    get x(){return s.x},set x(v){s.x=v},
+    get y(){return s.y},set y(v){s.y=v},
+    get size(){return s.size},set size(v){s.size=v},
+    get yaw(){return s.yaw||0},set yaw(v){s.yaw=v},
+    get lift(){return s.lift||0},set lift(v){s.lift=v}
+  },...actors]
+  $('hero').hidden=true
   $('castPicker').replaceChildren(new Option('اختيار ممثل أو ديكور',''))
-  for(const a of [...actors,...stage3.furniture(s)])$('castPicker').add(new Option(a.name,a.id))
-  stage3.actors(actors);lightPanel(s);return
+  for(const a of [...list,...stage3.furniture(s)])$('castPicker').add(new Option(a.name,a.id))
+  stage3.actors(list);lightPanel(s);return
  }
  for(const a of actors){
   const img=el('img',$('sky'));img.alt=a.name;img.src=a.src;img.className='prop actor'
@@ -4450,7 +4468,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
