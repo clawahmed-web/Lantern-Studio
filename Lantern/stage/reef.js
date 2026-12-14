@@ -37,13 +37,21 @@ export function reef(){
  const tail=new T.ConeGeometry(.68,1,3)
  for(let i=0;i<18;i++){
   const fish=new T.Group();school.add(fish)
-  fish.position.set(22*Math.sin(i*1.7),11+(i*7)%10,-12-9*Math.cos(i))
+  fish.position.set(22*Math.sin(i*1.7),7+(i*7)%9,-5-7*Math.cos(i))
   const c=i%2?0xffb137:0x5ee7de
   add(fish,globe,c,0,0,0).scale.set(1.25,.57,.34)
   add(fish,tail,c,-1.35,0,0).rotation.z=-Math.PI/2
   for(const z of [-.235,.235])add(fish,globe,0x101e36,.78,.09,z).scale.setScalar(.103)
   fish.rotation.y=i%3*.38;fish.scale.setScalar(.5+i%4*.15)
  }
- root.userData.setCount=n=>school.children.forEach((fish,i)=>fish.visible=i<2+Math.floor(n/6))
+ root.userData.items=school.children.map((group,i)=>({
+  group,base:group.position.clone(),scale:group.scale.x,yaw:group.rotation.y*180/Math.PI,
+  id:'prop-fish-'+i,name:'سمكة '+(i+1)
+ }))
+ root.userData.setCount=n=>{
+  const count=2+Math.floor(Math.max(0,Math.min(100,+n||0))/6)
+  school.children.forEach((fish,i)=>fish.visible=i<count)
+  return root.userData.items.slice(0,count)
+ }
  return root
 }
