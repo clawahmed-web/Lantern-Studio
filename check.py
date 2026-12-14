@@ -174,7 +174,10 @@ with sync_playwright() as w:
   p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+box['width']*.09,y);p.mouse.up()
   assert p.evaluate('current().cast[0].x>55')
   assert int(c.get_attribute('data-angle'))==0
-  p.evaluate('current().cast[0].x=50;draw()')
+  for key,val in [('yaw',45),('lift',3),('size',32)]:
+   p.locator('[data-pose='+key+']').fill(str(val))
+   assert p.evaluate("key=>current().cast[0][key]",key)==val
+  p.evaluate("Object.assign(current().cast[0],{x:50,yaw:0,lift:0,size:40});draw()")
  p.goto(url+'Studio.html')
  p.evaluate("current().world='stage';current().hide=true;current().cast=[{name:'Test',id:'test',x:50,y:81,size:40,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"200\"><rect width=\"100\" height=\"200\"/></svg>')}];render()")
  stagecheck()

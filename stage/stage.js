@@ -47,7 +47,7 @@ window.makeStage=()=>{
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
    const h=a.size*.36
    group.position.set((a.x-50)*.65,0,z)
-   card.scale.set(h*(c.aspect||.5),h,1);card.position.y=h/2
+   card.scale.set(h*(c.aspect||.5),h,1);card.position.y=h/2+(+a.lift||0);group.rotation.y=(+a.yaw||0)*Math.PI/180
    shade.scale.set(card.scale.x*1.4,2,1)
   }
   paint()
@@ -63,6 +63,17 @@ window.makeStage=()=>{
   marker.visible=!!c
   if(c)marker.position.set(c.group.position.x,.09,c.group.position.z)
   listener(c?.data||null);paint()
+ }
+ function change(key,value){
+  if(!selected)return
+  const {group,data,card,aspect,shade}=selected
+  data[key]=value
+  group.rotation.y=(+data.yaw||0)*Math.PI/180
+  const h=data.size*.36
+  card.scale.set(h*(aspect||.5),h,1);card.position.y=h/2+(+data.lift||0)
+  shade.scale.x=card.scale.x*1.4
+  shade.material.opacity=.9/(1+(+data.lift||0))
+  paint()
  }
  function pointer(e){
   const box=canvas.getBoundingClientRect()
@@ -125,7 +136,7 @@ window.makeStage=()=>{
  }
  function step(f){cam.position.sub(orbit.target).multiplyScalar(f).add(orbit.target);orbit.update()}
  preset('front')
- return {canvas,actors,listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
+ return {canvas,actors,change,choose(id){select(cast.get(id))},listen(fn){listener=fn},preset,step,show(src,light,close,props,spot){
   stage.curtain(src);stage.light(light);cam.zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()
  }}
 }
