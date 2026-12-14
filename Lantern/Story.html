@@ -4014,15 +4014,29 @@ function library(p,s){
  }
  if(!seen.size)el('small',box,'استورد تسجيلًا في أحد المشاهد لإعادة استخدامه هنا.')
 }
-function stop(){audio?.pause();window.speechSynthesis?.cancel()}
+function caption(s,l){
+ return [l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')+(l.translation?.trim()?String.fromCharCode(10)+l.translation.trim():'')
+}
+function syncCaption(s,seconds){
+ if(current()!==s)return
+ const timed=(s.lines||[]).filter(l=>l.text.trim()&&Number.isFinite(l.at)&&l.at>=0)
+ if(!timed.length)return
+ const line=timed.filter(l=>l.at<=seconds).sort((a,b)=>b.at-a.at)[0]
+ $('dialog').textContent=line?caption(s,line):''
+}
+function stop(){
+ if(audio){audio.ontimeupdate=null;audio.onended=null;audio.pause()}
+ if(current())$('dialog').textContent=dialogueText(current())
+window.speechSynthesis?.cancel()}
 function dialogueText(s){
- const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — '))
+ const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
 }
 function dialoguePanel(p,s){
  const box=el('div',p)
  box.id='dialogueEditor'
  el('h3',box,'حوار المشهد')
+ el('small',box,'عند ضبط التوقيت تظهر السطور المؤقتة فقط أثناء التسجيل. اكتب الترجمة بنفسك، والراوي يقرأ النص الأصلي.')
  el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
  const lines=s.lines||[]
  function save(){stop();persist();draw()}
@@ -4033,6 +4047,16 @@ function dialoguePanel(p,s){
    const input=el(key==='text'?'textarea':'input',el('label',row,title))
    input.value=l[key]
    input.oninput=()=>{l[key]=input.value;save()}
+  }
+  const tr=el('input',el('label',row,'الترجمة • اختيارية'))
+  tr.className='translation';tr.dir='auto';tr.value=l.translation||''
+  tr.oninput=()=>{l.translation=tr.value;save()}
+  const time=el('input',el('label',row,'بداية السطر بالثواني من التسجيل الأصلي'))
+  time.type='number';time.className='cueTime';time.min=0;time.step=.1;time.value=l.at??''
+  time.onchange=()=>{
+   if(time.value===''||time.valueAsNumber<0){delete l.at;time.value=''}
+   else l.at=time.valueAsNumber
+   save()
   }
   for(const [label,step] of [['تقديم',-1],['تأخير',1],['حذف',0]]){
    const b=el('button',row,label)
@@ -4076,12 +4100,16 @@ window.speechSynthesis?.addEventListener('voiceschanged',()=>{
   $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
  }
 })
-function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
+function speak(){stop();if(current().sound){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
+track.ontimeupdate=()=>syncCaption(sceneNow,track.currentTime)
+track.onended=()=>{track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+track.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),matches=voicesFor(s)
 const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
 if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
-const u=new SpeechSynthesisUtterance(dialogueText(s))
+const original=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')).join(String.fromCharCode(10))
+const u=new SpeechSynthesisUtterance(original||s.text)
 u.lang=voice.lang;u.voice=voice
 u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
 speechSynthesis.speak(u)}
@@ -5096,7 +5124,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>l&&str(l.speaker)&&str(l.text)&&(l.translation==null||str(l.translation))&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))&&(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }

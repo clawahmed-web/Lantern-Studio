@@ -24,7 +24,17 @@ with sync_playwright() as w:
  assert p.evaluate("spoken.length===0&&$('msg').textContent.includes('لا يوجد')")
  p.select_option('#voiceLang','en')
  p.select_option('#voiceName','en-GB')
+ p.click('#addLine')
+ p.locator('.lineRow textarea').fill('Hello')
+ p.fill('.translation','مرحبًا')
+ p.fill('.cueTime','0.5')
+ p.locator('.cueTime').blur()
  def verify():
+  assert p.evaluate("current().lines[0].at===0.5")
+  p.evaluate('syncCaption(current(),0.25)')
+  assert p.locator('#dialog').text_content()==''
+  p.evaluate('syncCaption(current(),0.5)')
+  assert p.locator('#dialog').text_content().splitlines()==['Hello','مرحبًا']
   p.click(listen)
   assert p.evaluate("spoken.at(-1).lang==='en-GB'&&spoken.at(-1).text==='Hello'")
   p.evaluate("voices.pop()")
