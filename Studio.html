@@ -30,6 +30,7 @@ body:not([data-mode=guided]) #guide{display:none}
 [data-mode=simple] #strip .thumb{display:none}
 @media(max-width:850px){#mode{width:auto;margin:0 0 6px}}
 #sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#sets button{margin:0;padding:4px;font-size:13px}#sets svg{display:block;width:100%;height:auto;border-radius:6px}#sets button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+@keyframes rise{from{transform:translateY(480px)}to{transform:translateY(-480px)}}#sky .bubble{animation:rise 13s linear infinite}@media(prefers-reduced-motion:reduce){#sky .bubble{animation:none}}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
@@ -72,6 +73,13 @@ worlds.cave=['كهف البلّور',v=>`
  <path fill="#21405b" d="M140 480L323 350H579L771 480Z"/>
  ${repeat(14,i=>`<path fill="#0b1227" d="M${i*70-30} 0l47 ${24+i*i%95} 36 -118Z"/>`)}
  ${repeat(18,i=>`<g transform="translate(${i%2?717+i*10:177-i*10} ${400+i*5}) rotate(${i%2?15:-15})"><path d="M-29 0V-96L0 -${110+i*6} 28 -94V0Z" fill="#5ab4cb"/><path d="M0 0V-${110+i*6}L28 -94V0Z" fill="#a2fff8" opacity="${v/100}"/><path d="M-29 -96L0 -76V0H-29Z" fill="#6060b8"/></g>`)}`,['#1a4880','#85f4de'],'وهج البلّور']
+worlds.sea=['تحت البحر',v=>`
+ ${repeat(7,i=>`<path fill="#acfff4" opacity=".09" d="M${i*152} 0h58l-165 413h-154Z"/>`)}
+ ${repeat(17,i=>`<circle cx="${(i*227)%900}" cy="${(i*131)%480}" r="${2+i%7}" fill="none" stroke="#bbfaff" opacity=".65" class="bubble" style="animation-delay:-${i*1.7}s"/>`)}
+ ${repeat(2+Math.floor(v/6),i=>`<g transform="translate(${80+i*157%765} ${74+i*i*23%196}) scale(${.5+i%4*.2})"><path d="M-24 0 Q0 -29 28 0 Q0 29 -24 0L-42 15V-15Z" fill="${i%2?'#ffbc75':'#86f5dc'}"/><circle cx="15" cy="-2" r="3" fill="#182c46"/></g>`)}
+ <path fill="#082644" d="M0 250Q210 455 540 342T900 250V480H0Z"/>
+ <path fill="#235273" d="M0 355Q333 320 500 401T900 358V480H0Z"/>
+ ${repeat(20,i=>`<g transform="translate(${i%2?900-i*10:i*10} 484) scale(${.4+i%6*.2})"><path stroke="${['#df6468','#147074','#f19c72'][i%3]}" stroke-width="12" stroke-linecap="round" fill="none" d="M0 0Q25 -77 0 -130 M7 -60Q-34 -70 -35 -105M9 -40Q40 -54 36 -102"/></g>`)}`,['#1bcaca','#071e46'],'عدد الأسماك']
 let serial=0
 const repeat=(n,fn)=>Array.from({length:n},(_,j)=>fn(j)).join('')
 function art(k,id='port',v=50){
