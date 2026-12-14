@@ -11,7 +11,7 @@ with sync_playwright() as w:
  p.set_default_timeout(15000)
  p.goto(url+'Studio.html')
  import sys
- names=['cave']
+ names=['cave','space']
  world=sys.argv[1] if len(sys.argv)>1 else names[-1]
  p.evaluate("""names=>{
  project=reference()
@@ -32,6 +32,7 @@ with sync_playwright() as w:
   p.locator('#sky').screenshot(path='/tmp/'+world+'-preview.png')
   p.locator('#angles button').first.click()
  inspect()
+ p.evaluate("current()['items_'+current().world]=[];draw()")
  with p.expect_download() as d:p.evaluate('exportStory()')
  d.value.save_as('/tmp/Worlds.html')
  p.goto('about:blank');p.set_content(Path('/tmp/Worlds.html').read_text())
