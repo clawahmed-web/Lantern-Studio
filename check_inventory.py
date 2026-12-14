@@ -13,6 +13,10 @@ with sync_playwright() as w:
   p.locator('.toolName').first.fill('بوصلة')
   p.locator('.toolAction').first.select_option(mode)
  p.evaluate('tab=4;render()')
+ assert p.evaluate('auditStory(project.scenes).trapped.length===0')
+ p.evaluate('project.scenes[1].choices[0][4]=99;render()')
+ assert 'الفرع البديل' in p.locator('#pathAudit').inner_text()
+ p.evaluate('project.scenes[1].choices[0][4]=0;render()')
  p.click('#branchMap summary')
  assert p.locator('.branchNode').count()==3
  assert 'A' in p.locator('[data-path="بديل"]').inner_text()
@@ -21,6 +25,8 @@ with sync_playwright() as w:
  def pick(i):
   p.locator('#actions button').nth(i).click()
  def verify():
+  assert p.evaluate('auditStory(project.scenes).broken.length===0')
+  assert p.evaluate("auditStory([scene(['loop','',0,[['a',0,0]]]),scene(['end'])]).trapped[0]===0")
   pick(1);pick(0)
   assert p.evaluate('idx===1&&total===0')
   p.evaluate('start()')
