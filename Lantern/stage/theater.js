@@ -227,6 +227,67 @@ function lightingTruss(lens,glow,beam,black,chrome) {
   }
   return batch(g)
 }
+// Public rehearsal set. The woodwork sits in front of a painted night drop.
+function winterHall(){
+  const g=new T.Group()
+  const sky=canvasMap(2048,1024,(c,w,h)=>{
+    let seed=18
+    const rnd=()=> (seed=Math.imul(16807,seed)>>>0)/4294967296
+    const air=c.createLinearGradient(0,0,0,h)
+    for(const [a,b] of [[0,'#091225'],[.5,'#537992'],[.75,'#c8ab8a'],[1,'#243747']])air.addColorStop(a,b)
+    c.fillStyle=air;c.fillRect(0,0,w,h)
+    const haze=c.createRadialGradient(1040,384,6,1040,384,355)
+    haze.addColorStop(0,'#f6f4d2');haze.addColorStop(.24,'#e1eced99');haze.addColorStop(1,'#adcdd000')
+    c.fillStyle=haze;c.fillRect(0,0,w,h)
+    for(let row=0;row<4;row++){
+      const dark=['#5e7582','#334c5e','#203644','#142430'][row]
+      for(let x=-5;x<w;){
+        const width=50+rnd()*115,y=450+row*103+rnd()*152
+        c.fillStyle=dark
+        c.fillRect(x,y,width,1024)
+        c.fillRect(x+12,y-46,14,50)
+        c.fillRect(x+8,y-49,22,7)
+        c.beginPath();c.moveTo(x-5,y);c.lineTo(x+.45*width,y-34);c.lineTo(x+width+4,y);c.closePath();c.fill()
+        c.fillStyle='#bedbe08c';c.fillRect(x,y,width,5)
+        for(let j=0;j<4;j++)for(let i=0;i<width/27-1;i++){
+          c.fillStyle=rnd()>.67?'#ffce7bba':'#1d2a3980'
+          c.fillRect(x+12+i*26,y+20+j*44,11,19)
+        }
+        x+=width
+      }
+    }
+    for(let i=0;i<2500;i++){
+      c.fillStyle='rgba(231,242,255,'+rnd()*.84+')'
+      c.beginPath();c.arc(rnd()*w,rnd()*h,rnd()**3*3+.47,0,2*PI);c.fill()
+    }
+  })
+  const frame=material(0x39231e),edge=material(0x71432a),trim=material(0xbf8849,.5,.35),panel=material(0x18262d)
+  const night=mesh(g,new T.PlaneGeometry(71,35),new T.MeshBasicMaterial({map:sky}),0,17.5,-18.84)
+  for(const x of [-32,-16,0,16,32]){
+    box(g,panel,x,15,-18.2,6.5,31,.9)
+    for(const s of [-1,1]){
+      box(g,frame,x+3.22*s,15,-17.6,.65,31,.88)
+      box(g,edge,x+3.22*s,15,-17.12,.3,31,.14)
+      box(g,trim,x+2.82*s,15,-17.45,.1,31,.15)
+      box(g,edge,x+2.12*s,15.85,-17.71,.16,16,.18)
+    }
+    for(const y of [7.86,23.84])box(g,edge,x,y,-17.71,4.38,.16,.18)
+    if(x===32)continue
+    for(const dx of [6.45,9.55])box(g,frame,x+dx,16,-18.1,.17,23,.24)
+    for(const y of [10,15,20,25])box(g,frame,x+8,y,-18.07,9.4,.19,.28)
+  }
+  box(g,frame,0,2.8,-17.3,71,5.6,.83)
+  for(let i=-7;i<=7;i++){
+    box(g,edge,i*4.72,2.8,-16.85,4.28,4.25,.12)
+    box(g,frame,i*4.72,2.8,-16.72,4,4,.23)
+  }
+  for(const y of [.33,5.36,25.4,26.5]){
+    box(g,edge,0,y,-16.87,71,.42,1.65)
+    box(g,trim,0,y+.17,-16.03,71,.07,.09)
+  }
+  return batch(g)
+}
+
 export function theater(scene,dirty) {
   const black=material(0x17141a,.66,.2), chrome=material(0x504848,.37,.55)
   const brass=material(0xd09a47,.5,.45)
@@ -283,7 +344,7 @@ export function theater(scene,dirty) {
   const amb=new T.HemisphereLight()
   const key=new T.DirectionalLight()
   key.castShadow=true
-  key.shadow.mapSize.set(2048,2048)
+  key.shadow.mapSize.set(1024,1024)
   Object.assign(key.shadow.camera,{left:-42,right:42,top:39,bottom:-36,near:1,far:124})
   key.shadow.bias=-.00035; key.shadow.normalBias=.035; key.shadow.radius=2
   const rim=new T.DirectionalLight()
@@ -301,10 +362,16 @@ export function theater(scene,dirty) {
     work:['day',0xf1f5ff,0xc7c7c7,1.85,0xffffff,1.74,0xe1edff,.64,0xffffff,.86,0xf7fcff,.05]
   }
 
-  let current,loaderToken=0
+  let current,loaderToken=0,hall
   function curtain(key){
     current=key
     let token=++loaderToken
+    if(hall)hall.visible=key===null
+    if(key===null){
+      if(!hall){hall=winterHall();scene.add(hall)}
+      dirty(true)
+      return
+    }
     if(maps.has(key)){
       skyMaterial.map=maps.get(key);skyMaterial.needsUpdate=true;dirty()
       return
@@ -361,6 +428,7 @@ export function theater(scene,dirty) {
   }
   function adapt(camera,plan) {
     if(openWorld){
+      if(hall)hall.visible=false
       for(const part of [rack,valance,seats,...drapes,backdrop,rear])part.visible=false
       return
     }
@@ -371,7 +439,9 @@ export function theater(scene,dirty) {
     drapes.forEach(d=>d.visible=!aerial && Math.abs(x)<31)
     seats.visible=!aerial && z<150 && Math.abs(x)<37
     seats.children[2].visible=z<74
-    backdrop.visible=rear.visible=!plan && z>-18
+    rear.visible=!plan&&z>-18
+    backdrop.visible=rear.visible&&current!==null
+    if(hall)hall.visible=rear.visible&&current===null
   }
   function tune(options){
     const {power,gel,azimuth,spotX,spotZ,brightness}=options
