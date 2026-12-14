@@ -1,3 +1,4 @@
+import {model} from './model.js'
 import {place} from './places.js'
 import {reef} from './reef.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -43,7 +44,7 @@ window.makeStage=()=>{
  function actors(list){
   select(null)
   const ids=new Set(list.map(p=>p.id))
-  for(const [id,c] of cast)if(!ids.has(id)){
+  for(const [id,c] of cast)if(!ids.has(id)||list.find(a=>a.id===id).obj!==c.obj){
    scene.remove(c.group)
    c.card.material.map?.dispose()
    for(const o of c.group.children){o.material.dispose();o.geometry.dispose()}
@@ -53,13 +54,18 @@ window.makeStage=()=>{
    if(!cast.has(a.id)){
     const group=new T.Group()
     const card=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.04,side:T.DoubleSide}))
+    if(a.obj){
+     card.geometry.dispose();card.material.dispose()
+     card.geometry=model(a.obj)
+     card.material=new T.MeshStandardMaterial({color:0xffb260,side:T.DoubleSide,flatShading:true})
+    }
     const shade=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:0x0a0605,map:shadowMap,transparent:true,opacity:.9,depthWrite:false}))
     shade.rotation.x=-Math.PI/2;shade.position.y=.04
     group.add(card,shade);scene.add(group)
-    cast.set(a.id,{group,card,shade})
+    cast.set(a.id,{group,card,shade,obj:a.obj,aspect:a.obj?1:undefined})
    }
    const c=cast.get(a.id),{card,group,shade}=c
-   if(c.src!==a.src){
+   if(!a.obj&&c.src!==a.src){
     c.src=a.src;card.visible=false;card.material.map?.dispose()
     let texture=new T.TextureLoader().load(a.src,tex=>{
      if(c.src!==a.src||cast.get(a.id)!==c){tex.dispose();return}
@@ -72,7 +78,7 @@ window.makeStage=()=>{
    const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
    const h=a.size*.36
    group.position.set((a.x-50)*.65,0,z)
-   card.scale.set(h*(c.aspect||.5),h,1);card.position.y=h/2+(+a.lift||0);group.rotation.y=(+a.yaw||0)*Math.PI/180
+   card.scale.set(h*(c.aspect||.5),h,card.material.isMeshStandardMaterial?h:1);card.position.y=h/2+(+a.lift||0);group.rotation.y=(+a.yaw||0)*Math.PI/180
    shade.material.opacity=.9/(1+(+a.lift||0))
    shade.scale.set(card.scale.x*1.4,2,1)
   }
@@ -105,7 +111,7 @@ window.makeStage=()=>{
    paint();return
   }
   const h=data.size*.36
-  card.scale.set(h*(aspect||.5),h,1);card.position.y=h/2+(+data.lift||0)
+  card.scale.set(h*(aspect||.5),h,card.material.isMeshStandardMaterial?h:1);card.position.y=h/2+(+data.lift||0)
   shade.scale.x=card.scale.x*1.4
   shade.material.opacity=.9/(1+(+data.lift||0))
   paint()
@@ -126,6 +132,7 @@ window.makeStage=()=>{
     if(node)return candidates.find(p=>p.group===node)
     continue
    }
+   if(!hit.object.material.map)return cards.find(c=>c.card===hit.object)
    const image=hit.object.material.map.image
    context.clearRect(0,0,1,1)
    context.drawImage(image,Math.floor(hit.uv.x*image.width),Math.floor((1-hit.uv.y)*image.height),1,1,0,0,1,1)
@@ -197,7 +204,7 @@ window.makeStage=()=>{
   stage.tune({power,gel:/^#[a-f0-9]{6}$/i.test(settings.gel)?settings.gel:null,
     azimuth:read('azimuth',null,-180,180),spotX:read('spotX',-8,-27,27),spotZ:read('spotZ',6,-14,16),
     brightness:read('brightness',null,0,100)})
-  for(const c of cast.values())c.card.material.color.setScalar(Math.min(1.25,power/100))
+  for(const c of cast.values())if(!c.obj)c.card.material.color.setScalar(Math.min(1.25,power/100))
   paint()
  }
  return {canvas,snapshot,recall,actors,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
