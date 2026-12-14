@@ -4441,6 +4441,18 @@ function castPanel(p,s,field,button){
    if(key==='y'&&spatial(s)){input.min=73;input.max=91}
    input.oninput=()=>{actor[key]=+input.value;persist();draw()}
   }
+  const rename=el('input',el('label',props,'اسم الممثل'))
+  rename.className='castName';rename.value=actor.name;rename.maxLength=60
+  rename.onchange=()=>{
+   actor.name=rename.value.trim()||actor.name;rename.value=actor.name
+   props.querySelector('summary').textContent=actor.name
+   persist();draw()
+  }
+  const copy=el('button',props,'نسخة مستقلة');copy.className='castCopy'
+  copy.onclick=()=>{
+   s.cast.push({...structuredClone(actor),id:crypto.randomUUID?.()||Date.now().toString(36),name:actor.name+' • نسخة',x:actor.x>70?actor.x-18:actor.x+18})
+   persist();render()
+  }
   el('button',props,'حذف الممثل').onclick=()=>{s.cast=s.cast.filter(x=>x.id!==actor.id);persist();render()}
  }
 }

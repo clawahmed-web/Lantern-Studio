@@ -39,6 +39,8 @@ with sync_playwright() as w:
  p.evaluate("stage3.choose(current().cast.at(-1).id)")
  p.locator('[data-pose=yaw]').fill('55')
  p.locator('[data-pose=size]').fill('44')
+ p.evaluate("const n=document.querySelector('.castName');n.value='نجم';n.onchange();document.querySelector('.castCopy').click()")
+ assert p.evaluate("current().cast[0].name==='نجم'&&current().cast[1].id!==current().cast[0].id&&current().cast[1].x!==current().cast[0].x")
  with p.expect_download() as d:p.evaluate('exportStory()')
  p.goto('about:blank')
  p.set_content(Path(d.value.path()).read_text())
