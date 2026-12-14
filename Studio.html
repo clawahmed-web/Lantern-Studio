@@ -3976,6 +3976,44 @@ function openStage(){
  tab=1;brush='';render();$('sky').scrollIntoView({block:'center'})
 }
 function fresh(){replace({name:'حكايتي',scenes:[scene(['البداية','اكتب أول سطر في الحكاية'])]})}
+function audioDuration(src){
+ return new Promise((resolve,reject)=>{
+  const probe=new Audio()
+  const timer=setTimeout(()=>finish(false),10000)
+  function finish(ok){
+   const duration=probe.duration
+   clearTimeout(timer)
+   probe.onloadedmetadata=probe.onerror=null
+   probe.removeAttribute('src');probe.load()
+   if(ok&&Number.isFinite(duration)&&duration>0)resolve(duration)
+   else reject(Error('audio'))
+  }
+  probe.preload='metadata'
+  probe.onloadedmetadata=()=>finish(true)
+  probe.onerror=()=>finish(false)
+  probe.src=src
+ })
+}
+function library(p,s){
+ const seen=new Set()
+ const box=el('details',p)
+ box.id='recordings'
+ el('summary',box,'تسجيلات المشروع')
+ for(const other of project.scenes){
+  if(!other.sound||seen.has(other.sound))continue
+  seen.add(other.sound)
+  const row=el('div',box)
+  const seconds=Number.isFinite(other.soundSeconds)?other.soundSeconds.toFixed(2)+' ثانية':''
+  el('small',row,(other.soundName||other.name)+' • '+seconds)
+  const apply=el('button',row,'استخدام في هذا المشهد')
+  apply.disabled=other.sound===s.sound
+  apply.onclick=()=>{
+   for(const k of ['sound','soundName','soundSeconds'])s[k]=other[k]
+   persist();render()
+  }
+ }
+ if(!seen.size)el('small',box,'استورد تسجيلًا في أحد المشاهد لإعادة استخدامه هنا.')
+}
 function stop(){audio?.pause();window.speechSynthesis?.cancel()}
 function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
@@ -4218,9 +4256,16 @@ function media(label,key){
     $('msg').textContent='اختَر صورة حتى 24 مليون بكسل';return
    }
   }
+  if(key==='sound'){
+   let duration
+   try{duration=await audioDuration(r.result)}
+   catch{if(a.isConnected&&file===a.files[0])$('msg').textContent='تسجيل غير صالح • احتفظنا بالتسجيل السابق';return}
+   if(!a.isConnected||s!==current()||file!==a.files[0])return
+   s.soundSeconds=duration;s.soundName=file.name
+  }
   if(!a.isConnected||s!==current()||file!==a.files[0])return
   s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
- if(s[key])button('إزالة '+label,()=>{s[key]='';persist();render()})
+ if(s[key])button('إزالة '+label,()=>{s[key]='';if(key==='sound'){delete s.soundName;delete s.soundSeconds}persist();render()})
 }
 const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
 if(tab===0){
@@ -4270,7 +4315,7 @@ if(tab===1){
  }
  media('الشخصية','hero')
 }
-if(tab===2){media('التسجيل الصوتي','sound');button('تشغيل',speak);button('إيقاف',stop)}
+if(tab===2){media('التسجيل الصوتي','sound');library(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
  if(s.choices.length>1){
   const limit=el('select',el('label',p,'مهلة القرار بالثواني'))
