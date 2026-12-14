@@ -16,8 +16,10 @@ with sync_playwright() as w:
   p.locator({'static':'#boot','fallback':'#sky svg','3d':'#sky canvas'}[mode]).first.wait_for()
   print(mode,'OK')
  if mode=='3d':
+  assert p.evaluate("current().cast[0].obj.includes('v ')")
   p.tap('#toggle')
   assert p.locator('#castPicker').is_visible()
+  assert p.evaluate("current().cast[0].obj.includes('v ')")
   p.tap('#toggle')
   p.tap('#actions button')
   assert p.evaluate("current().world")=='space'
