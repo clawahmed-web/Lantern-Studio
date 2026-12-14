@@ -24,9 +24,14 @@ aside p{background:#222f33;color:#d2ece9;font-size:14px}#bar button{font-size:14
 .thumb img{width:100%;height:100%;object-fit:cover}#strip .on{background:#442e23;color:var(--accent);border-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*,.walk,.float{animation:none!important;transition:none!important}}
 #quick{margin-bottom:15px;padding:6px;background:#191820;border-radius:14px;gap:4px}#quick button{flex:auto;font-size:14px;border:none;padding:8px}#quick button:nth-child(4){color:var(--accent)}
+#mode{font-size:14px;margin-bottom:10px;padding:6px}#inspection{display:none}
+body:not([data-mode=guided]) #guide{display:none}
+[data-mode=pro] #inspection{display:block;padding:10px;border-top:1px solid var(--edge);font:14px/1.8 system-ui;color:var(--aqua);margin-top:14px}
+[data-mode=simple] #strip .thumb{display:none}
+@media(max-width:850px){#mode{width:auto;margin:0 0 6px}}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
-<main><aside id="tools"><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
+<main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
 <section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"></div><div id="dialog"></div><div id="actions" class="row"></div></article><div id="strip"></div><small class="edit">اختَر مشهدًا للتعديل أو اضغط على قرار لتجربة مساره. «عرض القصة» يبدأ من الصفر.</small></section></main>
 <script type="application/json" id="payload">null</script>
@@ -72,7 +77,7 @@ if(s.bg){let img=el('img',$('sky'));img.id='bg';img.src=s.bg}
 let h=el('img',$('sky'));h.id='hero';h.src=s.hero||avatar;h.draggable=false;h.className=['','float','walk'][s.motion];position()
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
 h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
-h.onlostpointercapture=()=>{drag=false;persist()}
+h.onlostpointercapture=()=>{drag=false;persist();inspector()}
 $('dialog').textContent=s.text;$('actions').replaceChildren()
 for(let [name,delta,to,min,alt] of s.choices)el('button',$('actions'),name||'متابعة').onclick=()=>{total+=delta;idx=min!=null&&total<min?alt:to;render()}
 if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
@@ -135,7 +140,11 @@ if(tab===4){
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
 }
-function strip(){$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
+function inspector(){
+ let info=$('inspection')||el('div',$('props'));info.id='inspection'
+ let s=current();info.textContent='المشهد '+(idx+1)+' من '+project.scenes.length+' • '+s.choices.length+' قرارات • الموضع '+Math.round(s.x)+'%، '+Math.round(s.y)+'% • الحجم '+s.size+'%'
+}
+function strip(){inspector();$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
  if(x.bg)el('img',thumb).src=x.bg;else thumb.innerHTML=art(x.theme)
  b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
  if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;render()}})}
@@ -147,6 +156,12 @@ function saveFile(){download('Lantern.json',JSON.stringify(project),'application
 let resumeEdit=null
 function openTab(i){tab=i;edit();panel(true)}
 function previewHere(){resumeEdit={idx,total};play(true);idx=resumeEdit.idx;total=resumeEdit.total;render()}
+function setMode(v){
+ document.body.dataset.mode=v;$('mode').value=v
+ try{if(!fixed)localStorage.setItem('lanternMode',v)}catch{}
+}
+function modeInit(){let v='guided';try{v=localStorage.getItem('lanternMode')||v}catch{}setMode(v)}
+
 const template='<!doctype html>'+document.documentElement.outerHTML
 function exportStory(){
  let data=JSON.stringify(project).replaceAll('<','\\u003c')
@@ -160,5 +175,5 @@ $('loadFile').onchange=async e=>{
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
-play(!!fixed)
+modeInit();play(!!fixed)
 </script></html>
