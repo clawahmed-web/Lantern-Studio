@@ -65,6 +65,32 @@ with sync_playwright() as w:
  load(legacy2)
  assert p.evaluate("current().choices[0][2]===1&&current().x===35")
  load(data)
+ # Exhaustively exercise teaching presets plus one old 3D project.
+ p.evaluate("""raw=>{
+  const all=[readProject(raw),...examples.map(entry=>entry[1]()),...course.map((_,i)=>buildExercise(i))]
+  for(const x of all)readProject(JSON.stringify(encodeProject(x)))
+ }""",Path('Worlds.json').read_text())
+ def check_invalid():
+  invalid=[
+   dict(clipFrom=2,clipTo=1,soundSeconds=3),dict(clipTo=4,soundSeconds=3),dict(soundSeconds='3'),
+   dict(syncAudio=1),dict(voiceVolume=101),dict(lipX=-1),dict(lines=[dict(speaker='a',text=1)]),
+   dict(camera=dict(eye=[1,2],target=[0,0,0])),dict(lighting=dict(gel='blue')),dict(lighting=dict(power=181)),
+   dict(layers=first['layers']*2),dict(layers=[dict(first['layers'][0],opacity=-1)]),dict(cast=first['cast']*2),
+   dict(cast=[dict(first['cast'][0],keys=[dict(first['cast'][0]['keys'][0],yaw=190)])]),
+   dict(paths=[dict(color='#ffb260',w=6,kind='line',points=[[0,0],[0,481]])]),
+   dict(blend=44),dict(once=[1]),dict(heroChoice=2),dict(choiceDefault=-2),dict(lockedRoute=[False]*3),
+   dict(winFx='bell'),dict(failFx=['unknown']),dict(keyModes=['take']),dict(choiceTime=42),dict(pan=-1)]
+  assert p.evaluate("""([data,invalid])=>invalid.every(fields=>{
+   const x=structuredClone(data)
+   Object.assign(x.scenes[0],fields)
+   try{readProject(JSON.stringify(x));return false}catch(e){return e instanceof RangeError&&e.message.includes('المشهد 1')}
+  })""",[data,invalid])
+  before=p.evaluate('localStorage.lantern1')
+  load(dict(data,scenes=[dict(first,clipFrom=2,clipTo=1,soundSeconds=3)]+data['scenes'][1:]),'alert')
+  assert 'الصوت' in messages[-1][1] and p.evaluate('localStorage.lantern1')==before
+  assert save()==data
+  assert p.evaluate("""()=>{try{readProject(JSON.stringify(encodeProject(project)).replace('"x":0.35','"x":1e999'));return false}catch{return true}}""")
+ check_invalid()
  ids=[s['sceneId'] for s in data['scenes']]
  assert len(set(ids))==len(ids) and first['choices'][0][2]==ids[1]
  assert data['scenes'][3]['choices'][0][2:]==[ids[4],3,ids[5]]
@@ -108,6 +134,12 @@ with sync_playwright() as w:
  p.evaluate('start()')
  for i in [0,0,1]:p.locator('#actions button').nth(i).click()
  assert p.evaluate('idx===4&&total===3')
+ # Corrupt embedded data should stop playback before any decisions appear.
+ p.goto('about:blank')
+ corrupted=exported.replace('"motion":1','"motion":500',1)
+ assert corrupted!=exported
+ p.set_content(corrupted)
+ assert p.evaluate("!playing&&protectLocal&&$('sky').textContent.includes('المشهد 1')")
  assert not errors,errors
  print('PASS format',version)
 server.shutdown()
