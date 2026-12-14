@@ -4224,12 +4224,12 @@ function layerValid(arr){
 }
 function layerView(s,front){
  for(const l of s.layers||[]){
-  if(l.front!==front)continue
+  if(l.front!==front||l.hidden)continue
   const img=el('img',$('sky'))
   img.src=l.src;img.draggable=false;img.alt=l.name;img.className='prop';img.dataset.layer=l.id
   const place=()=>{img.style.left=l.x+'%';img.style.top=l.y+'%';img.style.height=l.size+'%'}
   place()
-  if(playing||brush)continue
+  if(playing||brush||l.locked){img.style.pointerEvents='none';continue}
   img.classList.toggle('selected',tab===1&&l.id===layerId)
   let origin
   img.onpointerdown=e=>{
@@ -4273,11 +4273,15 @@ function layersPanel(p,s,field,button){
  const l=list.find(l=>l.id===layerId)||list[0]
  layerId=pick.value=l.id
  pick.onchange=()=>{layerId=pick.value;render()}
+ for(const [key,label,undo] of [['locked','قفل','فتح القفل'],['hidden','إخفاء','إظهار']]){
+  button(l[key]?undo:label,()=>{l[key]=!l[key];persist();render()});p.lastChild.id='layer-'+key
+ }
+ if(l.locked){el('small',p,'افتح القفل لتعديل هذه الطبقة.');return}
  field('موضع الطبقة',l,'front',['خلف الشخصية','أمام الشخصية'])
  p.lastElementChild.querySelector('select').id='layerSide';$('layerSide').onchange=()=>{list.sort((a,b)=>a.front-b.front);persist();render()}
  function moveBy(step){
   const i=list.indexOf(l),j=i+step
-  if(j<0||j>=list.length)return
+  if(j<0||j>=list.length||list[j].locked)return
   const other=list[j]
   ;[list[i],list[j]]=[other,l]
   ;[l.front,other.front]=[other.front,l.front]

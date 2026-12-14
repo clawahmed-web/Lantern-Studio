@@ -102,6 +102,10 @@ with sync_playwright() as w:
  p.evaluate("openTab(1);current().layers=['one','two'].map(id=>({id,src:avatar,name:id,x:50,y:70,size:20,front:1}));layerId='one';render()")
  p.click('#raise');assert p.evaluate("current().layers[1].id==='one'")
  assert p.locator('#raise').is_disabled()
+ p.click('#layer-locked');assert p.locator('#raise').count()==0
+ assert p.locator('[data-layer=one]').is_visible()
+ p.click('#layer-hidden');assert not p.locator('[data-layer=one]').count()
+ p.click('#layer-hidden');p.click('#layer-locked')
  p.click('#lower');assert p.evaluate("current().layers[0].id==='one'")
  p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
