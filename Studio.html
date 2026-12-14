@@ -71,7 +71,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="editor"></div></aside>
-<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
+<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button onclick="start()">↻ البداية</button></div>
 <article><div id="sky"><div id="boot" role="status" style="position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4%;background:radial-gradient(ellipse at top,#644534,#171326 80%)"><b style="color:#ffda98">✦ فانوس • فتح المسرح</b>لو الرسالة فضلت ظاهرة، نزّل الملف وافتحه في Chrome خارج معاينة المحادثة.</div></div><div id="director" hidden>
 <div class="row"><button id="holdShot" onclick="holdShot()">حفظ اللقطة</button><button id="undoShot" onclick="undoShot()">استرجاع اللقطة</button><button id="saveShot" onclick="saveFile()">تنزيل المشروع</button></div>
 <div class="row"><select style="width:auto;max-width:55%" id="castPicker" aria-label="اختيار عنصر" onchange="stage3.choose(this.value)"></select><button onclick="stage3.choose('')">إلغاء التحديد</button></div>
@@ -3974,14 +3974,14 @@ function stop(){audio?.pause();window.speechSynthesis?.cancel()}
 function speak(){stop();if(current().sound){audio=new Audio(current().sound);audio.play().catch(()=>$('msg').textContent='تعذر تشغيل الصوت');return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
-let hasKey=false,claimed=new Set()
-function start(){claimed=new Set();hasKey=false;idx=0;total=0;render()}
+let bag=new Set(),hasKey=false,claimed=new Set()
+function start(){bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cleanView(false)})
-function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;claimed=resumeEdit.claimed;resumeEdit=null;render()}else start()}
+function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=resumeEdit.bag;claimed=resumeEdit.claimed;resumeEdit=null;render()}else start()}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="180" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 const worlds={port:['المنارة',null],blank:['لوحة فارغة',()=>'<rect width="900" height="480" fill="#263343"/>']}
 worlds.cave=['كهف البلّور',v=>`
@@ -4165,6 +4165,7 @@ function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',
 function draw(){
  cancelAnimationFrame(motionFrame)
 $('director').hidden=true
+$('bag').hidden=!bag.size;$('bag').textContent='حقيبة • '+bag.size
 let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent='الشرارات  ✦ '+total+(hasKey?' • 🔑':'')
 $('sky').innerHTML=s.bg&&!s.useArt?'':art(s.theme,s.world,s.param)
 if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg;img.style.objectFit=s.fit===1?'contain':'cover'}
@@ -4292,6 +4293,17 @@ if(tab===3){
  const once=el('input',el('label',p,'منح الشرارات الموجبة مرة واحدة في كل جولة'))
  once.type='checkbox';once.className='rewardOnce';once.checked=!!s.once?.[i]
  once.onchange=()=>{(s.once??=[])[i]=once.checked;persist()}
+ const tool=el('input',el('label',p,'اسم الأداة • استخدم نفس الاسم بين المشاهد'))
+ tool.className='toolName';tool.maxLength=40;tool.placeholder='بوصلة'
+ const mode=el('select',el('label',p,'الأداة عند نجاح القرار'))
+ mode.className='toolAction'
+ for(const [code,label] of [['none','بدون أداة'],['take','جمع'],['need','اشتراط دون استهلاك'],['use','اشتراط واستهلاك']])mode.add(new Option(label,code))
+ tool.value=s.tools?.[i]?.name||''
+ mode.value=s.tools?.[i]?.mode||'none'
+ tool.oninput=mode.onchange=()=>{
+  ;(s.tools??=[])[i]={name:tool.value.trim(),mode:mode.value}
+  persist()
+ }
  const keyMode=el('select',el('label',p,'مفتاح القصة'))
  keyMode.className='keyMode'
  for(const [mode,label] of [['none','بدون تغيير'],['give','الحصول على مفتاح'],['drop','ترك المفتاح'],['need','يتطلب مفتاحًا'],['use','يتطلب المفتاح ويستهلكه']])keyMode.add(new Option(label,mode))
@@ -4307,7 +4319,7 @@ if(tab===3){
  button('حذف القرار',()=>{
  if(s.choiceDefault===i)s.choiceDefault=-1
  else if(s.choiceDefault>i)s.choiceDefault--
- s.lockedRoute?.splice(i,1);s.once?.splice(i,1);s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
+ s.tools?.splice(i,1);s.lockedRoute?.splice(i,1);s.once?.splice(i,1);s.keyModes?.splice(i,1);s.zones?.splice(i,1);if(s.heroChoice===i)s.heroChoice=-1
  else if(s.heroChoice>i)s.heroChoice--
  s.choices.splice(i,1);persist();render()})
  })
@@ -4327,7 +4339,7 @@ function inspector(){
 function strip(){inspector();$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
  if(x.bg&&!x.useArt){let pic=el('img',thumb);pic.src=x.bg;pic.style.objectFit=x.fit===1?'contain':'cover'}else thumb.innerHTML=art(x.theme,x.world,x.param)
  b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
- if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;claimed=new Set();hasKey=false;render()}})}
+ if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;bag=new Set();claimed=new Set();hasKey=false;render()}})}
 let autoTimer,autoPaused=false
 function scheduleScene(){
  clearTimeout(autoTimer)
@@ -4427,10 +4439,13 @@ function tapHero(s){
 function chooseScene(s,choice){
  if(current()!==s||pendingScene||!choice)return
  const keyMode=s.keyModes?.[s.choices.indexOf(choice)]
- const locked=!hasKey&&(keyMode==='need'||keyMode==='use')
+ const tool=s.tools?.[s.choices.indexOf(choice)]
+ const missing=(tool?.mode==='need'||tool?.mode==='use')&&!bag.has(tool.name)
+ const locked=missing||!hasKey&&(keyMode==='need'||keyMode==='use')
  if(locked&&!(choice.length===5&&s.lockedRoute?.[s.choices.indexOf(choice)]===true)){
-  $('points').textContent='🔒 تحتاج إلى مفتاح • ✦ '+total
-  $('dialog').textContent=s.text+' • تحتاج إلى مفتاح'
+  const reason=missing?'تحتاج إلى '+(tool.name||'أداة غير مسماة'):'تحتاج إلى مفتاح'
+  $('points').textContent='🔒 '+reason+' • ✦ '+total
+  $('dialog').textContent=s.text+' • '+reason
   return
  }
  const before=renderId
@@ -4442,6 +4457,10 @@ function chooseScene(s,choice){
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
   const success=min==null||total>=min
+  if(success&&tool?.name){
+   if(tool.mode==='take')bag.add(tool.name)
+   if(tool.mode==='use')bag.delete(tool.name)
+  }
   if(keyMode==='give')hasKey=true
   if(keyMode==='drop'||(keyMode==='use'&&success))hasKey=false
   idx=success?to:alt;render()
@@ -4459,7 +4478,7 @@ function download(name,data,type){
 function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapshot();download('Lantern.json',JSON.stringify(project),'application/json')}
 let resumeEdit=null
 function openTab(i){tab=i;if(i!==1&&brush){brush="";draw()}edit();panel(true)}
-function previewHere(){resumeEdit={idx,total,hasKey,claimed};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;claimed=new Set(resumeEdit.claimed);render()}
+function previewHere(){resumeEdit={idx,total,hasKey,claimed,bag};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=new Set(resumeEdit.bag);claimed=new Set(resumeEdit.claimed);render()}
 function setMode(v){
  document.body.dataset.mode=v;$('mode').value=v
  try{if(!fixed)localStorage.setItem('lanternMode',v)}catch{}
@@ -4879,7 +4898,7 @@ $('loadFile').onchange=async e=>{
  let f=e.target.files[0];if(!f)return;e.target.value=''
  try{
  let x=JSON.parse(await f.text()),str=v=>typeof v==='string',dest=v=>Number.isInteger(v)&&v>=0&&v<x.scenes.length
- if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
+ if(!validPlaces(x.places)||!str(x.name)||!Array.isArray(x.scenes)||!x.scenes.length||!x.scenes.every(s=>(s.tools==null||Array.isArray(s.tools)&&s.tools.every(t=>t==null||str(t.name)&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)))&&validZones(s)&&validShots(s.shots)&&[s.yaw,s.lift].every(v=>v==null||Number.isFinite(v))&&validCast(s.cast)&&layerValid(s.layers)&&validDrawing(s.paths)&&str(s.name)&&str(s.text)&&[0,1,2].includes(s.theme)&&[0,1,2].includes(s.motion)&&[s.x,s.y,s.size].every(n=>Number.isFinite(n)&&n>=0&&n<=100)&&[s.bg,s.hero,s.sound].every((v,i)=>str(v)&&(!v||v.startsWith(i===2?'data:audio/':'data:image/')))&&Array.isArray(s.choices)&&s.choices.every(c=>Array.isArray(c)&&str(c[0])&&Number.isFinite(c[1])&&dest(c[2])&&(c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))))throw Error()
  replace(x)
  }catch{alert('ملف المشروع غير صالح')}
 }
