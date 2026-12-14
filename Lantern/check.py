@@ -167,8 +167,16 @@ with sync_playwright() as w:
   p.locator('#angles button').nth(4).click()
   assert float(c.get_attribute('data-distance'))<90
   p.locator('#angles button').first.click()
+  c.scroll_into_view_if_needed()
+  p.wait_for_timeout(300)
+  box=c.bounding_box()
+  x=box['x']+box['width']*.5;y=box['y']+box['height']*.60
+  p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+box['width']*.09,y);p.mouse.up()
+  assert p.evaluate('current().cast[0].x>55')
+  assert int(c.get_attribute('data-angle'))==0
+  p.evaluate('current().cast[0].x=50;draw()')
  p.goto(url+'Studio.html')
- p.evaluate("current().world='stage';current().hide=true;render()")
+ p.evaluate("current().world='stage';current().hide=true;current().cast=[{name:'Test',id:'test',x:50,y:81,size:40,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"200\"><rect width=\"100\" height=\"200\"/></svg>')}];render()")
  stagecheck()
  with p.expect_download() as demo:p.evaluate("exportStory()")
  demo.value.save_as('/tmp/testL.html')
