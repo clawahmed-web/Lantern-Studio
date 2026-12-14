@@ -4333,11 +4333,41 @@ if(tab===3){
 }
 if(tab===4){
  branchMap(p)
- let seen=new Set([0]);for(let i of seen)for(let c of project.scenes[i].choices){seen.add(c[2]);if(c.length===5)seen.add(c[4])}
- el('p',p,'عدد المشاهد '+names.length+' • النهايات '+project.scenes.filter(x=>!x.choices.length).length+' • مشاهد غير مرتبطة بالبداية '+(names.filter((_,i)=>!seen.has(i)).join('، ')||'لا يوجد'))
+ const report=auditStory(project.scenes)
+ const audit=el('div',p)
+ audit.id='pathAudit'
+ el('p',audit,'عدد المشاهد '+names.length+' • النهايات '+report.ends)
+ for(const msg of report.broken)el('p',audit,msg)
+ for(const [title,ids] of [['غير مرتبط بالبداية',report.unseen],['بلا مسار لنهاية',report.trapped]]){
+  if(ids.length)el('p',audit,title+' • '+ids.map(i=>(i+1)+' '+names[i]).join('، '))
+ }
+ el('small',audit,'الفحص يتتبع الروابط فقط دون تقييم شروط الرصيد والأدوات. الحلقات المقصودة لا تمنع التصدير.')
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'احتفظ بنسخة JSON للتعديل. ملف العرض يشمل صورك وتسجيلاتك ويعمل دون اتصال.')
 }
+}
+function auditStory(scenes){
+ const broken=[],out=scenes.map(()=>[]),back=scenes.map(()=>[]),ends=[]
+ scenes.forEach((s,i)=>{
+  if(!s.choices.length)ends.push(i)
+  s.choices.forEach((c,j)=>{
+   for(const k of c.length===5?[2,4]:[2]){
+    const dest=c[k]
+    if(!Number.isInteger(dest)||dest<0||dest>=scenes.length){
+     broken.push('مشهد '+(i+1)+' • قرار '+(j+1)+' • '+(k===4?'الفرع البديل':'الوجهة')+' غير صالح')
+     continue
+    }
+    out[i].push(dest);back[dest].push(i)
+   }
+  })
+ })
+ function walk(edges,roots){
+  const reached=new Set(roots)
+  for(const i of reached)for(const j of edges[i])reached.add(j)
+  return reached
+ }
+ const seen=walk(out,[0]),finish=walk(back,ends)
+ return {broken,ends:ends.length,unseen:out.map((_,i)=>i).filter(i=>!seen.has(i)),trapped:[...seen].filter(i=>!finish.has(i))}
 }
 function branchMap(p){
  const map=el('details',p)
@@ -4922,6 +4952,8 @@ function layersPanel(p,s,field,button){
 
 const template='<!doctype html>'+document.documentElement.outerHTML
 function exportStory(){
+ const report=auditStory(project.scenes)
+ if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
  let data=JSON.stringify({...project,places:undefined}).replaceAll('<','\\u003c')
  download('Story.html',template.replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
 }
