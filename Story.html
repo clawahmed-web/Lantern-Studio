@@ -3981,13 +3981,13 @@ function speak(){stop();if(current().sound){audio=new Audio(current().sound);aud
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const u=new SpeechSynthesisUtterance(current().text);u.lang='ar-EG';u.onerror=()=>{};speechSynthesis.speak(u)}
 let bag=new Set(),hasKey=false,claimed=new Set()
-function start(){bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
+function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cleanView(false)})
-function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=resumeEdit.bag;claimed=resumeEdit.claimed;resumeEdit=null;render()}else start()}
+function play(v){cleanView(false);document.body.classList.remove("controls");panel(false);playing=v;document.body.classList.toggle('play',v);$('run').textContent=v?'الرجوع للمحرر':'▶ عرض القصة';$('run').hidden=!!fixed;if(!v&&resumeEdit){idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=resumeEdit.bag;claimed=resumeEdit.claimed;resumeEdit=null;render()}else start(v)}
 const avatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="180" viewBox="0 0 130 180"><path fill="#151329" d="M40 140h14v37H40zm38 0h14v37H78z"/><path fill="#ce5039" d="M65 0Q9 25 27 78L3 157Q65 174 127 157L102 75Q119 26 65 0"/><ellipse fill="#211b36" cx="65" cy="57" rx="36" ry="30"/><path fill="#ffcc79" d="M27 80Q64 102 103 80L99 96Q60 114 26 90"/><g fill="#ffec9f"><circle cx="52" cy="58" r="5"/><circle cx="78" cy="58" r="5"/><path d="M101 92l6 15 17 2-13 11 4 17-14-9-15 9 4-17-13-11 17-2z"/></g></svg>')
 const worlds={port:['المنارة',null],blank:['لوحة فارغة',()=>'<rect width="900" height="480" fill="#263343"/>']}
 worlds.cave=['كهف البلّور',v=>`
@@ -4332,6 +4332,7 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ tracePanel(p)
  branchMap(p)
  const report=auditStory(project.scenes)
  const audit=el('div',p)
@@ -4497,6 +4498,23 @@ function zonePanel(p,s,i){
 function tapHero(s){
  if(playing&&Number.isInteger(s.heroChoice))chooseScene(s,s.choices[s.heroChoice])
 }
+const rehearsal=[]
+function logChoice(s,c,outcome,dest,initial){
+ if(fixed)return
+ const row=[s.name,c[0]||'متابعة',outcome,project.scenes[dest].name,initial,total]
+ rehearsal.push(row)
+ if(rehearsal.length>200)rehearsal.shift()
+}
+function tracePanel(p){
+ const box=el('details',p)
+ box.id='rehearsal'
+ el('summary',box,'سجل الاختبار • '+rehearsal.length)
+ el('small',box,'آخر ٢٠٠ قرار في الجولة. لا يُحفظ السجل في المشروع.')
+ const clear=el('button',box,'مسح السجل')
+ clear.onclick=()=>{rehearsal.length=0;edit()}
+ for(const [scene,name,result,target,before,after] of rehearsal.slice().reverse())
+  el('p',box,scene+' ← '+name+' • '+result+' ← '+target+' • الرصيد من '+before+' إلى '+after)
+}
 function chooseScene(s,choice){
  if(current()!==s||pendingScene||!choice)return
  const keyMode=s.keyModes?.[s.choices.indexOf(choice)]
@@ -4506,6 +4524,8 @@ function chooseScene(s,choice){
  if(locked&&!(choice.length===5&&s.lockedRoute?.[s.choices.indexOf(choice)]===true)){
   const reason=missing?'تحتاج إلى '+(tool.name||'أداة غير مسماة'):'تحتاج إلى مفتاح'
   $('points').textContent='🔒 '+reason+' • ✦ '+total
+  logChoice(s,choice,reason,idx,total)
+  if(!playing&&tab===4)edit()
   $('dialog').textContent=s.text+' • '+reason
   return
  }
@@ -4513,7 +4533,8 @@ function chooseScene(s,choice){
  function commit(){
   if(before!==renderId)return
   const [,delta,to,min,alt]=choice
-  if(locked){idx=alt;render();return}
+  const initial=total
+  if(locked){logChoice(s,choice,'بديل لغياب المتطلب',alt,total);idx=alt;render();return}
   const once=delta>0&&s.once?.[s.choices.indexOf(choice)]===true
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
@@ -4524,7 +4545,9 @@ function chooseScene(s,choice){
   }
   if(keyMode==='give')hasKey=true
   if(keyMode==='drop'||(keyMode==='use'&&success))hasKey=false
-  idx=success?to:alt;render()
+  idx=success?to:alt
+  logChoice(s,choice,success?'نجاح':'الرصيد غير كافٍ',idx,initial)
+  render()
  }
  if(![250,500,1000,2000].includes(s.blend)||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches)return commit()
  document.documentElement.style.setProperty('--blend',s.blend+'ms')
