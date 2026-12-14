@@ -158,7 +158,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button></header>
 <main><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
-<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
+<section><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button><button id="undoEdit" disabled title="Ctrl+Z">↶ تراجع</button><button id="redoEdit" disabled title="Ctrl+Y">↷ إعادة</button></div><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
 <div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
 <article><div id="sky"><div id="boot" role="status" style="position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:4%;background:radial-gradient(ellipse at top,#644534,#171326 80%)"><b style="color:#ffda98">✦ فانوس • فتح المسرح</b>لو الرسالة فضلت ظاهرة، نزّل الملف وافتحه في Chrome خارج معاينة المحادثة.</div></div><div id="director" hidden>
 <div class="row"><button id="holdShot" onclick="holdShot()">حفظ اللقطة</button><button id="undoShot" onclick="undoShot()">استرجاع اللقطة</button><button id="saveShot" onclick="saveFile()">تنزيل المشروع</button></div>
@@ -4269,6 +4269,80 @@ function saveInline(data){
  localStorage.setItem(key,JSON.stringify(data))
  $('msg').textContent='محفوظ على الجهاز ✓'
 }
+// Each history entry describes project content, not playback or selection.
+// Share unchanged branches (especially long media strings) with the last entry.
+const pastEdits=[],futureEdits=[]
+let historyOwner,baseline
+function frozenCopy(value,prior){
+ if(value===null||typeof value!=='object')return value
+ const array=Array.isArray(value)
+ let same=!!prior&&typeof prior==='object'&&array===Array.isArray(prior)
+ const keys=Object.keys(value)
+ if(same&&(Object.keys(prior).length!==keys.length||array&&prior.length!==value.length))same=false
+ const copy=array?new Array(value.length):Object.create(null)
+ for(const k of keys){
+  const part=copy[k]=frozenCopy(value[k],prior?.[k])
+  if(same&&(!Object.hasOwn(prior,k)||part!==prior[k]))same=false
+ }
+ return same?prior:Object.freeze(copy)
+}
+function mutableCopy(value){
+ if(value===null||typeof value!=='object')return value
+ if(Array.isArray(value))return value.map(mutableCopy)
+ return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,mutableCopy(v)]))
+}
+function historyButtons(){
+ $('undoEdit').disabled=!pastEdits.length&&saveTimer===null
+ $('redoEdit').disabled=!futureEdits.length||saveTimer!==null
+}
+function beginHistory(){
+ if(fixed||historyOwner===project)return
+ pastEdits.length=futureEdits.length=0
+ historyOwner=project
+ sceneIndex(project.scenes,false)
+ baseline={data:frozenCopy(project),index:idx}
+ historyButtons()
+}
+function recordEdit(){
+ if(fixed)return
+ beginHistory()
+ sceneIndex(project.scenes,false)
+ const data=frozenCopy(project,baseline.data)
+ if(data!==baseline.data){
+  pastEdits.push(baseline)
+  if(pastEdits.length>50)pastEdits.shift()
+  futureEdits.length=0
+  baseline={data,index:idx}
+ }
+ historyButtons()
+}
+function stepHistory(forward){
+ if(fixed||playing||drag||pendingScene)return
+ flushSave()
+ beginHistory()
+ const from=forward?futureEdits:pastEdits,to=forward?pastEdits:futureEdits
+ if(!from.length)return
+ to.push(baseline)
+ baseline=from.pop()
+ project=historyOwner=mutableCopy(baseline.data)
+ idx=Math.max(0,Math.min(baseline.index,project.scenes.length-1))
+ total=0;bag.clear();claimed.clear();hasKey=false
+ layerId=null;groupIds.clear();brush=''
+ persist();render()
+}
+$('undoEdit').onclick=()=>stepHistory(false)
+$('redoEdit').onclick=()=>stepHistory(true)
+document.addEventListener('keydown',e=>{
+ if(playing||fixed||e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey)return
+ if(e.target.closest?.('input,textarea,select,[contenteditable],dialog')||document.querySelector('dialog[open]'))return
+ if(!['KeyZ','KeyY'].includes(e.code))return
+ e.preventDefault()
+ stepHistory(e.code==='KeyY'||e.shiftKey)
+})
+// End a typing burst before a new gesture, so one drag is one undo.
+document.addEventListener('pointerdown',e=>{
+ if(saveTimer!==null&&!e.target.matches('#undoEdit,#redoEdit'))flushSave()
+},true)
 // Coalesce continuous edits, with a deadline for long typing sessions.
 let saveTimer=null,saveDeadline=null,busyRevision=0
 function scheduleSave(){
@@ -4277,6 +4351,7 @@ function scheduleSave(){
  clearTimeout(saveTimer)
  saveTimer=setTimeout(flushSave,350)
  saveDeadline??=setTimeout(flushSave,2000)
+ historyButtons()
  $('msg').textContent='تعديلات قيد الحفظ…'
 }
 function flushSave(){
@@ -4294,6 +4369,7 @@ function persist(){
  clearTimeout(saveTimer);clearTimeout(saveDeadline)
  saveTimer=saveDeadline=null
  if(fixed)return
+ recordEdit()
  if(protectLocal){$('msg').textContent='الحفظ التلقائي متوقف • احفظ ملفًا يدويًا';return}
  if(practice){$('msg').textContent='تجربة مؤقتة';return}
  const revision=++saveRevision
@@ -4836,9 +4912,9 @@ chapter('من فكرة إلى قصة','port',[
  'لو ظهرت صفحة ثابتة داخل المحادثة، نزّل الملف وافتحه في المتصفح. جرّب الوضع الأفقي على الهاتف.',s=>s.name.trim()==='المرفأ'],
  [0,'اكتب مشهد البداية','أضف كلمة «البوصلة» إلى الحوار.',[
  'حدّد الميناء من شريط المشاهد. اكتب في «النص والحوار» جملة قصيرة توضّح ما تريده نور.',
- 'جرّب «وجدت نور البوصلة في شبكة الصياد. هل تتبع سهمها؟». راقب النص تحت الخشبة.',
+ 'اكتب «وجدت نور البوصلة في الشبكة». اسحب نور ثم اضغط «↶ تراجع» مرة لاستعادة موضعها. جرّب «↷ إعادة» لتكرار الحركة.',
  'افتح «معاينة من هنا»، ثم ارجع للمحرر. المعاينة تحمل رصيد اللحظة الحالية، و«عرض القصة» يبدأ من الصفر.'],
- 'سطور الحوار في قسم الصوت لها أولوية العرض. احذف السطور المكتوبة إذا أردت إظهار النص الأساسي.',s=>s.text.includes('البوصلة')],
+ 'التراجع يحفظ آخر ٥٠ تعديلًا في الجلسة. لو غاب النص الأساسي راجع سطور الحوار في قسم الصوت.',s=>s.text.includes('البوصلة')],
  [0,'ابنِ مشهدًا جديدًا','أضف مشهدًا ثامنًا وسمّه «الجزيرة».',[
  'من القصة اضغط «＋ مشهد». استخدم «نسخ المشهد» لو عايز تبدأ بالديكور والاختيارات نفسها.',
  'سمّه الجزيرة وأضف جملة ختامية. جرّب «تقديم المشهد» و«تأخير المشهد». تظل الوجهات مرتبطة بالمشهد، والعرض يبدأ بأول مشهد في الترتيب.',
@@ -5799,7 +5875,7 @@ function inspector(){
 function strip(){inspector();$('strip').replaceChildren();project.scenes.forEach((x,i)=>{let b=el('button',$('strip'),(i+1)+' · '+x.name);let thumb=document.createElement('span');thumb.className='thumb';thumb.setAttribute('aria-hidden','true')
  if(x.bg&&!x.useArt){let pic=el('img',thumb);pic.src=x.bg;pic.style.objectFit=x.fit===1?'contain':'cover'}else thumb.innerHTML=art(x.theme,x.world,x.param)
  b.prepend(thumb);b.title=x.name;b.setAttribute('aria-current',i===idx?'step':'false')
- if(i===idx)b.className='on';b.onclick=()=>{idx=i;total=0;bag=new Set();claimed=new Set();hasKey=false;render()}})}
+ if(i===idx)b.className='on';b.onclick=()=>{flushSave();idx=i;total=0;bag=new Set();claimed=new Set();hasKey=false;render()}})}
 let autoTimer,autoPaused=false
 function scheduleScene(){
  clearTimeout(autoTimer)
@@ -5975,7 +6051,13 @@ function chooseScene(s,choice){
  pendingScene=transition
  transition.finished.finally(()=>{if(pendingScene===transition)pendingScene=null})
 }
-function render(){renderId++;stop();draw();scheduleScene();if(!playing){edit();strip()}}
+function render(){
+ renderId++;stop();draw();scheduleScene()
+ if(!playing){
+  edit();strip();beginHistory()
+  if(!fixed&&saveTimer===null)baseline.index=idx
+ }
+}
 function download(name,data,type){
  if(practice)courseDownloads.add(name)
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
