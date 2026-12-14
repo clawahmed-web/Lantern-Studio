@@ -25,10 +25,12 @@ with sync_playwright() as w:
  p.locator('.recordPose').first.click()
  p.evaluate("current().cast[0].x=78;draw()")
  p.locator('.recordPose').first.click()
+ p.locator('.keyTime').first.select_option('2000')
  def observe():
-  p.evaluate("""()=>{window.steps=[];const f=stage3.frame;stage3.frame=(id,a)=>{steps.push(a.x);f(id,a)}}""")
+  p.evaluate("""()=>{window.steps=[];window.times=[];const f=stage3.frame;stage3.frame=(id,a)=>{steps.push(a.x);times.push(performance.now());f(id,a)}}""")
  def check():
   p.wait_for_function('steps.includes(78)')
+  assert p.evaluate("current().cast[0].interval===2000&&times.at(-1)-times[0]>1200")
   assert p.evaluate("steps.some(x=>x>50&&x<78)&&current().cast[0].x===78")
  observe()
  p.locator('.previewTrack').first.click()
