@@ -74,7 +74,8 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
 .branchLine button{color:#75e4d2;text-align:start}
 .branchLine button[data-path="بديل"]{color:#ffd18a}
-#dialog{white-space:pre-line;overflow-wrap:anywhere}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
+#dialog{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#actions button{unicode-bidi:plaintext}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
 #timelineSeek{flex:1;width:80px;padding:0;accent-color:#ffd18a}
 #timelineClock{font:12px monospace;color:#75e4d2}
 @media(max-height:480px){.play #bar:has(#timeline:not([hidden])){flex-wrap:wrap;gap:3px}}
@@ -4042,8 +4043,17 @@ const ref=[
 function scene([name='',text='',theme=0,choices=[]]){return {name,text,theme,choices,bg:'',hero:'',sound:'',x:35,y:88,size:36,motion:1}}
 const reference=()=>({name:'نور ومنارة النجوم',scenes:structuredClone(ref).map(scene)})
 let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
-const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
-const practice=JSON.parse($('practiceSeed').textContent)
+let brokenPage=false
+function embeddedData(id){
+ try{
+  const data=JSON.parse($(id).textContent)
+  if(data===null&&(id!=='payload'||$('loadFile')))return null
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error()
+  return data
+ }catch{brokenPage=true;return {}}
+}
+const fixed=embeddedData('payload'),key='lantern1',current=()=>project.scenes[idx]
+const practice=embeddedData('practiceSeed')
 $('practiceSeed').textContent='null'
 const SCHEMA_VERSION=3
 let protectLocal=false
@@ -5648,7 +5658,11 @@ function validateProject(x){
  })
 }
 
-if(fixed)openInitialProject()
+if(brokenPage){
+ protectLocal=true
+ document.body.inert=true
+ $('sky').textContent='بيانات الصفحة غير مكتملة. أعد تنزيل الملف أو صدّر نسخة جديدة من المشروع.'
+}else if(fixed)openInitialProject()
 else if(practice){
  $('tutorialStart').hidden=true;$('openExamples').hidden=true
  initPractice()

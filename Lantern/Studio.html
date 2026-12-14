@@ -74,7 +74,8 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
 .branchLine button{color:#75e4d2;text-align:start}
 .branchLine button[data-path="بديل"]{color:#ffd18a}
-#dialog{white-space:pre-line;overflow-wrap:anywhere}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
+#dialog{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#actions button{unicode-bidi:plaintext}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
 #timelineSeek{flex:1;width:80px;padding:0;accent-color:#ffd18a}
 #timelineClock{font:12px monospace;color:#75e4d2}
 @media(max-height:480px){.play #bar:has(#timeline:not([hidden])){flex-wrap:wrap;gap:3px}}
@@ -4078,8 +4079,17 @@ const ref=[
 function scene([name='',text='',theme=0,choices=[]]){return {name,text,theme,choices,bg:'',hero:'',sound:'',x:35,y:88,size:36,motion:1}}
 const reference=()=>({name:'نور ومنارة النجوم',scenes:structuredClone(ref).map(scene)})
 let project=reference(),idx=0,total=0,tab=0,playing=false,audio,drag=false
-const fixed=JSON.parse($('payload').textContent),key='lantern1',current=()=>project.scenes[idx]
-const practice=JSON.parse($('practiceSeed').textContent)
+let brokenPage=false
+function embeddedData(id){
+ try{
+  const data=JSON.parse($(id).textContent)
+  if(data===null&&(id!=='payload'||$('loadFile')))return null
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error()
+  return data
+ }catch{brokenPage=true;return {}}
+}
+const fixed=embeddedData('payload'),key='lantern1',current=()=>project.scenes[idx]
+const practice=embeddedData('practiceSeed')
 $('practiceSeed').textContent='null'
 const SCHEMA_VERSION=3
 let protectLocal=false
@@ -5152,7 +5162,7 @@ chapter('المراجعة والتسليم','city',[
  'لو عايز تجرّب على شغلك افتح «نسخة تدريب من مشروعي». التعديل داخلها مؤقت. نزّل نسخة قبل الخروج لو حبيت تحتفظ به.'],
  'في المحرر الرئيسي افتح «التسليم» ثم «نسخ الاسترداد» واضغط «فحص النسخ». احفظ ملفك قبل اختيار أحدث نسخة سليمة. افحص رقم المشهد إذا فشل الفتح.',()=>courseDownloads.has('Lantern.json')],
  [4,'سلّم القصة للجمهور','اطلب تصدير العرض بصيغة HTML.',[
- 'راجع الروابط والصوت ثم اضغط «تصدير القصة HTML». نزّل Story.html وافتحه في تبويب مستقل بمتصفح حديث.',
+ 'جرّب كتابة «٢ < ٣» وجملة بالإنجليزية في الحوار. راجع الصوت، ثم اضغط «تصدير القصة HTML». افتح Story.html وقارن النص حرفيًا.',
  'اختبر القرارين والعودة للبداية والتشغيل من دون إنترنت. جرّب الهاتف بالعرض الأفقي، واسحب الفراغ لتدوير الكاميرا في المشاهد الثلاثية.',
  'العرض المستقل فيه قرارات القصة وتحكم المسرح. أدوات التأليف والتدريب موجودة في المحرر فقط. احتفظ بملف المشروع للتعديل وافتح العرض في المتصفح.'],
  'ملف العرض يحتوي كل فروع القصة حتى غير المزارة. هذا الإصدار يصدّر HTML، وتصدير APK وMP4 ضمن خطة لاحقة.',()=>courseDownloads.has('Story.html')]
@@ -5663,8 +5673,7 @@ function openPractice(seed){
  const frame=el('iframe',modal)
  frame.title='مساحة تدريب منفصلة'
  frame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals')
- const data=JSON.stringify(seed).replaceAll('<','\\u003c')
- frame.srcdoc=template.replace('id="practiceSeed">null',()=> 'id="practiceSeed">'+data)
+ frame.srcdoc=pageWithData(template,'practiceSeed',seed)
  modal.onclose=()=>frame.remove()
  modal.showModal()
 }
@@ -6743,6 +6752,17 @@ function layersPanel(p,s,field,button){
 }
 
 const template='<!doctype html>'+document.documentElement.outerHTML
+function pageWithData(html,field,data){
+ // A raw-text script does not decode HTML entities. Escape as JSON code
+ // units, then splice literally so dollar signs and reserved labels survive.
+ const marker='<script type="application/json" id="'+field+'">'
+ const index=html.indexOf(marker)
+ const offset=index+marker.length
+ if(index<0||html.slice(offset,offset+4)!=='null')throw Error('تعذّر العثور على مكان بيانات القصة')
+ const json=JSON.stringify(data).replace(/[<>&\u2028\u2029]/g,
+  c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
+ return html.slice(0,offset)+json+html.slice(offset+4)
+}
 function audienceSource(html){
  // Strip only marked source blocks before any user payload is inserted.
  return html.replace(/\/\*author\*\/[\s\S]*?\/\*\/author\*\//g,'')
@@ -6751,8 +6771,8 @@ function audienceSource(html){
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- let data=JSON.stringify(encodeProject({...project,places:undefined})).replaceAll('<','\\u003c')
- download('Story.html',audienceSource(template).replace('id="payload">null',()=> 'id="payload">'+data),'text/html')
+ const data=encodeProject({...project,places:undefined})
+ download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
 // Missing optional controls in legacy projects use the editor defaults.
@@ -6834,9 +6854,13 @@ $('loadFile').onchange=async e=>{
  replace(candidate)
  }catch(error){alert(error instanceof RangeError?error.message:'ملف المشروع غير صالح')}
 }
-if(!fixed)modeInit()
+if(!fixed&&!brokenPage)modeInit()
 /*/author*/
-if(fixed)openInitialProject()
+if(brokenPage){
+ protectLocal=true
+ document.body.inert=true
+ $('sky').textContent='بيانات الصفحة غير مكتملة. أعد تنزيل الملف أو صدّر نسخة جديدة من المشروع.'
+}else if(fixed)openInitialProject()
 else if(practice){
  $('tutorialStart').hidden=true;$('openExamples').hidden=true
  initPractice()

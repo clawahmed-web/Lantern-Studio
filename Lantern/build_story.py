@@ -1,6 +1,7 @@
 """Rebuild the standalone player from Studio while preserving the exact public story."""
 from pathlib import Path
 import re
+import json
 
 def audience_source(source):
     for start,end in [('/*author*/','/*/author*/'),('<!--author-->','<!--/author-->')]:
@@ -15,6 +16,8 @@ def payload(text):
 def build():
     dest=Path('Story.html')
     original=payload(dest.read_text())
+    if '<' in original or not isinstance(json.loads(original),dict):
+        raise ValueError('Invalid embedded story. The original file was left untouched.')
     source=audience_source(Path('Studio.html').read_text())
     assert source.count('id="payload">null')==1
     updated=source.replace('id="payload">null','id="payload">'+original)
