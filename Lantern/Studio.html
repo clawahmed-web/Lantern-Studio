@@ -91,6 +91,13 @@ worlds.space=['الفضاء',v=>`
  <g style="animation:orbit 25s linear infinite"><circle cx="${143+v*.75}" r="17" fill="#ffe6d4"/></g></g>
  <path fill="#292242" stroke="#8071b1" stroke-width="6" d="M-30 412Q280 288 930 458V522H-30Z"/>
  ${repeat(14,i=>`<ellipse cx="${i*79}" cy="${420+i*i%80}" rx="36" ry="8" fill="#171733"/>`)}`,['#090622','#433576'],'نصف قطر المدار']
+worlds.city=['المدينة',v=>`
+ <circle cx="300" cy="201" r="107" fill="#ffda9f"/>
+ ${repeat(3,j=>repeat(16,i=>{
+ let y=45+72*j+((i*37+19*j+v*7)%135)
+ return `<g transform="translate(${i*63-18*j} ${y})"><rect width="65" height="420" fill="${['#89506b','#47375d','#181e36'][j]}"/><rect x="13" y="-16" width="20" height="18" fill="${['#89506b','#47375d','#181e36'][j]}"/>${repeat(21,k=>`<rect x="${9+k%3*17}" y="${10+Math.floor(k/3)*21}" width="9" height="12" fill="${(i+k*7+j)%5<2?'#ffbf73':'#53516c'}" opacity=".78"/>`)}</g>`
+ }))}
+ <rect y="390" width="900" height="90" fill="#161628"/><path d="M0 390H900M0 398H900" stroke="#da8e62" stroke-width="4"/>`,['#79488b','#ffc185'],'توزيع ارتفاع المباني']
 let serial=0
 const repeat=(n,fn)=>Array.from({length:n},(_,j)=>fn(j)).join('')
 function art(k,id='port',v=50){
