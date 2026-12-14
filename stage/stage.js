@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {theater} from './theater.js'
+import {lamp,fence} from './london.js'
+import {chest} from './interior.js'
+import {theater,radialMap} from './theater.js'
 window.makeStage=()=>{
  const renderer=new T.WebGLRenderer({antialias:true}),canvas=renderer.domElement
  renderer.setSize(1440,768,false)
@@ -8,25 +10,46 @@ window.makeStage=()=>{
  function paint(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;renderer.render(scene,cam)})}}
  const stage=theater(scene,paint)
  const decor=new T.Group();scene.add(decor)
- function obj(geo,x,y,z,color,lit=false){
- const m=new T.Mesh(geo,lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color}));decor.add(m);m.position.set(x,y,z);return m}
- const box=(x,y,z,w,h,d,c)=>obj(new T.BoxGeometry(w,h,d),x,y,z,c)
- const rod=(x,y,z,r,b,h,c)=>obj(new T.CylinderGeometry(r,b,h,12),x,y,z,c)
- for(const sign of [-1,1]){
- const x=sign*16,c=0x372932,g=0xbc8047
- rod(x,4,1,.17,.26,8,c);rod(x,.6,1,.42,.75,1.2,c)
- for(let y of [1,2,7,7.6])rod(x,y,1,.32,.32,.14,g)
- rod(x,8,1,.85,.38,.6,c)
- obj(new T.CylinderGeometry(1,.67,2,6),x,9.25,1,0xffda8e,true)
- rod(x,10.6,1,.2,1.4,.8,c);rod(x,11.2,1,.06,.22,.55,g)
- for(let j=0;j<6;j++){let a=j*Math.PI/3;rod(x+.82*Math.sin(a),9.28,1+.82*Math.cos(a),.05,.05,2,c)}
- let light=new T.PointLight(0xffae50,78,17);light.position.set(x,9,2.6);decor.add(light)
- for(let j=0;j<6;j++){let u=sign*(12+j*3);box(u,1.6,-10,.3,3.2,.3,c);box(u,3.1,-10,3,.22,.4,g);box(u,1,-10,3,.19,.28,c)}
- for(let j=0;j<2;j++){let u=sign*(19+j*2),z=7-j*3;box(u,1.45,z,3,2.9,3,0x794122)
- for(let y of [.28,2.65])box(u,y,z,3.15,.34,3.14,0xbb7742)
- box(u,1.45,z+1.53,.32,3.5,.2,0xbb7742).rotation.z=.8}
+ for(const [make,x,z,yaw] of [[lamp,-19,-4,0],[lamp,19,-5,0],[fence,-23,-7,12],[fence,23,-8,-12],[chest,-14,6,10]]){
+  const prop=make();prop.position.set(x,0,z);prop.rotation.y=yaw*Math.PI/180;decor.add(prop)
+ }
+ const cast=new Map(),shadowMap=radialMap([[0,1],[.42,.65],[1,0]])
+ function actors(list){
+  const ids=new Set(list.map(p=>p.id))
+  for(const [id,c] of cast)if(!ids.has(id)){
+   scene.remove(c.group)
+   c.card.material.map?.dispose()
+   for(const o of c.group.children){o.material.dispose();o.geometry.dispose()}
+   cast.delete(id)
+  }
+  for(const a of list){
+   if(!cast.has(a.id)){
+    const group=new T.Group()
+    const card=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.04,side:T.DoubleSide}))
+    const shade=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:0x0a0605,map:shadowMap,transparent:true,opacity:.9,depthWrite:false}))
+    shade.rotation.x=-Math.PI/2;shade.position.y=.04
+    group.add(card,shade);scene.add(group)
+    cast.set(a.id,{group,card,shade})
+   }
+   const c=cast.get(a.id),{card,group,shade}=c
+   if(c.src!==a.src){
+    c.src=a.src;card.visible=false;card.material.map?.dispose()
+    let texture=new T.TextureLoader().load(a.src,tex=>{
+     if(c.src!==a.src||cast.get(a.id)!==c){tex.dispose();return}
+     card.visible=true;c.aspect=tex.image.width/tex.image.height;card.scale.x=card.scale.y*c.aspect
+     shade.scale.x=card.scale.x*1.4;paint()
+    })
+    texture.colorSpace=T.SRGBColorSpace;card.material.map=texture;card.material.needsUpdate=true
+   }
+   const z=Math.max(-14,Math.min(16,(a.y-81)*1.6))
+   const h=a.size*.36
+   group.position.set((a.x-50)*.65,0,z)
+   card.scale.set(h*(c.aspect||.5),h,1);card.position.y=h/2
+   shade.scale.set(card.scale.x*1.4,2,1)
+  }
+  paint()
  }
  function view(){cam.position.set(0,20,107);cam.lookAt(0,11,0);cam.zoom=zoom;cam.updateProjectionMatrix();stage.adapt(cam,false);paint()}
  view()
- return {canvas,show(src,light,close,props,spot){stage.curtain(src);stage.light(light);zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()},light(v){stage.light(v)},zoom(){zoom=zoom===1?1.28:1;view();return zoom},props(){decor.visible=!decor.visible;paint()},spot(v){stage.highlight(v,-8,6)}}
+ return {canvas,actors,show(src,light,close,props,spot){stage.curtain(src);stage.light(light);zoom=close?1.25:1;decor.visible=props;stage.highlight(spot,-8,6);view()},light(v){stage.light(v)},zoom(){zoom=zoom===1?1.28:1;view();return zoom},props(){decor.visible=!decor.visible;paint()},spot(v){stage.highlight(v,-8,6)}}
 }

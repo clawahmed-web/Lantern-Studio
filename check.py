@@ -38,6 +38,11 @@ with sync_playwright() as w:
   assert p.evaluate("current().world") == key
   assert p.locator('#sky svg,#sky canvas').count()>0
  assert p.locator('#sky canvas').count()==1
+ p.wait_for_function('!!stage3')
+ p.evaluate('current().cast=[{id:"cast1",name:"one",src:avatar,x:42,y:81,size:30},{id:"cast2",name:"two",src:avatar,x:70,y:81,size:30}];render()')
+ assert p.locator('#cast details').count()==2
+ p.locator('#cast details summary').first.click();p.locator('#cast details button').first.click()
+ assert p.evaluate('current().cast.length===1 && current().cast[0].id==="cast2"')
  p.wait_for_timeout(450)
  p.locator('#sky').screenshot(path='/tmp/lanternStage.png')
  p.evaluate('project=reference();persist();start();openTab(0)')
