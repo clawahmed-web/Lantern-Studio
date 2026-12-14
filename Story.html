@@ -4192,7 +4192,7 @@ function savedSets(p,s){
  const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
  el('small',box,'اكتب اسمًا ثم احفظ المكان. افتح مشهدًا آخر واختر الاسم لتطبيق نسخة مستقلة. الحوار والممثل والقرارات لا تتغير.')
  const label=el('input',box);label.placeholder='اسم المكان';label.maxLength=60
- const fields=['layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
+ const fields=['pan','layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps']
  function refresh(){persist();render();$('places').open=true}
  const save=el('button',box,'حفظ المكان');save.id='savePlace'
  save.onclick=()=>{
@@ -4230,7 +4230,7 @@ function layerView(s,front){
   const place=()=>{
    img.style.transformOrigin=l.pivot===1?'50% 100%':'50% 50%'
    img.style.transform='translate(-50%,'+(l.pivot===1?'-100%':'-50%')+') rotate('+((l.rotation??50)-50)*3.6+'deg)'
-   img.style.left=l.x+'%';img.style.top=l.y+'%';const ratio=l.perspective?Math.max(.15,Math.min(1,(l.y-30)/65)):1
+   img.style.left=(l.x+((s.pan??50)-50)*(l.depth??50)/250)+'%';img.style.top=l.y+'%';const ratio=l.perspective?Math.max(.15,Math.min(1,(l.y-30)/65)):1
    img.style.height=l.size*ratio+'%'}
   place()
   img.style.opacity=Math.max(0,Math.min(100,l.opacity??100))/100
@@ -4273,6 +4273,8 @@ function layersPanel(p,s,field,button){
   }catch{$('msg').textContent='تعذر تحميل صورة الديكور'}
  }
  if(!list.length)return
+ s.pan??=50
+ field('حركة الكاميرا عبر الديكور',s,'pan','range');p.lastChild.querySelector('input').id='pan'
  const pick=el('select',el('label',box,'الطبقة الحالية'));pick.id='layerPick'
  list.forEach((l,i)=>pick.add(new Option((i+1)+' • '+l.name,l.id)))
  const l=list.find(l=>l.id===layerId)||list[0]
@@ -4294,6 +4296,8 @@ function layersPanel(p,s,field,button){
  }
  button('تقديم طبقة',()=>moveBy(1));p.lastChild.id='raise';p.lastChild.disabled=list.at(-1)===l
  button('تأخير طبقة',()=>moveBy(-1));p.lastChild.id='lower';p.lastChild.disabled=list[0]===l
+ l.depth??=50
+ field('سرعة الطبقة مع الكاميرا',l,'depth','range');p.lastChild.querySelector('input').id='depth'
  button(l.perspective?'إلغاء المنظور':'تفعيل المنظور',()=>{l.perspective=!l.perspective;if(l.perspective)l.pivot=1;persist();render()})
  p.lastChild.id='perspective'
  el('small',p,'في وضع المنظور يصغر الديكور كلما اقتربت قاعدته من خط الأفق عند ٣٠٪ من الارتفاع.')
