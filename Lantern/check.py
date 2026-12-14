@@ -32,6 +32,12 @@ with sync_playwright() as w:
  p.select_option('#mode','simple');assert not p.locator('#guide').is_visible()
  p.select_option('#mode','guided');assert p.locator('#guide').is_visible()
  assert p.evaluate('JSON.stringify(project)')==before
+ p.evaluate('openTab(1)')
+ for key in p.evaluate("Object.keys(worlds)"):
+  p.locator('[data-set="'+key+'"]').click()
+  assert p.evaluate("current().world") == key
+  assert p.locator('#sky svg,#sky canvas').count()>0
+ p.evaluate('project=reference();persist();start();openTab(0)')
  def click(q,i=0):p.locator(q).nth(i).click()
  print(p.title(),p.locator('#strip button').count())
  for path,end in [([0,0,1],4),([1,1,1,0],6),([0,1,1,0],4),([1,1,1,1],6)]:
