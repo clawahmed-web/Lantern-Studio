@@ -8901,6 +8901,69 @@ function galleryImage(active){
   (active==null?[180,450,720].map((x,i)=>alcove(i,x)).join(''):
    '<g transform="translate(450 216) scale(1.77) translate(0 -188)">'+alcove(active,0)+'</g>'))
 }
+function fractionTeacher(){
+ // Keep the teacher a movable character, separate from the chalkboard.
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="296" height="360" viewBox="0 0 296 360">'+
+  '<ellipse cx="194" cy="347" rx="80" ry="10" fill="#41283d" opacity=".24"/>'+
+  '<path d="M165 270L162 337M211 270L220 337" stroke="#29314b" stroke-width="32"/>'+
+  '<path d="M174 326V346H125Q123 332 154 326M207 326V346H258Q255 332 229 326" fill="#322641"/>'+
+  '<path d="M151 152Q118 222 124 296Q187 308 250 296L225 150Z" fill="#303855"/>'+
+  '<path d="M180 116H203V155H180Z" fill="#bf6947"/><path d="M150 146L183 136L201 136L226 146L221 221H145Z" fill="#ffefcc"/>'+
+  '<path d="M159 165Q115 209 84 146M218 163Q263 180 243 227" stroke="#ce5538" stroke-width="35" fill="none" stroke-linecap="round"/>'+
+  '<g fill="#ff804e"><path d="M173 133Q146 137 142 158L130 231H180Z"/><path d="M204 133Q227 137 233 157L240 232H195Z"/></g>'+
+  '<path d="M172 136L156 153L176 188M204 136L220 153L201 188" stroke="#ffc182" stroke-width="5" fill="none"/>'+
+  '<path d="M5 73L101 153" stroke="#f2c078" stroke-width="5" stroke-linecap="round"/>'+
+  '<g fill="#e29360"><circle cx="81" cy="136" r="14"/><circle cx="238" cy="226" r="12"/></g>'+
+  '<g fill="#3c2837"><circle cx="218" cy="30" r="29"/><circle cx="185" cy="70" r="57"/></g>'+
+  '<path d="M141 67Q146 33 159 37Q171 60 221 63V91Q219 130 182 130Q140 125 141 85" fill="#e69c67"/>'+
+  '<circle cx="222" cy="87" r="10" fill="#e69c67"/><circle cx="224" cy="99" r="5" fill="#ffd477"/>'+
+  '<g fill="none" stroke="#182a39" stroke-width="4"><circle cx="153" cy="79" r="17"/><circle cx="194" cy="79" r="17"/><path d="M170 78H177M211 79L223 75"/></g>'+
+  '<g fill="#3c2837"><circle cx="150" cy="79" r="4"/><circle cx="191" cy="79" r="4"/></g>'+
+  '<path d="M164 104Q175 118 188 104Z" fill="white" stroke="#873f3a" stroke-width="2"/></svg>')
+}
+function fractionBoard(rows,done=false){
+ const slab=(parts,top)=>Array.from({length:parts},(_,i)=>{
+  const w=400/parts
+  return '<rect x="'+(136+i*w)+'" y="'+top+'" width="'+(w-5)+'" height="52" rx="5" fill="'+
+   (i<parts/4?'#ffd675':'#355c59')+'" stroke="#f7efca" stroke-width="3"/>'
+ }).join('')
+ return lessonImage('<rect width="900" height="480" fill="#efe2be"/>'+
+  '<path d="M0 345H900V425H0" fill="#86afa3"/><path d="M0 413H900V480H0Z" fill="#bc7c59"/>'+
+  '<rect x="55" y="52" width="606" height="301" rx="6" fill="#18453f" stroke="#865534" stroke-width="18"/>'+
+  '<rect x="56" y="54" width="604" height="298" fill="none" stroke="#ffc887" stroke-width="4"/>'+
+  '<path d="M44 353H672" stroke="#d49659" stroke-width="15"/><path d="M108 342H146" stroke="white" stroke-width="7"/>'+
+  '<rect x="542" y="326" width="68" height="18" rx="3" fill="#a5bbac"/>'+
+  '<path d="M755 0V334H900" fill="#abd6db" stroke="#b48460" stroke-width="12"/>'+
+  '<path d="M760 163H900M830 0V328" stroke="#ffffdf" stroke-width="12"/>'+
+  '<g fill="#fff8d9" font-family="sans-serif" font-size="24" font-weight="bold" text-anchor="middle">'+
+  '<text x="334" y="104">كسور متكافئة</text>'+
+  (rows===1?slab(4,155):slab(4,120)+slab(8,185))+
+  (done?'<text x="334" y="300" font-size="42">¼ = ²⁄₈</text>':'')+'</g>'+
+  '<path d="M0 425H198L233 480H0M900 425H750L700 480H900" fill="#ffc27b" stroke="#945335" stroke-width="9"/>')
+}
+function classroomGame(){
+ const teacher=fractionTeacher()
+ const lesson=(name,text,rows,choices)=>Object.assign(
+  scene([name,'أبلة سلمى • '+text,0,choices]),{bg:fractionBoard(rows,!choices),hero:teacher,x:78,y:89,size:75,motion:0,scoreName:'الإجابات الصحيحة'})
+ const again=(text,back)=>lesson('تلميح',text,back===0?1:2,[['أحاول تاني',0,back]])
+ const scenes=[
+  lesson('سؤال ١','قسّمت اللوح لأربع قطع متساوية. الجزء الأصفر بيمثّل كام من اللوح؟',1,
+   [['نصف',0,1],['رُبع',1,3],['تلات أرباع',0,2]]),
+  again('النص محتاج قطعتين من الأربع قطع. عدّ القطع الصفرا لوحدها.',0),
+  again('إنت عدّيت القطع الخضرا. إحنا بندوّر على الجزء الأصفر.',0),
+  lesson('سؤال ٢','صح، رُبع! دلوقتي قسّمت كل قطعة نصّين. كام قطعة من التمانية بتمثّل نفس الجزء الأصفر؟',2,
+   [['قطعتين',1,6],['قطعة',0,4],['أربع قطع',0,5]]),
+  again('القطعة الصفرا الكبيرة اتقسمت زي كل الباقي. بصّ تحتها في الصف التاني.',3),
+  again('أربع قطع من تمانية هتغطّي نص اللوح. طابق عرض اللون الأصفر في الصفّين.',3),
+  lesson('نفس النصيب','بالضبط! قطعة من أربعة تساوي قطعتين من تمانية. عدد القطع اتغيّر، لكن نصيبك من اللوح زي ما هو.',2)
+ ]
+ for(const i of [0,3]){
+  scenes[i].zones=[45,29,13].map(x=>({x,y:54,w:15,h:11}))
+  scenes[i].winFx=scenes[i].choices.map(([,score])=>score?'bell':'low')
+ }
+ return {name:'فصل الكسور',gameResults:true,scenes}
+}
 function museumGame(){
  const exhibits=[
   ['المنشور','الضوء الأبيض فيه ألوان كتير. كل لون بينكسر بزاوية مختلفة في المنشور، عشان كده بنشوف الطيف.'],
@@ -9171,7 +9234,8 @@ const gameGuide=[
  ["تلميحات بعد المحاولة", "في إعدادات اللغز اكتب تلميحًا بعد الخطأ الثاني وتلميحًا أوضح بعد الثالث. لا تضع الحل كاملًا. جرّب «بوصلة الميناء» واختر ترتيبًا غلط مرتين. التلميحات تظل متاحة بعد الرجوع للمحطة خلال الجولة. اسمح بأربع محاولات أو أضف محطة حتى يقدر اللاعب يستفيد من التلميحين."],
  ["مكافأة أول حل", "اربط لغزًا بقرار يرجع لنفس المشهد وضع له خمس شرارات. جرّب إجابة خاطئة ثم حلّه مرتين. تكسب خمس شرارات فقط، وتظهر رسالة عند إعادة اللغز. لكل لغز مكافأته حتى لو كان لهما نفس الحل. تظل تكاليف القرارات السالبة سارية كل مرة."],
  ["نتيجة الجولة", "من «اللعب في المشهد» اختر ظهور النتيجة للألعاب تلقائيًا أو لكل النهايات أو أخفها. عند الوصول للنهاية افتح «نتيجة الجولة» لمراجعة الرصيد والأخطاء والقرارات وأثر كل خطوة. تعرض القائمة آخر ٢٠٠ خطوة. «ابدأ جولة جديدة» يمسح السجل السابق."],
- ["جولة متحف الضوء", "من القرارات افتح «اللعب في المشهد» ثم «تجربة متحف الضوء». اضغط «عرض القصة» وزُر المرآة مرتين وافتح الحقيبة. هتلاقي ختم واحد. زُر المنشور والعدسة واضغط «أكمّل الجولة» عشان تشوف النتيجة. للتعديل غيّر شرح قطعة في نسختك واحفظ ملفًا قبل الخروج. كل قطعة بتدي نقطة مرة واحدة وقرار الرجوع بيفتح النهاية عند ٣ نقاط."]
+ ["جولة متحف الضوء", "من القرارات افتح «اللعب في المشهد» ثم «تجربة متحف الضوء». اضغط «عرض القصة» وزُر المرآة مرتين وافتح الحقيبة. هتلاقي ختم واحد. زُر المنشور والعدسة واضغط «أكمّل الجولة» عشان تشوف النتيجة. للتعديل غيّر شرح قطعة في نسختك واحفظ ملفًا قبل الخروج. كل قطعة بتدي نقطة مرة واحدة وقرار الرجوع بيفتح النهاية عند ٣ نقاط."],
+ ["فصل الكسور", "افتح «تجربة فصل الكسور» في اللعب في المشهد. اضغط «عرض القصة» واختَر من السبورة. جرّب «نصف» ثم راجع التلميح وعدّل إجابتك. كل سؤال صحيح بيفتح المثال التالي. لتغيير الدرس بدّل صورة السبورة ونص السؤال، ثم اربط كل إجابة خاطئة بتلميح يرجع لنفس السؤال. شخصية أبلة سلمى مستقلة عن السبورة وتقدر تحرّكها أو تستبدلها."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9217,7 +9281,8 @@ function gamePanel(p,s){
  if(!practice){
   for(const [id,title,make] of [
    ['harbor','بوصلة الميناء',harborGame],
-   ['museum','متحف الضوء',museumGame]
+   ['museum','متحف الضوء',museumGame],
+   ['class','فصل الكسور',classroomGame]
   ]){
    const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
    demo.id=id+'Demo'
