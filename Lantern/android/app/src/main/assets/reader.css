@@ -34,3 +34,4 @@ button,summary{min-height:48px;min-width:48px;touch-action:manipulation}
 #aboutApp .credit{display:block;border-top:1px solid #455774;padding-top:17px;color:#ffda9c;font:600 1.05rem/1.6 system-ui;letter-spacing:.025em}
 #aboutApp button{margin:20px 0 0;width:100%;min-height:48px;border-radius:12px;border:1px solid #446080;background:#203951;color:#fff;font:600 1rem system-ui;cursor:pointer}
 #aboutApp button:focus-visible{outline:3px solid #8ef1d1;outline-offset:2px}
+#openPair{background:#173238;color:#9eeddb;border:1px solid #33605c}
