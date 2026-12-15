@@ -7489,6 +7489,7 @@ function showTimeline(s){
  display(linkedAudio?.currentTime??+slider.min)
 }
 function poseAt(s,seconds,from){
+ for(const layer of $('sky').querySelectorAll('.jointLayer'))layer.seekRig?.(1000*(seconds-from))
  syncCaption(s,seconds)
  const actors=(s.cast||[]).filter(a=>a.keys?.length>=2)
  poseFrame(actors,Math.max(0,seconds-from)*1000)
@@ -7675,7 +7676,27 @@ function validJoints(points){
 }
 function validRig(r){
  return r==null||typeof r==='object'&&typeof r.show==='boolean'&&inRange(r.aspect,.00001,100000)&&
-  Array.isArray(r.frames)&&r.frames.length===1&&r.frames.every(validJoints)
+  Array.isArray(r.frames)&&r.frames.length>=1&&r.frames.length<=120&&r.frames.every(validJoints)&&
+  allowed(r.gap,[100,250,500,1000,2000])&&optionalPercent(r.smooth)
+}
+function filteredPose(rig,i){
+ const frame=rig.frames[i]
+ if(!rig.smooth||!i||i===rig.frames.length-1)return frame
+ return frame.map((p,j)=>{
+  if(!p||j!==3&&j!==6)return p
+  const a=rig.frames[i-1][j],b=rig.frames[i+1][j]
+  if(!a||!b)return p
+  const k=.0025*rig.smooth
+  return {...p,x:p.x*(1-2*k)+(a.x+b.x)*k,y:p.y*(1-2*k)+(a.y+b.y)*k}
+ })
+}
+function poseSample(rig,elapsed){
+ const t=Math.max(0,Math.min(rig.frames.length-1,elapsed/(rig.gap||500)))
+ const i=Math.floor(t),u=t-i
+ const a=filteredPose(rig,i)
+ if(!u)return a
+ const b=filteredPose(rig,i+1)
+ return a.map((p,j)=>p&&b[j]?{x:p.x*(1-u)+b[j].x*u,y:p.y*(1-u)+b[j].y*u,score:Math.min(p.score,b[j].score)}:null)
 }
 function drawJoints(g,points,selected=-1){
  const {width:w,height:h}=g.canvas
@@ -7704,11 +7725,20 @@ function rigOverlay(img,owner){
  layer.width=Math.max(1,Math.min(800,Math.round(800*owner.rigging.aspect)))
  layer.height=Math.max(1,Math.min(800,Math.round(800/owner.rigging.aspect)))
  const g=layer.getContext('2d')
- drawJoints(g,owner.rigging.frames[0])
- let lastRect=''
+ const rig=owner.rigging,s=current(),startTime=performance.now()
+ let lastTime=-1,lastRect=''
+ const end=(rig.frames.length-1)*(rig.gap||500)
+ layer.seekRig=ms=>{
+  const time=Math.min(end,Math.max(ms,0))
+  if(time===lastTime)return
+  g.clearRect(0,0,layer.width,layer.height)
+  drawJoints(g,poseSample(rig,time));lastTime=time
+ }
+ layer.seekRig(0)
  function follow(){
   if(!img.isConnected||!layer.isConnected)return
   const a=img.getBoundingClientRect(),b=$('sky').getBoundingClientRect()
+  if(playing&&!hasTimeline(s)&&lastTime<end)layer.seekRig(performance.now()-startTime)
   const rect=[a.left-b.left,a.top-b.top,a.width,a.height].join('/')
   if(lastRect!==rect)Object.assign(layer.style,{position:'absolute',left:(a.left-b.left)+'px',top:(a.top-b.top)+'px',
     width:a.width+'px',height:a.height+'px',pointerEvents:'none'})
@@ -7719,7 +7749,8 @@ function rigOverlay(img,owner){
 }
 /*author*/
 const poseGuide=[
- ['تحديد المفاصل','من «المكان» افتح شخصية مصوّرة واختر «مفاصل الصورة». استخدم صورة أمامية كاملة بخلفية شفافة. قدّر النقاط ثم راجعها. اختَر اسم المفصل واضغط مكانه أو اسحب النقطة. اللون الذهبي تقدير، والفيروزي تعديل منك. لا تظهر النقاط للجمهور إلا عند تفعيل العرض المسطّح للمفاصل.']
+ ['تحديد المفاصل','من «المكان» افتح شخصية مصوّرة واختر «مفاصل الصورة». استخدم صورة أمامية كاملة بخلفية شفافة. قدّر النقاط ثم راجعها. اختَر اسم المفصل واضغط مكانه أو اسحب النقطة. اللون الذهبي تقدير، والفيروزي تعديل منك. لا تظهر النقاط للجمهور إلا عند تفعيل العرض المسطّح للمفاصل.'],
+ ['تنعيم اليدين','انسخ الوضع مرتين وحرّك اليد في كل إطار. اضبط الزمن وجرّب تنعيمًا بين صفر و١٠٠ ثم عاين. تُحفظ القياسات الأصلية. تظل البداية والنهاية ثابتتين وتبقى النقطة الغائبة فارغة. فعّل إظهار المفاصل ثم شغّل القصة على مكان مسطّح.']
 ]
 // Sample several neighbouring rows of an upright alpha silhouette. A side
 // joint needs a distinct limb run. Ambiguous rows never create a point.
@@ -7814,12 +7845,57 @@ function jointSheet(owner,img){
  let cursor=0,dragId=null
  const frame=()=>rig.frames[cursor]
  show.checked=rig.show
+ const track=el('div',controls)
+ const nav=el('div',track);nav.className='row'
+ const previous=el('button',nav,'السابق'),index=el('b',nav),next=el('button',nav,'التالي')
+ previous.id='jointPrev';next.id='jointNext';index.id='jointIndex'
+ const append=el('button',track,'＋ انسخ الوضع بعد الحالي');append.id='jointAdd'
+ const drop=el('button',track,'حذف الإطار');drop.id='jointDrop'
+ const gap=el('select',el('label',track,'المدة بين الإطارات'))
+ gap.id='jointGap'
+ for(const n of [100,250,500,1000,2000])gap.add(new Option(n+' مللي ثانية',n))
+ const strength=el('input',el('label',track,'تنعيم اليدين'))
+ const amount=el('output',track);strength.id='jointSmooth';strength.type='range'
+ const demo=el('button',track,'عاين المسار');demo.id='jointPreview'
+ let anim=0
+ function pauseRig(){
+  cancelAnimationFrame(anim);anim=0;demo.textContent='عاين المسار'
+ }
+ previous.onclick=()=>{if(cursor){cursor--;update()}}
+ next.onclick=()=>{if(cursor+1<rig.frames.length){cursor++;update()}}
+ append.onclick=()=>{
+  if(rig.frames.length>=120)return
+  remember();rig.frames.splice(cursor+1,0,structuredClone(frame()));cursor++;update()
+ }
+ drop.onclick=()=>{if(rig.frames.length>1){remember();rig.frames.splice(cursor,1);cursor=Math.min(cursor,rig.frames.length-1);update()}}
+ gap.onchange=()=>{remember();rig.gap=+gap.value;update()}
+ strength.oninput=()=>{rig.smooth=+strength.value;update()}
+ demo.onclick=()=>{
+  if(anim){update();return}
+  const begin=performance.now()
+  demo.textContent='إيقاف المعاينة'
+  function step(time){
+   const dt=Math.min((rig.frames.length-1)*(rig.gap||500),time-begin)
+   g.clearRect(0,0,w,h);g.drawImage(img,0,0,w,h)
+   drawJoints(g,poseSample(rig,dt))
+   index.textContent=(dt/1000).toFixed(2)+' ث'
+   if(dt>=(rig.frames.length-1)*(rig.gap||500)){update();status.textContent='انتهت المعاينة. رجعت للإطار الحالي.';return}
+   anim=requestAnimationFrame(step)
+  }
+  anim=requestAnimationFrame(step)
+ }
+ el('small',controls,poseGuide[1][1])
  const history=[]
  function remember(){
   history.push({rig:structuredClone(rig),cursor})
   if(history.length>20)history.shift()
  }
  function update(){
+  pauseRig()
+  index.textContent=(cursor+1)+' / '+rig.frames.length
+  previous.disabled=!cursor;next.disabled=cursor===rig.frames.length-1
+  drop.disabled=demo.disabled=rig.frames.length===1;append.disabled=rig.frames.length>=120
+  gap.value=rig.gap||500;strength.value=rig.smooth||0;amount.textContent=strength.value+'%'
   g.clearRect(0,0,w,h);g.drawImage(img,0,0,w,h)
   drawJoints(g,frame(),+choose.value)
   for(const [i,o] of [...choose.options].entries())o.textContent=jointNames[i]+(frame()[i]?' ✓':'')
@@ -7865,7 +7941,7 @@ function jointSheet(owner,img){
   else delete owner.rigging
   dialog.close();persist();render()
  }
- dialog.onclose=()=>dialog.remove()
+ dialog.onclose=()=>{pauseRig();dialog.remove()}
  update();dialog.showModal()
 }
 // One sampled region, connected in four directions. The review band is
