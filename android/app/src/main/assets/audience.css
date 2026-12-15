@@ -51,10 +51,10 @@ body.play .zone{
  top:min(var(--original-y),calc(100% - 48px))!important;
  line-height:1.25;overflow-wrap:anywhere
 }
-body.play section #sky:has(#roomGuide,#ohmLab){width:100%}
+body.play section #sky:has(#roomGuide,#ohmLab,#mirrorLab){width:100%}
 body.play #sky:has(#ohmLab){aspect-ratio:auto;max-height:none}
 @media (orientation:landscape) and (min-width:520px){
- body.play section #sky:has(#roomGuide,#ohmLab){width:min(calc(100vw - var(--rail)),187.5dvh)}
+ body.play section #sky:has(#roomGuide,#ohmLab,#mirrorLab){width:min(calc(100vw - var(--rail)),187.5dvh)}
  body.play section #sky:has(#ohmLab){max-height:100dvh}
 }
 #returnToBook{color:#f7f4eb;border:1px solid #456380;border-radius:20px;background:#132339;text-align:center;padding:18px 30px}
