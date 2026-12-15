@@ -85,7 +85,7 @@ class LanternLink {
   if(this.closed)return
   this.closed=true
   clearTimeout(this.timer)
-  if(!this.invalidIdentity)this.request('close').catch(()=>{})
+  if(!this.invalidIdentity&&!this.revoked)this.request('close').catch(()=>{})
   const ui=this.ui
   if(ui.panel){
    for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
@@ -123,7 +123,15 @@ class LanternLink {
   catch {result={error:'network'}}
   if(this.closed||turn!==this.version)return
   const ui=this.ui
-  if(result.error==='network')return this.waitForNetwork(action==='join')
+  if(result.state==='revoked'||result.error==='revoked'){
+   this.revoked=true
+   ui.clearInvite(ui.host?'تم سحب صلاحية الهاتف. يلزم إنشاء دعوة جديدة.':'سحب الكمبيوتر صلاحية الهاتف. اطلب دعوة جديدة.')
+   return
+  }
+  if(result.error==='network'){
+   if(action==='revoke')this.uncertain=true
+   return this.waitForNetwork(action==='join')
+  }
   const recovering=this.attempt>0
   this.attempt=0
   if(result.error||result.state==='closed'){
@@ -151,6 +159,11 @@ class LanternLink {
      if(!ui.host)ui.node('pairCheck').disabled=false
      this.unread=null
     }
+   }
+   if(this.uncertain){
+    this.uncertain=false
+    ui.node('pairRevokeYes').disabled=false
+    ui.node('pairNotice').textContent='الجلسة ما زالت نشطة. أعِد تأكيد سحب الصلاحية.'
    }
    this.updateCue(result)
   }
@@ -268,6 +281,38 @@ class LanternLink {
     (ui.host?'حتى ٢٤٠ حرفًا. لن تُرسل القصة.':'في انتظار ملاحظة من الكمبيوتر.') :
     unread?(ui.host?'بانتظار تأكيد القراءة من الهاتف.':'اقرأ الملاحظة، ثم أكّد لمسحها.'):'تم تأكيد القراءة.'
  }
+ devicePanel(card,device) {
+  const label=document.createElement('p')
+  label.id='pairDevice'
+  label.textContent='معرّف الهاتف المؤقت • '+device
+  card.append(label)
+  if(!this.ui.host)return
+  const verify=document.createElement('div')
+  verify.hidden=true
+  const revoke=this.button(card,'pairRevoke','سحب صلاحية الهاتف',()=>{
+   revoke.hidden=true
+   verify.hidden=false
+   cancel.focus()
+  })
+  const message=document.createElement('p')
+  message.textContent='هل تريد قطع اتصال الهاتف '+device+' ومسح الملاحظة المعلّقة؟'
+  verify.append(message)
+  const yes=this.button(verify,'pairRevokeYes','تأكيد سحب الصلاحية',()=>{
+   yes.disabled=true
+   const ui=this.ui
+   ui.node('pairCueAction').disabled=true
+   ui.node('pairCue').disabled=true
+   ui.node('pairNotice').textContent='جارٍ سحب الصلاحية…'
+   this.poll('revoke',{device})
+  })
+  const cancel=this.button(verify,'pairRevokeCancel','تراجع',()=>{
+   if(yes.disabled)return
+   verify.hidden=true
+   revoke.hidden=false
+   revoke.focus()
+  })
+  card.append(verify)
+ }
  ready(result) {
   const ui=this.ui
   this.state='paired'
@@ -277,6 +322,7 @@ class LanternLink {
   const card=ui.node('pairCard')
   card.replaceChildren()
   this.describe(card,result.scope)
+  this.devicePanel(card,result.device)
   this.cuePanel(card)
   if(ui.host)this.button(card,'pairHide','متابعة التعديل مع إبقاء الربط',()=>ui.minimize())
   else this.audit(card)
