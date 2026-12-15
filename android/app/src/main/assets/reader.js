@@ -377,6 +377,10 @@ function playBook(data, checkpoint) {
  $('exit').focus()
 }
 function leaveStage() {
+ if ($('aboutApp').open) {
+  $('aboutApp').close()
+  return true
+ }
  if (!stage) return false
  stage.remove()
  stage = null

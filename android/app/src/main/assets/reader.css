@@ -26,3 +26,11 @@ nav button{background:none;color:#ffce83;width:auto;min-height:48px;margin:0;pad
 nav b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #theater iframe{width:100%;flex:1;min-height:0;border:0}
 button,summary{min-height:48px;min-width:48px;touch-action:manipulation}
+#aboutOpen{background:none;margin-top:8px;color:#b9d4ee;font-weight:500;text-decoration:underline;text-underline-offset:5px}
+#aboutApp{width:min(390px,92vw);max-height:90dvh;margin:auto;padding:28px 24px;text-align:center;color:#f3f5ff;background:radial-gradient(ellipse at 50% 0,#30405b,transparent 64%),#102035;border:1px solid #546582;border-radius:22px;box-shadow:0 24px 75px #030918aa}
+#aboutApp::backdrop{background:#040b17c9;backdrop-filter:blur(5px)}
+#aboutApp h2{margin:0 0 8px;color:#ffcf86;font:700 1.85rem/1.45 system-ui}
+#aboutApp p{margin:0 auto 20px;line-height:1.85;text-wrap:pretty}
+#aboutApp .credit{display:block;border-top:1px solid #455774;padding-top:17px;color:#ffda9c;font:600 1.05rem/1.6 system-ui;letter-spacing:.025em}
+#aboutApp button{margin:20px 0 0;width:100%;min-height:48px;border-radius:12px;border:1px solid #446080;background:#203951;color:#fff;font:600 1rem system-ui;cursor:pointer}
+#aboutApp button:focus-visible{outline:3px solid #8ef1d1;outline-offset:2px}
