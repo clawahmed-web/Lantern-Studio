@@ -1,0 +1,108 @@
+"""Exercise the authoring UI, saved project and a standalone game entirely offline."""
+from check_cutout import editor
+from check_joints import player
+from pathlib import Path
+
+
+def unlock_panel(p):
+    p.evaluate('openTab(3)')
+    if not p.evaluate("document.querySelector('#gamePanel').open"):
+        p.click('#gamePanel summary')
+
+
+def enable(p):
+    unlock_panel(p)
+    p.select_option('#walkSpeed','24')
+    assert p.evaluate('current().walkSpeed===24')
+    p.click('#gameHelp summary')
+    assert 'WASD' in p.inner_text('#gameHelp')
+
+
+def accept_saved(p):
+    with p.expect_download() as d:
+        p.evaluate('saveFile()')
+    raw = Path(d.value.path()).read_text()
+    p.evaluate('raw=>{project=readProject(raw);idx=0;render()}', raw)
+    assert p.evaluate("current().walkSpeed===24")
+    assert p.evaluate("""()=>{
+       const bad=structuredClone(project)
+       bad.scenes[0].walkSpeed=-1
+       try{validateProject(bad);return false}catch{return true}
+    }""")
+
+
+def movement(p):
+    p.wait_for_selector('#gamePad')
+    origin=p.evaluate('JSON.stringify(project)')
+    assert p.evaluate("""()=>{
+      const mag=(x,y)=>Math.hypot(...walkVector(x,y,24,.05))
+      return Math.abs(mag(1,1)-mag(1,0))<1e-8 && mag(0,0)===0 &&
+        Math.abs(walkVector(1,0,24,.05)[0]*2-walkVector(1,0,24,.025)[0]*4)<1e-8
+    }""")
+    p.keyboard.down('ArrowRight')
+    p.wait_for_function('controller.body.x>current().x+1')
+    p.keyboard.up('ArrowRight')
+    x=p.evaluate('controller.body.x')
+    assert p.evaluate("parseFloat(document.querySelector('#hero').style.left)")>35
+    p.wait_for_timeout(95)
+    assert p.evaluate('controller.body.x')==x
+    p.keyboard.down('w')
+    p.wait_for_function('controller.body.y<current().y')
+    p.evaluate("window.dispatchEvent(new Event('blur'))")
+    p.keyboard.up('w')
+    assert not p.locator('#gamePad .pressed').count()
+    p.set_viewport_size({'width':390,'height':844})
+    assert p.evaluate("""()=>[...document.querySelectorAll('#gamePad button')].every(b=>{
+     const r=b.getBoundingClientRect()
+     return r.width>=48&&r.height>=48&&document.elementFromPoint(r.x+24,r.y+24)===b
+    })""")
+    button=p.locator('#gamePad button').first.bounding_box()
+    p.mouse.move(button['x']+24,button['y']+24)
+    p.mouse.down()
+    p.wait_for_function('controller.body.x<'+str(x))
+    p.mouse.up()
+    session=p.context.new_cdp_session(p)
+    session.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':2})
+    x=p.evaluate('controller.body.x')
+    session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':button['x']+24,'y':button['y']+24}]})
+    session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    p.wait_for_function('controller.body.x<'+str(x))
+    session.detach()
+    assert p.evaluate('JSON.stringify(project)')==origin
+    p.evaluate('start()')
+    assert p.evaluate('controller.body.x===current().x&&controller.body.y===current().y')
+    p.locator('#actions button').first.click()
+    assert p.evaluate("idx===1 && !controller && !document.querySelector('#gamePad')")
+    p.set_viewport_size({'width':1240,'height':860})
+
+
+def play_both(p, check):
+    p.evaluate('play(true)')
+    check(p)
+    p.evaluate('play(false)')
+    assert p.evaluate("!controller&&!document.querySelector('#gamePad')")
+    html=player(p)
+    assert 'function gamePanel' not in html and 'const gameGuide' not in html
+    check(p)
+
+
+def test_movement():
+    with editor() as (p,_):
+        assert p.evaluate('current().walkSpeed==null')
+        enable(p)
+        accept_saved(p)
+        play_both(p,movement)
+    with editor() as (p,_):
+        p.evaluate("Object.assign(current(),{world:'stage',y:81,walkSpeed:24});play(true)")
+        assert p.evaluate("!!stage3?.canvas.isConnected")
+        p.keyboard.down('a')
+        p.wait_for_function('controller.body.x<34')
+        p.keyboard.up('a')
+        assert p.evaluate("current().x===35 && current().y===81")
+        p.evaluate("play(false)")
+        assert p.evaluate("current().x===35 && current().y===81")
+    print('PASS movement • author, keys, direction pad, reset, 3D stage and export',flush=True)
+
+
+if __name__=='__main__':
+    test_movement()
