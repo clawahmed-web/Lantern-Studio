@@ -4866,9 +4866,64 @@ function dialoguePanel(p,s){
 /*/author*/
 function voicesFor(s){
  const lang=s.voiceLang==='en'?'en':'ar'
- return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
+ return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang).sort((a,b)=>Number(b.localService===true)-Number(a.localService===true))
+}
+/*author*/
+const speechGuide=[
+ ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.']
+]
+function localVoice(p,s){
+ const token=document.querySelector('meta[name="local-narration"]')?.content
+ const local=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&token
+ const box=el('details',p);box.id='localVoice'
+ el('summary',box,'تسجيل محلي • eSpeak NG')
+ el('small',box,speechGuide[0][1])
+ if(!local)return
+ const create=el('button',box,'أنشئ تسجيلًا محليًا')
+ create.id='makeVoice'
+ const label=el('p',box);label.role='status'
+ if(s.sound){
+  create.disabled=true
+  label.textContent='يوجد تسجيل. احفظ نسخة وأزله أولًا لو عايز تستبدله.'
+  return
+ }
+ function script(){
+  const lines=(s.lines||[]).filter(l=>l.text.trim())
+  if(s.voiceLang==='en')return []
+  return lines.length?lines.map(l=>l.text.trim()):[s.text.trim()].filter(Boolean)
+ }
+ create.onclick=async()=>{
+  const lines=script()
+  if(!lines.length||lines.length>120||lines.join('').length>1800){
+   label.textContent='اكتب نصًا عربيًا حتى ١٨٠٠ حرف و١٢٠ سطرًا.';return
+  }
+  create.disabled=true;label.textContent='جارٍ تجهيز التسجيل على جهازك…'
+  const controller=new AbortController()
+  const limit=setTimeout(()=>controller.abort(),30000)
+  try{
+   const data=JSON.stringify(lines)
+   const res=await fetch('/speech',{method:'POST',body:data,signal:controller.signal,
+    redirect:'error',headers:{'Content-Type':'application/json','X-Lantern':token}})
+   if(!res.ok||res.headers.get('Content-Type')!=='audio/wav')throw Error()
+   const blob=await res.blob()
+   if(!blob.size||blob.size>20000000)throw Error()
+   const src=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)
+   })
+   const duration=await audioDuration(src)
+   if(current()!==s||s.sound||!box.isConnected||data!==JSON.stringify(script())){
+    label.textContent='تغيّر المشهد أو النص. أعد المحاولة.';return
+   }
+   stop();s.sound=src;s.soundName='Lantern-Voice.wav';s.soundSeconds=duration
+   delete s.clipFrom;delete s.clipTo
+   persist();render();$('msg').textContent='تم إنشاء التسجيل • اضغط استمع'
+  }catch{
+   label.textContent='تعذّر إنشاء التسجيل. شغّل المحرّك على الجهاز أو اختر صوت النظام.'
+  }finally{clearTimeout(limit);create.disabled=false}
+ }
 }
 function voicePanel(p,s){
+ localVoice(p,s)
  const lang=el('select',el('label',p,'لغة الراوي عند غياب التسجيل'))
  lang.id='voiceLang'
  lang.add(new Option('العربية','ar'));lang.add(new Option('English','en'))
@@ -4877,7 +4932,7 @@ function voicePanel(p,s){
  voice.id='voiceName'
  voice.add(new Option('تلقائي',''))
  const matches=voicesFor(s)
- for(const v of matches)voice.add(new Option(v.name+' • '+v.lang,v.voiceURI))
+ for(const v of matches)voice.add(new Option(v.name+' • '+v.lang+(v.localService?' • محلي':''),v.voiceURI))
  voice.value=matches.some(v=>v.voiceURI===s.voiceURI)?s.voiceURI:''
  el('small',p,matches.length?'':'لم يظهر صوت مطابق. ثبّت صوت اللغة على جهازك أو أضف تسجيلًا.').id='voiceHint'
  lang.onchange=()=>{stop();s.voiceLang=lang.value;s.voiceURI='';persist();edit()}
@@ -4887,11 +4942,12 @@ window.speechSynthesis?.addEventListener('voiceschanged',()=>{
  if(!playing&&tab===2&&$('voiceName')){
   const v=$('voiceName'),s=current()
   v.options.length=1
-  for(const a of voicesFor(s))v.add(new Option(a.name+' • '+a.lang,a.voiceURI))
+  for(const a of voicesFor(s))v.add(new Option(a.name+' • '+a.lang+(a.localService?' • محلي':''),a.voiceURI))
   if(voicesFor(s).some(a=>a.voiceURI===s.voiceURI))v.value=s.voiceURI
   $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
  }
 })
+/*/author*/
 function speak(){
  stop()
  const session=soundSession
