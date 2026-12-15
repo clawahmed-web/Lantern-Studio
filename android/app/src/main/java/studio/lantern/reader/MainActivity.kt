@@ -14,6 +14,7 @@ private const val HOME = "https://lantern.invalid/"
 private val assetsByName = mapOf(
     "LastChime.lantern" to "application/json",
     "index.html" to "text/html", "Story.html" to "text/html",
+    "audience.css" to "text/css",
     "reader.css" to "text/css", "reader.js" to "application/javascript"
 )
 
