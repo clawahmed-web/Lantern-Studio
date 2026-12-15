@@ -59,6 +59,9 @@ body.play main{max-width:none;padding:0}
 .play.clean #dock{opacity:.55}
 .play #dock button{padding-inline:7px}
 @media(max-width:460px){.play #actions{max-width:40vw}}
+#actions>[hidden],#sky .zone[hidden]{display:none!important}
+#replyNotice{padding:4px 10px;color:#b1eede;font-size:14px}
+#harborDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
 #gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
 #gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
 #gamePuzzle h2{color:#ffe1a6}
@@ -5074,6 +5077,30 @@ function validLoot(list){
   typeof item.icon==='string'&&Object.hasOwn(lootIcons,item.icon)&&inRange(item.x,0,100)&&inRange(item.y,0,100))&&
   new Set(list.map(item=>item.name)).size===list.length
 }
+function canReply(s,index){
+ const condition=s.tools?.[index]
+ return !playing||!condition?.reveal||bag.has(condition.name)
+}
+function refreshReplies(s){
+ if(!s.tools?.some(t=>t?.reveal))return
+ const actions=$('actions')
+ let visible=0
+ for(const [i,choice] of s.choices.entries()){
+  const show=canReply(s,i)
+  if(show)visible++
+  const button=actions.children[i]
+  if(button)button.hidden=!show
+  const zone=$('sky').querySelector('.zone[data-choice="'+i+'"]')
+  if(zone)zone.hidden=!show
+ }
+ $('replyNotice')?.remove()
+ if(!visible&&s.choices.length){
+  const note=el('span',actions,'ابحث عن أداة لفتح الحوار')
+  note.id='replyNotice'
+  note.setAttribute('role','status')
+ }
+}
+
 function showBag(){
  $('bag').hidden=!bag.size
  $('bag').textContent='حقيبة • '+bag.size
@@ -5084,6 +5111,8 @@ function takeLoot(s,item){
  takenLoot.add(item.name)
  bag.add(item.name)
  showBag()
+ refreshReplies(s)
+ if(s.tools?.some(t=>t?.reveal&&t.name===item.name))scheduleScene()
  $('sky').querySelector('[data-loot="'+s.pickups.indexOf(item)+'"]')?.remove()
  $('points').textContent='جمعت '+item.name+' • ✦ '+total
  ringDecision('click')
@@ -5103,8 +5132,8 @@ function drawLoot(s){
   button.dataset.loot=i
   button.title=item.name
   button.setAttribute('aria-label','التقاط '+item.name)
-  button.style.left=item.x+'%'
-  button.style.top=item.y+'%'
+  button.style.left='clamp(24px,'+item.x+'%,100% - 24px)'
+  button.style.top='clamp(24px,'+item.y+'%,100% - 24px)'
   if(playing){
    button.onclick=()=>takeLoot(s,item)
    continue
@@ -5147,7 +5176,7 @@ function playMovement(s){
  const body={x:s.x,y:s.y,size:s.size,lift:s.lift||0,yaw:s.yaw||0}
  const minY=space?72.25:Math.min(90,s.size),maxY=space?91:100
  const constrain=(value,min,max)=>Math.max(min,Math.min(max,value))
- const pad=el('div',document.body)
+ const pad=el('div',sky.parentNode)
  pad.id='gamePad'
  pad.dir='ltr'
  pad.setAttribute('role','group')
@@ -5536,6 +5565,7 @@ if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
 showEndings(s)
 drawLoot(s)
+refreshReplies(s)
 playMovement(s)
 }
 
@@ -5756,7 +5786,7 @@ function scheduleScene(){
  clearTimeout(autoTimer)
  const s=current(),stamp=renderId
  const timed=s.choices.length>1&&Number.isInteger(s.choiceDefault)&&!!s.choices[s.choiceDefault]&&[1,3,5,10,20,30,60].includes(s.choiceTime)
- const enabled=playing&&(timed||s.choices.length===1&&[1,3,5,10,20,30].includes(s.autoSeconds))
+ const enabled=playing&&canReply(s,timed?s.choiceDefault:0)&&(timed||s.choices.length===1&&[1,3,5,10,20,30].includes(s.autoSeconds))
  const pause=$('pauseFlow')
  pause.hidden=!enabled
  pause.textContent=autoPaused?'استئناف':'إيقاف مؤقت'
@@ -5909,6 +5939,7 @@ function chooseScene(s,choice,solved=false){
  if(current()!==s||pendingScene||!choice||$('gamePuzzle'))return
  if((s.circuit===true||s.roomGuide===true)&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
  const decisionIndex=s.choices.indexOf(choice)
+ if(!canReply(s,decisionIndex))return
  const effect=success=>ringDecision((success?s.winFx:s.failFx)?.[decisionIndex])
  const keyMode=s.keyModes?.[decisionIndex]
  const tool=s.tools?.[s.choices.indexOf(choice)]
@@ -6354,7 +6385,8 @@ function validDecisions(s,count){
   (c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))&&
   [s.heroChoice,s.choiceDefault].every(v=>v==null||Number.isInteger(v)&&v>=-1&&v<n)&&
   allowed(s.choiceTime,[0,1,3,5,10,20,30,60])&&allowed(s.autoSeconds,[0,1,3,5,10,20,30])&&allowed(s.blend,[0,250,500,1000,2000])&&
-  options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode))&&
+  options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)&&
+   (t.reveal==null||t.reveal===false||t.reveal===true&&t.name.trim()&&['need','use'].includes(t.mode)))&&
   options(s.puzzles,validPuzzle)&&options(s.winFx,fx)&&options(s.failFx,fx)&&options(s.keyModes,v=>['none','give','drop','need','use'].includes(v))&&
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }

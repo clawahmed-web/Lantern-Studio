@@ -230,6 +230,15 @@ def run(apk):
         loot['scenes'][0].update(walkSpeed=24,pickups=[dict(name='بوصلة',icon='compass',x=.72,y=.52)])
         pick('items.json',json.dumps(loot).encode())
         frame = play()
+        for width,height in [(360,720),(720,360)]:
+            p.set_viewport_size({'width':width,'height':height})
+            frame.locator('#gamePad').scroll_into_view_if_needed()
+            assert frame.evaluate('''()=>[...document.querySelectorAll('#gamePad button')].every(node=>{
+                const r=node.getBoundingClientRect(), sky=document.querySelector('#sky').getBoundingClientRect()
+                const overlap=r.right>sky.left && r.left<sky.right && r.top<sky.bottom && r.bottom>sky.top
+                return !overlap && r.height>=48 && r.width>=48 && r.left>=0 && r.right<=innerWidth
+            })''')
+        p.set_viewport_size({'width':390,'height':844})
         frame.click('.loot')
         p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.picked?.length===1")
         restart()

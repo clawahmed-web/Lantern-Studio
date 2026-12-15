@@ -59,6 +59,9 @@ body.play main{max-width:none;padding:0}
 .play.clean #dock{opacity:.55}
 .play #dock button{padding-inline:7px}
 @media(max-width:460px){.play #actions{max-width:40vw}}
+#actions>[hidden],#sky .zone[hidden]{display:none!important}
+#replyNotice{padding:4px 10px;color:#b1eede;font-size:14px}
+#harborDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
 #gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
 #gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
 #gamePuzzle h2{color:#ffe1a6}
@@ -8591,6 +8594,45 @@ function validLoot(list){
   typeof item.icon==='string'&&Object.hasOwn(lootIcons,item.icon)&&inRange(item.x,0,100)&&inRange(item.y,0,100))&&
   new Set(list.map(item=>item.name)).size===list.length
 }
+function canReply(s,index){
+ const condition=s.tools?.[index]
+ return !playing||!condition?.reveal||bag.has(condition.name)
+}
+function refreshReplies(s){
+ if(!s.tools?.some(t=>t?.reveal))return
+ const actions=$('actions')
+ let visible=0
+ for(const [i,choice] of s.choices.entries()){
+  const show=canReply(s,i)
+  if(show)visible++
+  const button=actions.children[i]
+  if(button)button.hidden=!show
+  const zone=$('sky').querySelector('.zone[data-choice="'+i+'"]')
+  if(zone)zone.hidden=!show
+ }
+ $('replyNotice')?.remove()
+ if(!visible&&s.choices.length){
+  const note=el('span',actions,'ابحث عن أداة لفتح الحوار')
+  note.id='replyNotice'
+  note.setAttribute('role','status')
+ }
+}
+/*author*/
+function harborGame(){
+ const shore=scene(['الميناء','اختفت سفينة الليل. حرّك نور يمينًا نحو البوصلة، ثم قابل حارس الكهف.',1,[['أقابل الحارس',0,1]]])
+ Object.assign(shore,{walkSpeed:24,x:26,y:69,size:32,motion:0,
+  pickups:[{name:'بوصلة',icon:'compass',x:49,y:69}],
+  zones:[{x:72,y:49,w:21,h:28,cross:true}]})
+ const guard=scene(['حارس الكهف','قال الحارس «أرني ما يدلّك على الشمال لأفتح لك درب السفينة».',0,
+  [['أُريه البوصلة',5,2],['أرجع إلى الميناء',0,0]]])
+ Object.assign(guard,{world:'cave',param:70,x:42,y:75,size:40,
+  tools:[{mode:'need',name:'بوصلة',reveal:true}],winFx:['bell'],once:[true],
+  puzzles:[{goal:'142',prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
+ const end=scene(['ضوء تحت الماء','تحرّكت إبرة البوصلة نحو القاع. هناك وجدت نور سفينة الليل تضيء طريق السمك الصغير إلى بيته.',2])
+ Object.assign(end,{world:'sea',param:64,x:64,y:66,size:32})
+ return {name:'بوصلة الميناء',scenes:[shore,guard,end]}
+}
+/*/author*/
 function showBag(){
  $('bag').hidden=!bag.size
  $('bag').textContent='حقيبة • '+bag.size
@@ -8601,6 +8643,8 @@ function takeLoot(s,item){
  takenLoot.add(item.name)
  bag.add(item.name)
  showBag()
+ refreshReplies(s)
+ if(s.tools?.some(t=>t?.reveal&&t.name===item.name))scheduleScene()
  $('sky').querySelector('[data-loot="'+s.pickups.indexOf(item)+'"]')?.remove()
  $('points').textContent='جمعت '+item.name+' • ✦ '+total
  ringDecision('click')
@@ -8620,8 +8664,8 @@ function drawLoot(s){
   button.dataset.loot=i
   button.title=item.name
   button.setAttribute('aria-label','التقاط '+item.name)
-  button.style.left=item.x+'%'
-  button.style.top=item.y+'%'
+  button.style.left='clamp(24px,'+item.x+'%,100% - 24px)'
+  button.style.top='clamp(24px,'+item.y+'%,100% - 24px)'
   if(playing){
    button.onclick=()=>takeLoot(s,item)
    continue
@@ -8707,7 +8751,7 @@ function playMovement(s){
  const body={x:s.x,y:s.y,size:s.size,lift:s.lift||0,yaw:s.yaw||0}
  const minY=space?72.25:Math.min(90,s.size),maxY=space?91:100
  const constrain=(value,min,max)=>Math.max(min,Math.min(max,value))
- const pad=el('div',document.body)
+ const pad=el('div',sky.parentNode)
  pad.id='gamePad'
  pad.dir='ltr'
  pad.setAttribute('role','group')
@@ -8817,7 +8861,8 @@ const gameGuide=[
  ['حركة اللاعب','من «القرارات» افتح «اللعب في المشهد». حدّد سرعة الشخصية الأساسية واسحبها لمكان البداية في المحرّر. شغّل المعاينة واستخدم الأسهم أو WASD أو اضغط مطولًا على أزرار الاتجاه. في المسرح تتحرك على الأرض. «البداية» تعيد الجولة و«بدون حركة» تلغي التحكم.'],
  ["بوابة عند العبور", "فعّل سرعة اللعب، أضف قرارًا وحدّد وجهته. أضف له «منطقة تفاعل» واختر «عند دخول اللاعب». اسحبها أمام الباب. أدخل قدم الشخصية في المنطقة لتفعيل القرار بشروطه. لو بدأت داخلها اخرج ثم ادخل. يبقى الضغط على القرار متاحًا."],
  ["جمع الأدوات", "افتح «أدوات يجمعها اللاعب» من «اللعب في المشهد». أضف بوصلة واسحبها للممر. اكتب بوصلة في اسم الأداة عند قرار الحارس واختَر «اشتراط واستهلاك». اقترب من البوصلة أو اضغطها ثم جرّب القرار. لا تعود الأداة المستهلكة قبل جولة جديدة."],
- ["لغز قبل القرار", "من إعدادات القرار افتح «لغز قبل تنفيذ القرار» واضغط «إضافة لغز رموز». اكتب دليلًا والحل ١٤٢ لتطلب الشمس ثم المرساة ثم القمر من اليسار. جرّب العكس ولاحظ ثبات الرصيد ثم أدخل الحل واضغط «تحقّق»."]
+ ["لغز قبل القرار", "من إعدادات القرار افتح «لغز قبل تنفيذ القرار» واضغط «إضافة لغز رموز». اكتب دليلًا والحل ١٤٢ لتطلب الشمس ثم المرساة ثم القمر من اليسار. جرّب العكس ولاحظ ثبات الرصيد ثم أدخل الحل واضغط «تحقّق»."],
+ ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -8839,6 +8884,11 @@ function gamePanel(p,s){
   else delete s.walkSpeed
   persist()
   hint()
+ }
+ if(!practice){
+  const demo=el('button',panel,'تجربة بوصلة الميناء • تدريب منفصل')
+  demo.id='harborDemo'
+  demo.onclick=()=>openPractice({type:'copy',demo:'harbor',project:harborGame(),index:0,tab:3})
  }
  lootPanel(panel,s)
  const help=el('details',panel)
@@ -9133,6 +9183,7 @@ if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
 showEndings(s)
 drawLoot(s)
+refreshReplies(s)
 playMovement(s)
 }
 /*author*/
@@ -9791,7 +9842,7 @@ function initPractice(){
 }
 function courseTask(box){
  if(practice.type==='copy'){
-  el('b',box,'نسخة تدريب من مشروعك')
+  el('b',box,practice.demo==='harbor'?'تدريب بوصلة الميناء • اضغط عرض القصة':'نسخة تدريب من مشروعك')
   el('small',box,'عدّل بحرية. احتفظ بنسخة عبر «حفظ ملف» قبل الرجوع. التغييرات هنا مؤقتة.')
  }else{
   const task=course[practice.id]
@@ -10822,8 +10873,19 @@ if(tab===3){
  for(const [code,label] of [['none','بدون أداة'],['take','جمع'],['need','اشتراط دون استهلاك'],['use','اشتراط واستهلاك']])mode.add(new Option(label,code))
  tool.value=s.tools?.[i]?.name||''
  mode.value=s.tools?.[i]?.mode||'none'
- tool.oninput=mode.onchange=()=>{
-  ;(s.tools??=[])[i]={name:tool.value.trim(),mode:mode.value}
+ const reveal=el('input',el('label',p,'إظهار الرد فقط لمن يحمل الأداة'))
+ reveal.type='checkbox'
+ reveal.className='revealReply'
+ const available=()=>!!tool.value.trim()&&['need','use'].includes(mode.value)
+ reveal.disabled=!available()
+ reveal.checked=!!s.tools?.[i]?.reveal
+ el('small',p,'اكتب اسم الأداة واختر اشتراطها أو استهلاكها لتفعيل الرد. وفّر طريقًا آخر لمن لا يملكها.')
+ tool.oninput=mode.onchange=reveal.onchange=()=>{
+  reveal.disabled=!available()
+  if(reveal.disabled)reveal.checked=false
+  const data={name:tool.value.trim(),mode:mode.value}
+  if(reveal.checked)data.reveal=true
+  ;(s.tools??=[])[i]=data
   scheduleSave()
  }
  const keyMode=el('select',el('label',p,'مفتاح القصة'))
@@ -11132,7 +11194,7 @@ function scheduleScene(){
  clearTimeout(autoTimer)
  const s=current(),stamp=renderId
  const timed=s.choices.length>1&&Number.isInteger(s.choiceDefault)&&!!s.choices[s.choiceDefault]&&[1,3,5,10,20,30,60].includes(s.choiceTime)
- const enabled=playing&&(timed||s.choices.length===1&&[1,3,5,10,20,30].includes(s.autoSeconds))
+ const enabled=playing&&canReply(s,timed?s.choiceDefault:0)&&(timed||s.choices.length===1&&[1,3,5,10,20,30].includes(s.autoSeconds))
  const pause=$('pauseFlow')
  pause.hidden=!enabled
  pause.textContent=autoPaused?'استئناف':'إيقاف مؤقت'
@@ -11285,6 +11347,7 @@ function chooseScene(s,choice,solved=false){
  if(current()!==s||pendingScene||!choice||$('gamePuzzle'))return
  if((s.circuit===true||s.roomGuide===true)&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
  const decisionIndex=s.choices.indexOf(choice)
+ if(!canReply(s,decisionIndex))return
  const effect=success=>ringDecision((success?s.winFx:s.failFx)?.[decisionIndex])
  const keyMode=s.keyModes?.[decisionIndex]
  const tool=s.tools?.[s.choices.indexOf(choice)]
@@ -12551,7 +12614,8 @@ function validDecisions(s,count){
   (c.length===3||c.length===5&&Number.isFinite(c[3])&&dest(c[4])))&&
   [s.heroChoice,s.choiceDefault].every(v=>v==null||Number.isInteger(v)&&v>=-1&&v<n)&&
   allowed(s.choiceTime,[0,1,3,5,10,20,30,60])&&allowed(s.autoSeconds,[0,1,3,5,10,20,30])&&allowed(s.blend,[0,250,500,1000,2000])&&
-  options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode))&&
+  options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode)&&
+   (t.reveal==null||t.reveal===false||t.reveal===true&&t.name.trim()&&['need','use'].includes(t.mode)))&&
   options(s.puzzles,validPuzzle)&&options(s.winFx,fx)&&options(s.failFx,fx)&&options(s.keyModes,v=>['none','give','drop','need','use'].includes(v))&&
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
