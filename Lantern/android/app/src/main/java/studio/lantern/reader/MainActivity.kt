@@ -2,6 +2,9 @@ package studio.lantern.reader
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
@@ -15,6 +18,22 @@ private val assetsByName = mapOf(
 
 class MainActivity : Activity() {
     private lateinit var reader: WebView
+
+    private var selection: ValueCallback<Array<Uri>>? = null
+
+    private fun finishChoice(result: Array<Uri>?) {
+        val callback = selection
+        selection = null
+        callback?.onReceiveValue(result)
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        if (request != 146) return
+        val uri = data?.data
+        finishChoice(if (result == RESULT_OK && uri != null && uri.scheme == "content")
+            arrayOf(uri) else null)
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -48,12 +67,28 @@ class MainActivity : Activity() {
                     ByteArrayInputStream(byteArrayOf()))
             }
         }
+        reader.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
+                                           params: FileChooserParams): Boolean {
+                finishChoice(null)
+                selection = callback
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try {
+                    startActivityForResult(intent, 146)
+                } catch (_: ActivityNotFoundException) {
+                    finishChoice(null)
+                }
+                return true
+            }
+        }
         root.addView(reader)
         setContentView(root)
         reader.loadUrl(HOME + "index.html")
     }
 
     override fun onDestroy() {
+        finishChoice(null)
         (reader.parent as? FrameLayout)?.removeView(reader)
         reader.destroy()
         super.onDestroy()

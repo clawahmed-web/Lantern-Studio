@@ -28,6 +28,9 @@ def run(apk):
         guide = p.evaluate('phoneGuide')
         assert guide[-1][1] in p.inner_text('#phoneHelp')
         assert p.evaluate('project.name') == reference['name']
+        with p.expect_download() as d:
+            p.evaluate("project.name='مسرح الاختبار';saveFile()")
+        saved = Path(d.value.path()).read_bytes()
         html = player(p)
         assert 'phoneHelp' not in html
         p.locator('#actions button').first.click()
@@ -49,6 +52,28 @@ def run(apk):
         p.click('summary')
         assert guide[-1][1] in p.inner_text('#guide')
         p.click('summary')
+        def pick(name, data, expect='تم فتح'):
+            with p.expect_file_chooser() as f:
+                p.click('#open')
+            f.value.set_files({'name': name, 'mimeType': 'application/json', 'buffer': data})
+            p.wait_for_function("!document.querySelector('#open').disabled")
+            assert expect in p.inner_text('#status'), (name, p.inner_text('#status'))
+        pick('project.json', saved)
+        assert p.inner_text('#title') == 'مسرح الاختبار'
+        with p.expect_file_chooser() as f:
+            p.click('#open')
+        f.value.set_files([])
+        assert p.inner_text('#title') == 'مسرح الاختبار'
+        pick('invalid.json', b'{"name":"empty","scenes":[]}', 'تعذّر')
+        pick('page.html', html.encode(), 'تعذّر')
+        assert p.inner_text('#title') == 'مسرح الاختبار'
+        bundle = Path('LastChime/LastChime.lantern').read_bytes()
+        pick('Chime.lantern', bundle)
+        original = json.loads(bundle)
+        assert p.inner_text('#title') == original['project']['name']
+        original['files'][original['manifest'][0]['path']] += 'x'
+        pick('broken.lantern', json.dumps(original).encode(), 'تعذّر')
+        assert p.inner_text('#title') == original['project']['name']
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 
