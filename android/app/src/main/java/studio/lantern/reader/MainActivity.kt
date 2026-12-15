@@ -24,6 +24,7 @@ private val assetsByName = mapOf(
 
 class MainActivity : Activity() {
     private lateinit var reader: WebView
+    private val speech by lazy { DeviceSpeech(this) }
     private var cameraRequest: PermissionRequest? = null
     private var waitingForCamera = false
 
@@ -83,6 +84,13 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(false)
         }
         reader.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url != HOME + "index.html" || view.url != url) return
+                val voices = view.createWebMessageChannel()
+                speech.attach(voices[0])
+                view.postWebMessage(WebMessage("lantern-speech", arrayOf(voices[1])), Uri.parse(HOME))
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
@@ -144,6 +152,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         reader.evaluateJavascript("window.holdReading?.()", null)
+        speech.stop()
         reader.onPause()
         super.onPause()
     }
@@ -167,6 +176,7 @@ class MainActivity : Activity() {
         cameraRequest = null
         finishChoice(null)
         (reader.parent as? FrameLayout)?.removeView(reader)
+        speech.destroy()
         reader.destroy()
         super.onDestroy()
     }

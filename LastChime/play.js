@@ -29,7 +29,13 @@ function labelSpeaker(s,t){
 }
 function listenChime(){
  const s=current()
- if(!s.sound){runTrack(s);return}
+ if(!useRecording(s)){
+  runTrack(s)
+  $('hold').textContent='إعادة'
+  $('hold').setAttribute('aria-label','إعادة الحوار')
+  if(!chimeMuted)speak()
+  return
+ }
  lastSpeaker=null
  speak()
  const track=audio
@@ -114,6 +120,11 @@ function book(type){
  }else{
   el('p',target,'اختار من الزرّين بعد كل حوار. لما تشارك حد في رحلتك بتجمع نغمة. عدد النغمات ممكن يغيّر اللي هيحصل بعد آخر قرار.')
   el('p',target,'اسحب الخلفية علشان تلفّ، وقرّب بإصبعين. اسحب الشخصية لتغيير مكانها أو افتح «تحكّم» لتعديل تفاصيل المسرح. الحركة المسجّلة لها الأولوية أثناء الحوار.')
+  act('الصوت واللهجة',()=>{
+   pausedForBook=false
+   box.close()
+   openNarrator(listenChime)
+  })
   act('كمّل الحكاية',()=>box.close())
   act('بطاقات الشخصيات',()=>book('cards'))
   act('نهاياتي',()=>book('ends'))
@@ -134,6 +145,10 @@ if(fixed){
  $('soundOn').onclick=()=>{
   chimeMuted=!chimeMuted
   if(audio)audio.muted=chimeMuted
+  if(!useRecording(current())){
+   if(chimeMuted)stop()
+   else listenChime()
+  }
   $('soundOn').setAttribute('aria-pressed',String(!chimeMuted))
   $('soundOn').textContent=chimeMuted?'مكتوم':'الصوت'
  }
