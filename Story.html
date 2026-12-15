@@ -146,6 +146,12 @@ body:not(.play) #sky .loot{cursor:move}
 .play #sky:has(#mirrorLab){width:min(94vw,112dvh);border-radius:12px}
 .play:has(#mirrorLab) #actions button:disabled{opacity:.5}
 @media(max-height:520px){.play #sky:has(#mirrorLab){width:min(75vw,104dvh);transform:translateY(-2dvh)}}
+#strokeBar{position:absolute;inset:auto 4% 5%;z-index:3;display:flex;align-items:center;gap:1.5%;padding:4px 1.4%;border:1px solid #7bdcbc60;background:#081f25f5;border-radius:12px;direction:rtl;container-type:inline-size}
+#strokeBar button{flex:none;min-height:28px;padding:3px 8px;font-size:clamp(12px,2.4cqw,18px)}
+#strokeBar input{padding:0;min-width:0;flex:1;height:28px;accent-color:#91ead6}
+#strokeBar output{direction:ltr;white-space:nowrap;font-size:clamp(12px,2.4cqw,18px);font-variant-numeric:tabular-nums}
+.play #sky:has(#strokeBar){width:min(94vw,112dvh)}
+@media(max-height:520px){.play #sky:has(#strokeBar){width:min(75vw,104dvh);transform:translateY(-2dvh)}}
 #sky{view-transition-name:stage}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
 ::view-transition-old(stage),::view-transition-new(stage){animation-duration:var(--blend,450ms)}
@@ -5874,6 +5880,7 @@ function actCurtain(s){
  if(s.curtain==='closed')el('b',curtain,s.name)
 }
 function draw(){
+ stopStrokes?.();stopStrokes=null
  $('gamePuzzle')?.remove()
  $('roundSheet')?.remove()
  closeController()
@@ -6399,7 +6406,71 @@ let resumeEdit=null
 
 let brush='',ink='#ffbe68',pen=6,snap=false
 function validDrawing(paths){
- return paths==null||Array.isArray(paths)&&paths.every(path=>path&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&inRange(p[0],0,900)&&inRange(p[1],0,480)))
+ return paths==null||Array.isArray(paths)&&paths.every(path=>path&&allowed(path.waitMs,[0,500,1000,2000,3000,5000])&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&inRange(p[0],0,900)&&inRange(p[1],0,480)))
+}
+// A delay belongs to the stroke, so reordering or copying a set keeps its rhythm.
+function strokeTimes(s){
+ let at=0
+ return (s.paths||[]).map((path,i)=>at+=path.waitMs??(i?s.strokeGap:0))
+}
+let stopStrokes
+function strokeTransport(s,paint){
+ const times=strokeTimes(s),duration=times.at(-1)
+ if(!duration){paint();return}
+ const dock=el('div',$('sky'))
+ dock.id='strokeBar'
+ const pause=el('button',dock,'إيقاف')
+ pause.id='strokePause'
+ const clock=el('input',dock)
+ clock.id='strokeSeek';clock.type='range';clock.dir='ltr';clock.min=0;clock.max=duration;clock.step=1
+ clock.setAttribute('aria-label','توقيت رسم اللوحة بالمللي ثانية')
+ const status=el('output',dock)
+ status.id='strokeCount'
+ const replay=el('button',dock,'من الأول')
+ replay.id='strokeReplay'
+ let timer=0,start=0,shown=-1,elapsed=0,running=false
+ function show(ms){
+  elapsed=Math.min(duration,Math.max(0,Math.floor(ms)))
+  clock.value=elapsed
+  let lo=0,hi=times.length
+  while(lo<hi){
+   const mid=(lo+hi)>>1
+   if(times[mid]<=elapsed)lo=mid+1
+   else hi=mid
+  }
+  if(lo!==shown){
+   shown=lo
+   paint(shown)
+   status.textContent=shown+' / '+times.length
+   clock.setAttribute('aria-valuetext','الضربة '+shown+' من '+times.length)
+  }
+ }
+ function hold(){
+  running=false
+  cancelAnimationFrame(timer)
+  pause.disabled=elapsed===duration
+  pause.textContent=pause.disabled?'انتهى':'كمّل'
+ }
+ function tick(){
+  if(!running||!dock.isConnected||s!==current())return
+  show(performance.now()-start)
+  if(elapsed>=duration)hold()
+  else timer=requestAnimationFrame(tick)
+ }
+ function run(at){
+  cancelAnimationFrame(timer)
+  running=true
+  start=performance.now()-at
+  pause.disabled=false
+  pause.textContent='إيقاف'
+  show(at)
+  timer=requestAnimationFrame(tick)
+ }
+ pause.onclick=()=>running?hold():run(elapsed)
+ clock.oninput=()=>{show(+clock.value);hold()}
+ replay.onclick=()=>run(0)
+ stopStrokes=hold
+ run(0)
 }
 function painting(s){
  const active=!playing&&tab===1&&brush
@@ -6407,13 +6478,14 @@ function painting(s){
  const canvas=el('canvas',$('sky'));canvas.width=1800;canvas.height=960;canvas.id='painting'
  const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.lineJoin='round';ctx.lineCap='round'
  let path=null
- function paint(){
+ function paint(count){
   ctx.clearRect(0,0,900,480)
   if(active&&snap){
    ctx.fillStyle='#ffffff72'
    for(let x=0;x<=900;x+=30)for(let y=0;y<=480;y+=30)ctx.fillRect(x,y,2,2)
   }
-  for(const p of [...s.paths||[],...path?[path]:[]]){
+  const strokes=count==null?s.paths||[]:s.paths.slice(0,count)
+  for(const p of path?[...strokes,path]:strokes){
    ctx.strokeStyle=ctx.fillStyle=p.color;ctx.lineWidth=p.w;ctx.beginPath()
    const [x,y]=p.points[0],[u,v]=p.points.at(-1)
    if(p.kind==='rect')ctx.fillRect(x,y,u-x,v-y)
@@ -6424,7 +6496,8 @@ function painting(s){
    }
   }
  }
- paint()
+ if(playing&&s.strokeGap)strokeTransport(s,paint)
+ else paint()
  if(!active)return
  canvas.className='drawing'
  const point=e=>{
@@ -6442,7 +6515,7 @@ function painting(s){
  }
  canvas.onpointerup=e=>{
   if(!path||!canvas.hasPointerCapture(e.pointerId))return
-  canvas.onpointermove(e);(s.paths??=[]).push(path);path=null;persist();paint()
+  canvas.onpointermove(e);(s.paths??=[]).push(path);path=null;persist();paint();$('strokeSettings')?.refresh()
  }
  canvas.onpointercancel=()=>{path=null;paint()}
 }
@@ -6759,7 +6832,7 @@ function validSet(s){
   if(typeof light!=='object'||Array.isArray(light)||(light.gel!=null&&!hexColor(light.gel)))return false
   if(!Object.entries(limits).every(([k,r])=>light[k]==null||inRange(light[k],...r)))return false
  }
- return [0,1,2].includes(s.theme)&&mediaValue(s.bg,'image')&&layerValid(s.layers)&&validDrawing(s.paths)&&
+ return [0,1,2].includes(s.theme)&&mediaValue(s.bg,'image')&&layerValid(s.layers)&&validDrawing(s.paths)&&allowed(s.strokeGap,[500,1000,1500,2000,3000])&&
   (s.world==null||typeof s.world==='string')&&allowed(s.fit,[0,1])&&allowed(s.rig,[0,1,2,3])&&
   optionalPercent(s.param)&&optionalPercent(s.pan)&&flags(s,['spatial','spot','useArt','noProps','close','classic'])&&
   (s.camera==null||validView(s.camera))&&validShots(s.shots)&&
