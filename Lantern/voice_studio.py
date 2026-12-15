@@ -37,12 +37,20 @@ class Speech:
         lib.espeak_Synth.argtypes=(C.c_char_p,C.c_size_t,C.c_uint,C.c_int,C.c_uint,C.c_uint,C.c_void_p,C.c_void_p)
     def record(self,lines):
         if not isinstance(lines,list) or not 1<=len(lines)<=120:raise ValueError()
-        if not all(isinstance(line,str) and line.strip() and '\0' not in line for line in lines):raise ValueError()
-        if sum(map(len,lines))>1800:raise ValueError()
+        items=[]
+        for row in lines:
+            if not isinstance(row,dict) or row.get('lang') not in ('ar','en'):raise ValueError()
+            line=row.get('text')
+            if not isinstance(line,str) or not line.strip() or '\0' in line:raise ValueError()
+            items.append((row['lang'],line))
+        if sum(len(line) for _,line in items)>1800:raise ValueError()
+        times=[]
         with self.lock:
             self.parts.clear()
             try:
-                for line in lines:
+                for lang,line in items:
+                    times.append(round(len(self.parts)/(2*self.rate),4))
+                    if self.lib.espeak_SetVoiceByName(lang.encode('ascii')):raise ValueError()
                     text=line.encode('utf-8')
                     if self.lib.espeak_Synth(text,len(text)+1,0,1,0,0x1001,None,None):raise ValueError()
                     if len(self.parts)>LIMIT:raise ValueError()
@@ -51,16 +59,17 @@ class Speech:
                 with wave.open(buffer,'wb') as w:
                     w.setparams((1,2,self.rate,0,'NONE','NONE'))
                     w.writeframes(self.parts)
-                return buffer.getvalue()
+                return buffer.getvalue(),times
             finally:self.parts.clear()
 
 class Local(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
-    def reply(self,data,kind):
+    def reply(self,data,kind,times=None):
         self.send_response(200)
         self.send_header('Content-Type',kind)
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Frame-Options','DENY')
+        if times is not None:self.send_header('X-Cue-Times',json.dumps(times))
         self.send_header('Content-Length',str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -77,9 +86,9 @@ class Local(BaseHTTPRequestHandler):
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<=24000:raise ValueError()
-            result=self.server.engine.record(json.loads(self.rfile.read(size)))
+            result,times=self.server.engine.record(json.loads(self.rfile.read(size)))
         except (TypeError,ValueError):return self.send_error(422)
-        self.reply(result,'audio/wav')
+        self.reply(result,'audio/wav',times)
 def local_server(port=0):
     engine=Speech()
     srv=ThreadingHTTPServer(('127.0.0.1',port),Local)

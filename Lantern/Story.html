@@ -4730,16 +4730,40 @@ linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
-const s=current(),matches=voicesFor(s)
-const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
-if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
-const original=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')).join(String.fromCharCode(10))
-const u=new SpeechSynthesisUtterance(original||s.text)
-u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
-u.onstart=()=>{if(session===soundSession)musicLevel(true)}
-u.onend=()=>{if(session===soundSession)musicLevel(false)}
-u.onerror=e=>{u.onend();if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
-speechSynthesis.speak(u)}
+const s=current(),lines=(s.lines||[]).filter(l=>l.text.trim())
+const queue=(lines.length?lines:[{text:s.text,speaker:''}]).map(l=>{
+ const lang=l.lang||s.voiceLang||'ar'
+ const matches=voicesFor({voiceLang:lang})
+ return {line:l,lang,voice:matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]}
+})
+const missing=queue.findIndex(item=>!item.voice)
+if(missing!==-1){
+ musicLevel(false)
+ $('msg').textContent='لا يوجد صوت متاح للسطر '+(missing+1)+' • '+(queue[missing].lang==='en'?'English':'العربية')
+ return
+}
+function read(i){
+ if(session!==soundSession||s!==current())return
+ const {line,lang,voice}=queue[i]
+ const text=line.lang?line.text.trim():[line.speaker.trim(),line.text.trim()].filter(Boolean).join(' — ')
+ const u=new SpeechSynthesisUtterance(text)
+ u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
+ u.onstart=()=>{if(session===soundSession){musicLevel(true);$('dialog').textContent=caption(s,line)}}
+ function done(){musicLevel(false);$('dialog').textContent=dialogueText(s)}
+ u.onend=()=>{
+  if(session!==soundSession||s!==current())return
+  if(i+1<queue.length)read(i+1)
+  else done()
+ }
+ u.onerror=e=>{
+  if(session!==soundSession)return
+  done()
+  if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذّرت قراءة السطر '+(i+1)
+ }
+ speechSynthesis.speak(u)
+}
+read(0)
+}
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
@@ -5798,7 +5822,7 @@ function validSound(s){
   allowed(s.voiceLang,['ar','en'])&&[s.voiceURI,s.soundName].every(v=>v==null||typeof v==='string')&&
   flags(s,['syncAudio','lips'])&&[s.voiceVolume,s.musicVolume,s.duck,s.lipWidth,s.lipX,s.lipY].every(optionalPercent)&&
   (s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>typeof l?.speaker==='string'&&typeof l.text==='string'&&
-   (l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
+   allowed(l.lang,['ar','en'])&&(l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
 }
 function validDecisions(s,count){
  if(!Array.isArray(s.choices))return false
