@@ -130,6 +130,72 @@ def mirror(p):
     assert p.evaluate('idx===3&&total===1')
 
 
+def board_settings():
+    with editor() as (p,_):
+        p.evaluate('project=drawingLesson();idx=0;render();openTab(1)')
+        p.click('#artTools summary')
+        p.click('#strokeSettings summary')
+        p.select_option('#strokeGap','500')
+        p.select_option('#strokeIndex',index=1)
+        assert p.input_value('#strokeIndex')=='1'
+        p.select_option('#strokeWait','2000')
+        assert p.evaluate('strokeTimes(current())')==[0,2000,2500,3000]
+        p.click('#undoArt')
+        assert p.locator('#strokeIndex option').count()==3
+        p.click('[data-brush=line]')
+        box=p.locator('#painting').bounding_box()
+        p.mouse.move(box['x']+60,box['y']+60)
+        p.mouse.down()
+        p.mouse.move(box['x']+180,box['y']+70,steps=4)
+        p.mouse.up()
+        assert p.evaluate('strokeTimes(current())')==[0,2000,2500,3000]
+        raw=download(p,p,'saveFile()')
+        p.evaluate('x=>{project=readProject(x);idx=0;render()}',raw.decode())
+        assert p.evaluate("strokeTimes(current())") == [0,2000,2500,3000]
+        assert p.evaluate("""()=>{
+          const bad=structuredClone(project)
+          bad.scenes[0].paths[0].waitMs=-1
+          try{validateProject(bad);return false}catch{return true}
+        }""")
+        html=download(p,p,'exportStory()')
+        assert b'function strokeOptions' not in html and b'function drawingLesson' not in html
+        p.goto('about:blank')
+        p.set_content(html.decode())
+        p.fill('#strokeSeek','1999')
+        assert p.inner_text('#strokeCount')=='1 / 4'
+        p.fill('#strokeSeek','2000')
+        assert p.inner_text('#strokeCount')=='2 / 4'
+    print('PASS drawing settings, real pointer stroke, undo, custom delay, reload and export',flush=True)
+
+
+def board(p):
+    def ink():
+        return p.evaluate("""()=>{
+         const g=$('painting').getContext('2d')
+         return [[375,340],[220,178],[254,320],[380,220]].map(([x,y])=>g.getImageData(2*x,2*y,1,1).data[3]>0)
+        }""")
+    for ms in [1,999,1000,1999,2000,2999,3000,999]:
+        p.fill('#strokeSeek',str(ms))
+        assert ink()==[ms>=i*1000 for i in range(4)],(ms,ink())
+    assert p.inner_text('#strokePause')=='كمّل'
+    p.click('#strokePause')
+    p.locator('#strokeCount').filter(has_text='2 / 4').wait_for()
+    p.click('#strokePause')
+    p.fill('#strokeSeek','3000')
+    if WRITE and hasattr(p,'screenshot'):
+        p.screenshot(path='private/Board.png')
+    assert p.is_disabled('#strokePause')
+    p.click('#strokeReplay')
+    assert p.is_enabled('#strokePause')
+    assert ink()==[True,False,False,False]
+    choose(p,1)
+    assert not p.locator('#strokeBar').count() and all(ink())
+    choose(p)
+    p.fill('#strokeSeek','3000')
+    choose(p)
+    assert p.evaluate('idx===2&&total===1') and all(ink())
+
+
 if __name__=='__main__':
     options=(next((a for a in sys.argv if a.endswith('.apk')),None),WRITE)
     patch=next((int(a) for a in sys.argv if a.isdigit()),None)
@@ -139,3 +205,6 @@ if __name__=='__main__':
     if patch in (None,222):
         mirror_settings()
         template('mirror','Mirror','معمل الضوء',mirror,*options)
+    if patch in (None,223):
+        board_settings()
+        template('board','Board','لوحة فيثاغورس',board,*options)

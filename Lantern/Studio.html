@@ -146,6 +146,12 @@ body:not(.play) #sky .loot{cursor:move}
 .play #sky:has(#mirrorLab){width:min(94vw,112dvh);border-radius:12px}
 .play:has(#mirrorLab) #actions button:disabled{opacity:.5}
 @media(max-height:520px){.play #sky:has(#mirrorLab){width:min(75vw,104dvh);transform:translateY(-2dvh)}}
+#strokeBar{position:absolute;inset:auto 4% 5%;z-index:3;display:flex;align-items:center;gap:1.5%;padding:4px 1.4%;border:1px solid #7bdcbc60;background:#081f25f5;border-radius:12px;direction:rtl;container-type:inline-size}
+#strokeBar button{flex:none;min-height:28px;padding:3px 8px;font-size:clamp(12px,2.4cqw,18px)}
+#strokeBar input{padding:0;min-width:0;flex:1;height:28px;accent-color:#91ead6}
+#strokeBar output{direction:ltr;white-space:nowrap;font-size:clamp(12px,2.4cqw,18px);font-variant-numeric:tabular-nums}
+.play #sky:has(#strokeBar){width:min(94vw,112dvh)}
+@media(max-height:520px){.play #sky:has(#strokeBar){width:min(75vw,104dvh);transform:translateY(-2dvh)}}
 #sky{view-transition-name:stage}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
 ::view-transition-old(stage),::view-transition-new(stage){animation-duration:var(--blend,450ms)}
@@ -9197,6 +9203,27 @@ function libraryGame(){
  const end=view('تمّت الاستعارة','أمين المكتبة ختم بطاقة الاستعارة. افتح الحقيبة عشان تراجع اسم كتابك.',['tick'],[])
  return {name:'مكتبة الحيّ',scenes:[lobby,...sections,...cards,end],gameResults:false}
 }
+function drawingLesson(){
+ const board=lessonImage('<defs><pattern id="squares" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 40V0H40" fill="none" stroke="#9fdbbf" opacity=".18"/></pattern></defs>'+
+  '<rect width="900" height="480" fill="#123b39"/><rect width="900" height="480" fill="url(#squares)"/>'+
+  '<rect x="9" y="9" width="882" height="462" stroke="#cf8754" stroke-width="16" fill="none"/>'+
+  '<g font-size="36" text-anchor="middle" font-family="serif" fill="#fff3c5"><text x="704" y="135">طول الوتر</text>'+
+  '<text x="704" y="221" font-size="45" direction="ltr">3² + 4² = ?²</text>'+
+  '<text x="193" y="224" fill="#94e9d8">٣</text><text x="376" y="383" fill="#ffd47c">٤</text></g>'+
+  '<path d="M598 159H804" stroke="#90c9a6" stroke-width="2"/>')
+ const path=(kind,color,points)=>({kind,color,w:8,points})
+ const paths=[path('line','#ffd47c',[[220,340],[540,340]]),
+  path('line','#94e9d8',[[220,340],[220,100]]),
+  path('pen','#ffffff',[[220,306],[254,306],[254,340]]),
+  path('line','#ff9088',[[220,100],[540,340]])]
+ const start=scene(['الضلع الناقص','راقب الخطوط. الضلعين المتعامدين طولهم ٣ و٤. تفتكر طول الوتر الوردي كام؟',0,[['٥ وحدات',1,2],['٧ وحدات',0,1]]])
+ const hint=scene(['نجمع المربعات','نجمع مربّع ٣ ومربّع ٤، وبعدها ناخد الجذر التربيعي للناتج. جرّب تاني.',0,[['أعيد الرسم',0,0]]])
+ const won=scene(['مثلث ٣، ٤، ٥','٩ + ١٦ = ٢٥. الجذر التربيعي لـ٢٥ هو ٥، وده طول الوتر.',0])
+ const scenes=[start,hint,won]
+ for(const s of scenes)Object.assign(s,{bg:board,paths:structuredClone(paths),hide:true,motion:0})
+ start.strokeGap=1000
+ return {name:'لوحة فيثاغورس',scenes}
+}
 function mirrorLesson(){
  const lab=scene(['المرآة المستوية','حرّك زاوية السقوط لحدّ ما الشعاع المنعكس يوصل للهدف. قيس من العمود المتقطّع.',0,[['سؤال التجربة',0,1]]])
  Object.assign(lab,{mirrorAngle:25,mirrorTarget:45,hide:true,motion:0,bg:lessonImage('<rect width="900" height="480" fill="#0b1d2c"/>')})
@@ -9595,7 +9622,8 @@ const gameGuide=[
  ["مغامرة الشارع • قبل رفع الستار", "من اللعب في المشهد افتح «تجربة قبل رفع الستار». الدبوس الأحمر مكانك، واضغط على اسم مكان متصل بيك بطريق. جرّب السوق ثم ارجع للميدان وامشِ من عند الساعة. عشان تعمل خريطتك، اعمل مشهد لكل محطة وحطّ فيه قرارات للأماكن المجاورة بس. لو غيّرت الطريق حدّث صورة الخريطة ومناطق التفاعل في كل محطة."],
  ["غرفة الهروب • مفاتيح البحّار", "في اللعب في المشهد افتح «تجربة مفاتيح البحّار». اختَر الساعة أو السفينة أو النجمة. اقرأ الدليل ورتّب الرموز من اليسار. ليك ٤ محاولات قبل الرجوع لآخر نقطة حفظ. اختبر الباب بمفتاحين ثم بثلاثة. لتغيير الألغاز عدّل الدليل والحل في قرار كل قفل، وخلي شرط فتح الباب مساوي لعدد الألغاز المختلفة."],
  ["مسرحية آخر فانوس", "من القرارات افتح «اللعب في المشهد» ثم «تجربة آخر فانوس». اختَر مكان الفانوس وكمّل بعد الاستراحة، ثم جرّب الاختيار التاني وشوف اختلاف النهاية. من «القصة» اختَر «افتح الستارة» في بداية كل فصل و«اقفل الستارة» في الاستراحة. اسم المشهد بيتكتب على الستارة. تقدر تغيّر زاوية المسرح من تحكّم أثناء الفصل. لو الجهاز مفعّل تقليل الحركة، الستارة هتتغيّر فورًا."],
- ["معمل الضوء • انعكاس على مرآة مستوية", "افتح «تجربة معمل الضوء» من اللعب في المشهد. حرّك الشريط أو استخدم الأسهم. قارن الزاويتين مع العمود، وجرّب صفر عشان تشوف الضوء بيرجع على نفس الخط. لما توصل للهدف هيتاح سؤال التجربة. عشان تحدّد تدريب مختلف غيّر زاوية البداية والهدف من القرارات في مشهد المرآة واحفظ نسخة."]
+ ["معمل الضوء • انعكاس على مرآة مستوية", "افتح «تجربة معمل الضوء» من اللعب في المشهد. حرّك الشريط أو استخدم الأسهم. قارن الزاويتين مع العمود، وجرّب صفر عشان تشوف الضوء بيرجع على نفس الخط. لما توصل للهدف هيتاح سؤال التجربة. عشان تحدّد تدريب مختلف غيّر زاوية البداية والهدف من القرارات في مشهد المرآة واحفظ نسخة."],
+ ["لوحة فيثاغورس • توقيت الرسم", "من اللعب في المشهد اختَر «تجربة لوحة فيثاغورس». في العرض حرّك شريط الوقت أو اضغط إيقاف ثم كمّل أو أعد الرسم. عشان تعمل لوحتك، افتح «المكان» ثم «ارسم الديكور بنفسك». ارسم بالترتيب، وافتح «توقيت الرسم» واضبط الفاصل. اختَر ضربة لو عايز تأخير مختلف قبلها. اختيار «عرض الرسم كاملًا» يلغي التدرّج من غير ما يمسح الخطوط."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9659,7 +9687,8 @@ function gamePanel(p,s){
    ['street','قبل رفع الستار',streetGame],
    ['escape','مفاتيح البحّار',escapeGame],
    ['theatre','آخر فانوس',twoActPlay],
-   ['mirror','معمل الضوء',mirrorLesson]
+   ['mirror','معمل الضوء',mirrorLesson],
+   ['board','لوحة فيثاغورس',drawingLesson]
   ]){
    const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
    demo.id=id+'Demo'
@@ -9950,6 +9979,7 @@ function actCurtain(s){
  if(s.curtain==='closed')el('b',curtain,s.name)
 }
 function draw(){
+ stopStrokes?.();stopStrokes=null
  $('gamePuzzle')?.remove()
  $('roundSheet')?.remove()
  closeController()
@@ -10839,7 +10869,7 @@ function splitDraft(text){
  }
  return drafts
 }
-const placeFields=[...Object.keys(worlds).map(k=>'items_'+k),'fish','spatial','camera','lighting','furniture','pan','layers','fit','theme','world','param','bg','useArt','paths','rig','spot','close','noProps','classic','castScale']
+const placeFields=[...Object.keys(worlds).map(k=>'items_'+k),'fish','spatial','camera','lighting','furniture','pan','layers','fit','theme','world','param','bg','useArt','paths','strokeGap','rig','spot','close','noProps','classic','castScale']
 function setName(name){
  return name.toLowerCase().normalize('NFKC').replace(/[\u064B-\u065F\u0670ـ]/g,'')
   .replace(/[آأإ]/g,'ا').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
@@ -12351,7 +12381,71 @@ function modeInit(){let v='guided';try{if(!practice)v=localStorage.getItem('lant
 /*/author*/
 let brush='',ink='#ffbe68',pen=6,snap=false
 function validDrawing(paths){
- return paths==null||Array.isArray(paths)&&paths.every(path=>path&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&inRange(p[0],0,900)&&inRange(p[1],0,480)))
+ return paths==null||Array.isArray(paths)&&paths.every(path=>path&&allowed(path.waitMs,[0,500,1000,2000,3000,5000])&&/^#[a-f0-9]{6}$/i.test(path.color)&&['line','rect','pen','polygon'].includes(path.kind)&&Number.isFinite(path.w)&&path.w>0&&path.w<=48&&Array.isArray(path.points)&&path.points.length>=2&&path.points.every(p=>Array.isArray(p)&&p.length===2&&inRange(p[0],0,900)&&inRange(p[1],0,480)))
+}
+// A delay belongs to the stroke, so reordering or copying a set keeps its rhythm.
+function strokeTimes(s){
+ let at=0
+ return (s.paths||[]).map((path,i)=>at+=path.waitMs??(i?s.strokeGap:0))
+}
+let stopStrokes
+function strokeTransport(s,paint){
+ const times=strokeTimes(s),duration=times.at(-1)
+ if(!duration){paint();return}
+ const dock=el('div',$('sky'))
+ dock.id='strokeBar'
+ const pause=el('button',dock,'إيقاف')
+ pause.id='strokePause'
+ const clock=el('input',dock)
+ clock.id='strokeSeek';clock.type='range';clock.dir='ltr';clock.min=0;clock.max=duration;clock.step=1
+ clock.setAttribute('aria-label','توقيت رسم اللوحة بالمللي ثانية')
+ const status=el('output',dock)
+ status.id='strokeCount'
+ const replay=el('button',dock,'من الأول')
+ replay.id='strokeReplay'
+ let timer=0,start=0,shown=-1,elapsed=0,running=false
+ function show(ms){
+  elapsed=Math.min(duration,Math.max(0,Math.floor(ms)))
+  clock.value=elapsed
+  let lo=0,hi=times.length
+  while(lo<hi){
+   const mid=(lo+hi)>>1
+   if(times[mid]<=elapsed)lo=mid+1
+   else hi=mid
+  }
+  if(lo!==shown){
+   shown=lo
+   paint(shown)
+   status.textContent=shown+' / '+times.length
+   clock.setAttribute('aria-valuetext','الضربة '+shown+' من '+times.length)
+  }
+ }
+ function hold(){
+  running=false
+  cancelAnimationFrame(timer)
+  pause.disabled=elapsed===duration
+  pause.textContent=pause.disabled?'انتهى':'كمّل'
+ }
+ function tick(){
+  if(!running||!dock.isConnected||s!==current())return
+  show(performance.now()-start)
+  if(elapsed>=duration)hold()
+  else timer=requestAnimationFrame(tick)
+ }
+ function run(at){
+  cancelAnimationFrame(timer)
+  running=true
+  start=performance.now()-at
+  pause.disabled=false
+  pause.textContent='إيقاف'
+  show(at)
+  timer=requestAnimationFrame(tick)
+ }
+ pause.onclick=()=>running?hold():run(elapsed)
+ clock.oninput=()=>{show(+clock.value);hold()}
+ replay.onclick=()=>run(0)
+ stopStrokes=hold
+ run(0)
 }
 function painting(s){
  const active=!playing&&tab===1&&brush
@@ -12359,13 +12453,14 @@ function painting(s){
  const canvas=el('canvas',$('sky'));canvas.width=1800;canvas.height=960;canvas.id='painting'
  const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.lineJoin='round';ctx.lineCap='round'
  let path=null
- function paint(){
+ function paint(count){
   ctx.clearRect(0,0,900,480)
   if(active&&snap){
    ctx.fillStyle='#ffffff72'
    for(let x=0;x<=900;x+=30)for(let y=0;y<=480;y+=30)ctx.fillRect(x,y,2,2)
   }
-  for(const p of [...s.paths||[],...path?[path]:[]]){
+  const strokes=count==null?s.paths||[]:s.paths.slice(0,count)
+  for(const p of path?[...strokes,path]:strokes){
    ctx.strokeStyle=ctx.fillStyle=p.color;ctx.lineWidth=p.w;ctx.beginPath()
    const [x,y]=p.points[0],[u,v]=p.points.at(-1)
    if(p.kind==='rect')ctx.fillRect(x,y,u-x,v-y)
@@ -12376,7 +12471,8 @@ function painting(s){
    }
   }
  }
- paint()
+ if(playing&&s.strokeGap)strokeTransport(s,paint)
+ else paint()
  if(!active)return
  canvas.className='drawing'
  const point=e=>{
@@ -12394,11 +12490,52 @@ function painting(s){
  }
  canvas.onpointerup=e=>{
   if(!path||!canvas.hasPointerCapture(e.pointerId))return
-  canvas.onpointermove(e);(s.paths??=[]).push(path);path=null;persist();paint()
+  canvas.onpointermove(e);(s.paths??=[]).push(path);path=null;persist();paint();$('strokeSettings')?.refresh()
  }
  canvas.onpointercancel=()=>{path=null;paint()}
 }
 /*author*/
+function strokeOptions(box,s){
+ const time=el('details',box)
+ time.id='strokeSettings'
+ el('summary',time,'لوحة شرح • توقيت الرسم')
+ const gap=el('select',el('label',time,'الفاصل بين الضربات'))
+ gap.id='strokeGap'
+ for(const [value,title] of [[0,'عرض الرسم كاملًا'],[500,'نصف ثانية'],[1000,'ثانية'],[1500,'ثانية ونصف'],[2000,'ثانيتان'],[3000,'٣ ثوانٍ']])gap.add(new Option(title,value))
+ gap.value=s.strokeGap||0
+ const list=el('div',time)
+ function refresh(){
+  list.replaceChildren()
+  if(!s.strokeGap)return
+  el('small',list,'العرض بيبدأ بالضربة الأولى. لتأخير ضربة اختَر رقمها وحدّد مدة الانتظار قبلها. راجع النتيجة من معاينة المشهد.')
+  if(!s.paths?.length)return
+  const index=el('select',el('label',list,'رقم الضربة'))
+  index.id='strokeIndex'
+  s.paths.forEach((_,i)=>index.add(new Option(String(i+1),i)))
+  const wait=el('select',el('label',list,'انتظار قبل الضربة'))
+  wait.id='strokeWait'
+  for(const [value,title] of [['','تلقائي'],[0,'فورًا'],[500,'نصف ثانية'],[1000,'ثانية'],[2000,'ثانيتان'],[3000,'٣ ثوانٍ'],[5000,'٥ ثوانٍ']])wait.add(new Option(title,value))
+  const note=el('small',list)
+  index.onchange=()=>{
+   wait.value=s.paths[+index.value].waitMs??''
+   note.textContent='تظهر عند '+(strokeTimes(s)[+index.value]/1000).toLocaleString('ar-EG')+' ث'
+  }
+  index.onchange()
+  wait.onchange=()=>{
+   const path=s.paths[+index.value]
+   if(wait.value==='')delete path.waitMs
+   else path.waitMs=+wait.value
+   persist();index.onchange()
+  }
+ }
+ gap.onchange=()=>{
+  if(+gap.value)s.strokeGap=+gap.value
+  else delete s.strokeGap
+  persist();refresh()
+ }
+ time.refresh=refresh
+ refresh()
+}
 function brushes(p,s,button){
  const box=el('details',p);box.open=!!brush;box.id='artTools';el('summary',box,'✎ ارسم الديكور بنفسك')
  el('small',box,'اختَر أداة واسحب فوق المكان. الشكل الحر يقفل المسار عند رفع إصبعك. اضغط إنهاء لتحريك الممثل.')
@@ -12409,7 +12546,8 @@ function brushes(p,s,button){
   b.onclick=()=>{brush=id;draw();edit();if(id&&innerWidth<=850){panel(false);$('sky').scrollIntoView({block:'center'})}}
  }
  const grid=el('button',box,'شبكة ٣٠');grid.className=snap?'on':'';grid.onclick=()=>{snap=!snap;draw();grid.className=snap?'on':''}
- const undo=el('button',box,'تراجع');undo.id='undoArt';undo.onclick=()=>{s.paths?.pop();persist();draw()}
+ const undo=el('button',box,'تراجع');undo.id='undoArt';undo.onclick=()=>{s.paths?.pop();persist();draw();$('strokeSettings')?.refresh()}
+ strokeOptions(box,s)
 }
 
 function savedSets(p,s){
@@ -13459,7 +13597,7 @@ function validSet(s){
   if(typeof light!=='object'||Array.isArray(light)||(light.gel!=null&&!hexColor(light.gel)))return false
   if(!Object.entries(limits).every(([k,r])=>light[k]==null||inRange(light[k],...r)))return false
  }
- return [0,1,2].includes(s.theme)&&mediaValue(s.bg,'image')&&layerValid(s.layers)&&validDrawing(s.paths)&&
+ return [0,1,2].includes(s.theme)&&mediaValue(s.bg,'image')&&layerValid(s.layers)&&validDrawing(s.paths)&&allowed(s.strokeGap,[500,1000,1500,2000,3000])&&
   (s.world==null||typeof s.world==='string')&&allowed(s.fit,[0,1])&&allowed(s.rig,[0,1,2,3])&&
   optionalPercent(s.param)&&optionalPercent(s.pan)&&flags(s,['spatial','spot','useArt','noProps','close','classic'])&&
   (s.camera==null||validView(s.camera))&&validShots(s.shots)&&
