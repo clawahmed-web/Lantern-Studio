@@ -43,6 +43,35 @@ def museum(p):
     assert p.evaluate('idx===4&&total===3')
 
 
+def classroom(p):
+    def answer(index,expected,clue,points,zone=True):
+        if zone:
+            p.locator('.zone').nth(index).click()
+        else:
+            choose(p,index)
+        picture(p)
+        assert p.evaluate('[idx,total]')==[expected,points]
+        assert clue in p.inner_text('#dialog')
+    picture(p)
+    assert p.evaluate("current().hero.startsWith('data:image/svg+xml')&&!current().hide")
+    for index,clue in [(0,'قطعتين'),(2,'الخضرا')]:
+        answer(index,index//2+1,clue,0)
+        choose(p)
+        assert p.evaluate('idx===0&&total===0')
+    answer(1,3,'نصّين',1,False)
+    for index,clue in [(1,'الكبيرة'),(2,'نص اللوح')]:
+        answer(index,index+3,clue,1)
+        choose(p)
+        assert p.evaluate('idx===3&&total===1')
+    answer(0,6,'قطعتين',2)
+    p.click('#roundOpen')
+    assert p.inner_text('#roundScore')=='٢'
+    p.click('#roundReplay')
+    assert p.evaluate('idx===0&&total===0')
+    answer(1,3,'نصّين',1)
+    answer(0,6,'قطعتين',2,False)
+
+
 def download(page,frame,command):
     with page.expect_download() as ready:
         frame.evaluate(command)
@@ -88,7 +117,7 @@ def template(button,name,title,test,apk=None,write=False):
         test(f)
         f.evaluate('play(false)')
         html=download(p,f,'exportStory()')
-        assert b'function museumGame' not in html
+        assert b'function museumGame' not in html and b'function classroomGame' not in html
         p.click('#exitPractice')
         assert p.evaluate('JSON.stringify(project)')==original
         p.goto('about:blank')
@@ -111,3 +140,4 @@ def template(button,name,title,test,apk=None,write=False):
 if __name__=='__main__':
     options=(next((a for a in sys.argv if a.endswith('.apk')),None),'--write' in sys.argv)
     template('museum','Museum','متحف الضوء',museum,*options)
+    template('class','Classroom','فصل الكسور',classroom,*options)
