@@ -145,6 +145,33 @@ def test_glossary():
     print('PASS glossary • save, update, delete, plain text, validation and timed scenes',flush=True)
 
 
+def library(p):
+    picture(p)
+    assert p.evaluate('idx===0')
+    for shelf,names in enumerate([['خيط من ضوء','رسائل النجوم'],['قطار الواحة','مدينة الماء']]):
+        p.locator('.zone').nth(shelf).click()
+        for book_index,name in enumerate(names):
+            assert p.locator('#actions button').all_text_contents()==names+['كل الرفوف']
+            assert p.locator('.zone').all_text_contents()==names
+            assert p.evaluate('idx')==shelf+1
+            if book_index:
+                choose(p,book_index)
+            else:
+                p.locator('.zone').first.click()
+            picture(p)
+            assert p.evaluate('current().name')==name
+            assert 'مقتطف' in p.inner_text('#dialog')
+            choose(p,1)
+        choose(p,2)
+        assert p.evaluate('idx===0')
+        choose(p,shelf)
+        choose(p,1)
+        choose(p,0)
+        assert p.evaluate('!current().choices.length&&bag.size===1&&bag.has('+repr(names[1])+')')
+        p.evaluate('start()')
+        assert p.evaluate('idx===0&&bag.size===0')
+
+
 def download(page,frame,command):
     with page.expect_download() as ready:
         frame.evaluate(command)
@@ -190,7 +217,7 @@ def template(button,name,title,test,apk=None,write=False):
         test(f)
         f.evaluate('play(false)')
         html=download(p,f,'exportStory()')
-        for helper in [b'museumGame',b'classroomGame',b'livingBook',b'glossaryPanel']:
+        for helper in [b'museumGame',b'classroomGame',b'livingBook',b'glossaryPanel',b'libraryGame']:
             assert b'function '+helper not in html
         p.click('#exitPractice')
         assert p.evaluate('JSON.stringify(project)')==original
@@ -217,3 +244,4 @@ if __name__=='__main__':
     template('class','Classroom','فصل الكسور',classroom,*options)
     test_glossary()
     template('book','Book','رسالة من البحر',book,*options)
+    template('library','Library','مكتبة الحيّ',library,*options)
