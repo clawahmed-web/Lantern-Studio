@@ -7750,7 +7750,8 @@ function rigOverlay(img,owner){
 /*author*/
 const poseGuide=[
  ['تحديد المفاصل','من «المكان» افتح شخصية مصوّرة واختر «مفاصل الصورة». استخدم صورة أمامية كاملة بخلفية شفافة. قدّر النقاط ثم راجعها. اختَر اسم المفصل واضغط مكانه أو اسحب النقطة. اللون الذهبي تقدير، والفيروزي تعديل منك. لا تظهر النقاط للجمهور إلا عند تفعيل العرض المسطّح للمفاصل.'],
- ['تنعيم اليدين','انسخ الوضع مرتين وحرّك اليد في كل إطار. اضبط الزمن وجرّب تنعيمًا بين صفر و١٠٠ ثم عاين. تُحفظ القياسات الأصلية. تظل البداية والنهاية ثابتتين وتبقى النقطة الغائبة فارغة. فعّل إظهار المفاصل ثم شغّل القصة على مكان مسطّح.']
+ ['تنعيم اليدين','انسخ الوضع مرتين وحرّك اليد في كل إطار. اضبط الزمن وجرّب تنعيمًا بين صفر و١٠٠ ثم عاين. تُحفظ القياسات الأصلية. تظل البداية والنهاية ثابتتين وتبقى النقطة الغائبة فارغة. فعّل إظهار المفاصل ثم شغّل القصة على مكان مسطّح.'],
+ ['نقل حركة طرف','سجّل حركة للشخصية الأولى واعتمدها. حدّد المفاصل على الثانية، ثم اختر «انقل حركة من شخصية». جرّب طرفًا أو أكثر. ستُستبدل إطارات الهدف عند الاعتماد، وتُحفظ أطوال أطرافه كما قِستها في الإطار الحالي. عاين وتراجع قبل الحفظ.']
 ]
 // Sample several neighbouring rows of an upright alpha silhouette. A side
 // joint needs a distinct limb run. Ambiguous rows never create a point.
@@ -7814,6 +7815,41 @@ function jointButton(parent,owner,key){
    if(open.isConnected)jointSheet(owner,img)
   }catch{$('msg').textContent='تعذّر فتح صورة المفاصل.'}
  }
+}
+// Direction is measured in image space, then scaled independently for each
+// target bone. Never clamp an endpoint, since doing so changes the length.
+function transferRig(source,target,base,chains){
+ const dist=(p,q,ratio)=>Math.hypot((q.x-p.x)*ratio,q.y-p.y)
+ if(!validRig(source)||!validRig(target)||!validJoints(base))throw Error('راجع قياسات الهيكلين.')
+ for(const start of chains){
+  for(let j=start;j<start+2;j++){
+   if(!base[j]||!base[j+1]||dist(base[j],base[j+1],target.aspect)<1e-5)
+    throw Error('حدّد مفاصل الطرف على الصورة الحالية أولًا.')
+  }
+ }
+ let complete=0
+ const frames=source.frames.map((_,i)=>{
+  const frame=filteredPose(source,i)
+  const result=structuredClone(base)
+  for(const start of chains){
+   for(let j=start;j<start+2;j++){
+    const a=frame[j],b=frame[j+1],anchor=result[j]
+    if(!anchor||!a||!b||dist(a,b,source.aspect)<1e-5){
+     result[j+1]=null
+     continue
+    }
+    const ratio=dist(base[j],base[j+1],target.aspect)/dist(a,b,source.aspect)
+    const x=anchor.x+(b.x-a.x)*ratio*source.aspect/target.aspect
+    const y=anchor.y+(b.y-a.y)*ratio
+    if(!inRange(x,0,1)||!inRange(y,0,1))throw Error('الحركة تخرج من حدود الصورة. اختر طرفًا آخر أو وسّع المساحة حول الشخصية.')
+    result[j+1]={x,y,score:Math.min(a.score,b.score,base[j+1].score)}
+    if(j===start+1)complete++
+   }
+  }
+  return result
+ })
+ if(!complete)throw Error('لم نجد طرفًا كامل القياس في المصدر.')
+ return {...target,frames,gap:source.gap||500,smooth:0}
 }
 function jointSheet(owner,img){
  const dialog=el('dialog',document.body);dialog.id='jointSheet'
@@ -7884,6 +7920,29 @@ function jointSheet(owner,img){
   }
   anim=requestAnimationFrame(step)
  }
+ const sources=[{item:current(),name:'الشخصية الأساسية'},...(current().cast||[]).map(a=>({item:a,name:a.name}))]
+  .filter(v=>v.item!==owner&&v.item.rigging?.frames.length>1)
+ const transfer=el('details',controls)
+ transfer.id='transferRig'
+ el('summary',transfer,'انقل حركة من شخصية')
+ el('small',transfer,poseGuide[2][1])
+ if(sources.length){
+  const src=el('select',el('label',transfer,'مصدر الحركة'))
+  src.id='rigFrom';sources.forEach(({name},i)=>src.add(new Option(name,i)))
+  const group=el('select',el('label',transfer,'الأطراف المنقولة'))
+  group.id='rigPart'
+  for(const [label,id] of [['ذراع يسار الصورة','1'],['ذراع يمين الصورة','4'],['الذراعان','1 4'],['الساقان','7 10'],['الأطراف الأربعة','1 4 7 10']])group.add(new Option(label,id))
+  const apply=el('button',transfer,'جرّب على هذا الإطار');apply.id='rigTrial'
+  const report=el('small',transfer);report.role='status';report.id='rigReport'
+  apply.onclick=()=>{
+   try{
+    const source=sources[+src.value].item.rigging
+    const result=transferRig(source,rig,frame(),group.value.split(' ').map(Number))
+    remember();rig=result;cursor=0;update()
+    report.textContent='نُقلت '+rig.frames.length+' وضعيات للتجربة. عاين أو تراجع قبل الاعتماد.'
+   }catch(e){report.textContent=e.message}
+  }
+ }else el('p',transfer,'سجّل إطارين على الأقل لشخصية ثانية في المشهد ثم افتح هذه النافذة من جديد.')
  el('small',controls,poseGuide[1][1])
  const history=[]
  function remember(){
