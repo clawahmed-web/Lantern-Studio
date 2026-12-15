@@ -20,10 +20,27 @@ def packaged(file):
         assert assets[path.name] == path.read_bytes()
     return assets
 
+def about(p, phone=False):
+    p.click('#aboutOpen')
+    panel = p.get_by_role('dialog', name='عن التطبيق', exact=True)
+    credit = panel.locator('.credit')
+    assert credit.is_visible() and credit.inner_text() == 'An Abo Rawya App'
+    assert credit.evaluate("node=>getComputedStyle(node).direction==='ltr' && node.scrollWidth<=node.clientWidth")
+    assert panel.evaluate('node=>node.scrollWidth<=node.clientWidth')
+    panel.get_by_role('button', name='إغلاق').click()
+    assert p.is_hidden('#aboutApp')
+    p.click('#aboutOpen')
+    if phone:
+        assert p.evaluate('leaveStage()')
+    else:
+        p.keyboard.press('Escape')
+    assert p.is_hidden('#aboutApp')
+
 def run(apk):
     assets = packaged(apk)
     reference = json.loads(payload(assets['Story.html'].decode()))
     with editor() as (p, _):
+        about(p)
         p.evaluate('openTab(4)')
         p.click('#phoneHelp summary')
         guide = p.evaluate('phoneGuide')
@@ -34,6 +51,7 @@ def run(apk):
         saved = Path(d.value.path()).read_bytes()
         html = player(p)
         assert 'phoneHelp' not in html
+        assert 'An Abo Rawya App' not in html and 'aboutApp' not in html
         p.locator('#actions button').first.click()
         assert p.evaluate('idx===1 && total===2')
         p.set_viewport_size({'width':360, 'height':720})
@@ -49,6 +67,7 @@ def run(apk):
         assert p.inner_text('#title') == reference['name']
         assert p.inner_text('#intro') == reference['scenes'][0]['text'][:240]
         assert p.evaluate("book.scenes.length===7 && document.body.scrollWidth<=innerWidth")
+        about(p, phone=True)
         assert p.evaluate('lessons') == guide
         p.click('#help summary')
         assert guide[-1][1] in p.inner_text('#guide')
