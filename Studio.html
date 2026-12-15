@@ -8576,6 +8576,11 @@ function appMakerPanel(parent){
  const message=el('p',panel);message.id='appMessage';message.setAttribute('role','status')
  const apply=el('button',panel,'حفظ الإعدادات');apply.id='appApply'
  const revert=el('button',panel,'إلغاء التعديل');revert.id='appRevert'
+ const permissions=el('details',panel);permissions.id='appPermissions'
+ el('summary',permissions,'الأذونات المتوقعة • صفر')
+ el('p',permissions,'العرض يعمل من ملفات داخل التطبيق. لا يحتاج إلى الشبكة أو الكاميرا أو الميكروفون أو قراءة ملفات هاتفك.')
+ if(project.scenes.some(s=>s.sound||s.music))el('p',permissions,'التسجيلات المضمّنة للتشغيل فقط. لا يحتاج تشغيلها إلى إذن التسجيل.')
+ el('small',permissions,'الربط يخص قارئ فانوس فقط. بعد البناء افحص ملف APK باستخدام android_permissions.py للتأكد من النتيجة الفعلية.')
  const full=el('button',panel,'تنزيل القصة للتطبيق');full.id='appStory'
  el('small',panel,'يشمل كل الفروع وصورها وتسجيلاتها. احتفظ بملف LanternStory.json محليًا.')
  const save=el('button',panel,'تنزيل الإعدادات فقط');save.id='appSave'
@@ -8628,7 +8633,8 @@ const androidBuildGuide=[
  ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.'],
  ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.'],
  ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.'],
- ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.']
+ ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.'],
+ ['مراجعة أذونات التطبيق','من «تطبيق مستقل للقصة» راجع الأذونات المتوقعة. بعد البناء شغّل python -B android_permissions.py --config LanternStory.json --apk story.apk بمسار ملفك. توقّف عند أي إذن زائد وراجع البيان المدمج.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)

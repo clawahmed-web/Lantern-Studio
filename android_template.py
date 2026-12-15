@@ -1,5 +1,6 @@
 """Stage only the single-story Android player in a fresh build directory."""
 from contextlib import contextmanager
+from android_permissions import audit_manifest
 import argparse
 import base64
 import io
@@ -178,6 +179,7 @@ def stage_player(source=TEMPLATE, *, config=None):
             dest.write_bytes(item.read_bytes())
         if config is not None:
             configure(work, config)
+        audit_manifest(work/'app/src/main/AndroidManifest.xml')
         yield work
 
 
