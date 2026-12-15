@@ -23,8 +23,8 @@ RESERVED = set('abstract actual as assert boolean break byte case catch char cla
 
 def validate_config(config):
     if (not isinstance(config, dict) or config.get('format') != 'LanternAndroid/1'
-            or 'applicationId' not in config or set(config) - {'format', 'applicationId', 'label', 'icon'}):
-        raise ValueError('Expected a LanternApp.json file exported by the editor')
+            or 'applicationId' not in config or set(config) - {'format', 'applicationId', 'label', 'icon', 'story'}):
+        raise ValueError('Expected a LanternStory.json or LanternApp.json file exported by the editor')
     if 'label' in config:
         label = config['label']
         if (not isinstance(label, str) or not label or label.strip()!=label
@@ -97,9 +97,62 @@ def output_files(config):
             yield f'app/src/main/res/mipmap-{density}/lantern_player.png'
 
 
+def validate_story(story):
+    """Accept a v3 audience payload, never a source project or supplied HTML."""
+    allowed = {'name','scenes','schemaVersion','gameResults','findEndings','manualOnly'}
+    if (not isinstance(story, dict) or set(story) - allowed or story.get('schemaVersion') != 3
+            or not isinstance(story.get('name'),str) or not isinstance(story.get('scenes'),list)
+            or not story['scenes']):
+        raise ValueError('Expected a version 3 audience story')
+    ids = set()
+    for scene in story['scenes']:
+        key = scene.get('sceneId') if isinstance(scene,dict) else None
+        if not isinstance(key,str) or not re.fullmatch('[a-zA-Z0-9_-]{1,80}',key) or key in ids:
+            raise ValueError('Invalid or duplicate scene ID')
+        ids.add(key)
+    for scene in story['scenes']:
+        choices=scene.get('choices')
+        if not isinstance(choices,list):
+            raise ValueError('Missing decisions')
+        for choice in choices:
+            if (not isinstance(choice,list) or len(choice) not in (3,5)
+                    or any(not isinstance(target,str) or target not in ids for target in choice[2::2])):
+                raise ValueError('Missing destination')
+        for key in ('sound','music','bg','hero'):
+            value=scene.get(key,'')
+            prefix='data:audio/' if key in ('sound','music') else 'data:image/'
+            if not isinstance(value,str) or (value and not value.startswith(prefix)):
+                raise ValueError('Missing embedded scene media')
+        if 'cutSource' in scene:
+            raise ValueError('Unexpected author media')
+        for group in ('cast','layers'):
+            items=scene.get(group) or []
+            if not isinstance(items,list):
+                raise ValueError('Invalid media list')
+            for item in items:
+                if (not isinstance(item,dict) or 'cutSource' in item or not isinstance(item.get('src'),str)
+                        or not item['src'].startswith('data:image/')):
+                    raise ValueError('Missing image in story')
+
+
+def write_story(work, story):
+    from build_story import audience_source
+    validate_story(story)
+    source = audience_source((ROOT/'Studio.html').read_text(encoding='utf-8'))
+    marker = '<script type="application/json" id="payload">'
+    if source.count(marker+'null</script>') != 1:
+        raise ValueError('Unexpected player source')
+    data = json.dumps(story,ensure_ascii=False,allow_nan=False,separators=(',',':'))
+    data = re.sub(r'[<>&\u2028\u2029]',lambda m:f'\\u{ord(m[0]):04x}',data)
+    html = source.replace(marker+'null</script>',marker+data+'</script>')
+    (work/PLAYER).write_bytes(html.encode('utf-8'))
+
+
 def configure(work, config):
     validate_config(config)
     write_brand(work, config)
+    if 'story' in config:
+        write_story(work, config['story'])
     gradle = work/'app/build.gradle.kts'
     text = gradle.read_text(encoding='utf-8')
     original = 'applicationId = "studio.lantern.player"'
@@ -152,7 +205,7 @@ def export_template(output, *, config=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, help='LanternApp.json from the editor')
+    parser.add_argument('--config', type=Path, help='LanternStory.json or LanternApp.json from the editor')
     args = parser.parse_args()
     try:
         config = None
