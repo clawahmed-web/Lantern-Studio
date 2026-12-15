@@ -45,8 +45,14 @@ def identity(ip):
     return ctx, cert.fingerprint(hashes.SHA256()).hex()
 
 
+GRANTS = {'view': ('view',), 'control': ('view','control'), 'media': ('view','media')}
+
+
 class Meeting:
-    def __init__(self, owner):
+    def __init__(self, owner, scope='view'):
+        if not isinstance(scope,str) or scope not in GRANTS:
+            raise Refused()
+        self.scope = scope
         self.owner = owner
         self.invite = secrets.token_hex(16)
         self.guest = None
@@ -94,17 +100,24 @@ class Meeting:
                 self.close()
                 return {'state':'closed'}
             if action == 'confirm':
-                if not same(data.get('code'), self.code):
+                if not same(data.get('code'), self.code) or data.get('scope') != self.scope:
                     self.close()
                     raise Refused()
                 self.accepted.add(role)
+            elif action == 'check':
+                if not self.paired or role != 'phone':
+                    raise Refused()
+                return {'allowed':self.allows(data.get('operation'))}
             elif action not in ('join','status'):
                 raise Refused()
             if self.guest is None:
                 return {'state':'waiting'}
             if self.paired:
-                return {'state':'paired'}
-            return {'state':'compare', 'code':self.code, 'approved':role in self.accepted}
+                return {'state':'paired','scope':self.scope}
+            return {'state':'compare', 'code':self.code, 'approved':role in self.accepted,'scope':self.scope}
+
+    def allows(self, operation):
+        return self.paired and not self.expired() and operation in GRANTS[self.scope]
 
 
 class PeerHandler(BaseRequestHandler):
@@ -133,9 +146,9 @@ class LocalPeer(ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, ip, owner):
+    def __init__(self, ip, owner, scope):
         self.ctx, self.pin = identity(ip)
-        self.meeting = Meeting(owner)
+        self.meeting = Meeting(owner,scope)
         self.slots = BoundedSemaphore(8)
         super().__init__((ip,3216),PeerHandler)
         self.timeout = .25
@@ -172,7 +185,7 @@ class Pairing:
             self.thread.join(1)
             self.peer = None
 
-    def start(self, ip, owner):
+    def start(self, ip, owner, scope):
         with self.guard:
             if not isinstance(owner,str) or not re.fullmatch('[0-9a-f]{64}',owner):
                 raise Refused()
@@ -180,7 +193,7 @@ class Pairing:
                 if not self.peer.meeting.expired() and not same(owner,self.peer.meeting.owner):
                     raise Refused()
                 self.stop()
-            peer = self.peer = LocalPeer(ip,owner)
+            peer = self.peer = LocalPeer(ip,owner,scope)
             self.thread = Thread(target=peer.listen,daemon=True)
             self.thread.start()
             return {'invitation':f'F2:{ip}:{peer.meeting.expires}:{peer.meeting.invite}:{peer.pin}'}

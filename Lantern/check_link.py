@@ -48,6 +48,26 @@ def policy():
     m.seen -= 31
     denied(m, 'computer', token=owner, action='status')
 
+def permissions():
+    for scope in ('view','control','media'):
+        m = Meeting('a'*64,scope)
+        def phone(action, **values):
+            return m.request('phone', dict(token='b'*64,action=action,**values))
+        phone('join', invite=m.invite, scope='control')
+        assert not m.allows('view')
+        denied(m,'phone',token='b'*64,action='check',operation='view')
+        phone('confirm', code=m.code, scope=scope)
+        m.request('computer', dict(token=m.owner,action='confirm',code=m.code,scope=scope))
+        for operation in ('view','control','media','edit','delete'):
+            answer = phone('check', scope='control', operation=operation)
+            assert answer['allowed'] == (operation in ('view',scope))
+        phone('close')
+        assert not m.allows('view')
+    m = Meeting('a'*64)
+    m.request('phone',dict(token='b'*64,action='join',invite=m.invite))
+    denied(m,'phone',token='b'*64,action='confirm',code=m.code,scope='media')
+    assert m.closed
+
 def install_phone(p, assets, wire):
     phone = p.context.browser.new_page()
     phone.set_viewport_size({'width':390, 'height':844})
@@ -83,6 +103,8 @@ def exercise(p, server, assets):
     p.click('#openPair')
     p.click('#pairSwitch')
     p.fill('#pairIP', IP)
+    assert p.input_value('#pairScope')=='view'
+    p.select_option('#pairScope','media')
     p.click('#pairMake')
     p.wait_for_selector('#pairCode')
     text = p.input_value('#pairCode')
@@ -110,6 +132,8 @@ def exercise(p, server, assets):
         phone.click('#pairConnect')
         for page in (p,phone):
             page.wait_for_selector('#pairDigits')
+            assert 'إرسال وسائط' in page.inner_text('#pairGrant')
+        assert p.is_disabled('#pairScope')
         code = p.inner_text('#pairDigits')
         assert code == phone.inner_text('#pairDigits') and len(code)==6
         assert wire(dict(ip=IP, pin=peer.pin, request=attempt)).get('error')=='refused'
@@ -120,9 +144,13 @@ def exercise(p, server, assets):
         for page in (p,phone):
             page.wait_for_selector('#pairEnd')
         assert meeting.paired
+        phone.click('#pairCheck')
+        phone.wait_for_function("document.querySelector('#pairLimits').textContent.includes('التحكّم ✕')")
+        assert 'إرسال الوسائط ✓' in phone.inner_text('#pairLimits')
         phone.click('#pairEnd')
         p.wait_for_selector('#pairEnd', state='detached')
         assert meeting.closed and not meeting.paired
+        assert p.is_enabled('#pairScope')
         phone.close()
     p.click('#pairClose')
     assert before == p.evaluate('JSON.stringify(project)')
@@ -133,6 +161,7 @@ def exercise(p, server, assets):
 
 def run(apk):
     policy()
+    permissions()
     assets = packaged(apk)
     with patch.object(LocalPeer,'server_bind',loopback), local_server(rows=lambda:[('WiFi',IP)]) as server:
         thread = Thread(target=server.serve_forever, daemon=True)

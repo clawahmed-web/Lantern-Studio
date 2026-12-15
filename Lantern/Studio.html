@@ -5126,6 +5126,16 @@ function openNarrator(again=speak){
 // BEGIN LOCAL PAIR
 // The host talks only to its own loopback editor. The reader uses a private native port.
 class LanternLink {
+ static scopes = {view:'مشاهدة فقط',control:'مشاهدة وتحكّم بالعرض',media:'مشاهدة وإرسال وسائط'}
+ static scopePicker(make) {
+  const field=document.createElement('label')
+  field.textContent='صلاحية الهاتف لهذه الدعوة'
+  const list=document.createElement('select')
+  list.id='pairScope'
+  for(const [key,name] of Object.entries(this.scopes))list.add(new Option(name,key))
+  field.append(list)
+  make.before(field)
+ }
  static pending = new Map()
  static next = 0
  static token() {
@@ -5156,7 +5166,9 @@ class LanternLink {
   ui.starting=token
   ui.node('pairNotice').textContent='جارٍ تجهيز دعوة على العنوان المختار…'
   try {
-   const result=await this.desktop({action:'start',token,ip})
+   const picker=ui.node('pairScope')
+   picker.disabled=true
+   const result=await this.desktop({action:'start',token,ip,scope:picker.value})
    if(session.signal.aborted||ui.address!==ip||ui.starting!==token){
     if(result.invitation)this.desktop({action:'close',token}).catch(()=>{})
     return
@@ -5172,6 +5184,7 @@ class LanternLink {
    if(!session.signal.aborted)ui.node('pairNotice').textContent='تعذّر فتح الدعوة. راجع عنوان الكمبيوتر وتأكد أن مفيش جلسة أخرى مفتوحة.'
   } finally {
    if(ui.starting===token)ui.starting=null
+   if(!session.signal.aborted&&!ui.link)ui.node('pairScope').disabled=false
   }
  }
  constructor(ui,token) {
@@ -5180,7 +5193,7 @@ class LanternLink {
   this.invite=ui.currentInvite()
   this.version=0
   this.state='waiting'
-  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
    const node=ui.node(id)
    if(node)node.disabled=true
   }
@@ -5196,7 +5209,7 @@ class LanternLink {
   this.request('close').catch(()=>{})
   const ui=this.ui
   if(ui.panel){
-   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
     const node=ui.node(id)
     if(node)node.disabled=false
    }
@@ -5234,10 +5247,11 @@ class LanternLink {
    digits.id='pairDigits'
    digits.dir='ltr'
    digits.textContent=result.code
+   this.describe(card,result.scope)
    card.append(digits)
    this.button(card,'pairApprove','الرمز متطابق',()=>{
     ui.node('pairApprove').disabled=true
-    this.poll('confirm',{code:result.code})
+    this.poll('confirm',{code:result.code,scope:result.scope})
    })
    this.button(card,'pairReject','مختلف • إلغاء',()=>ui.clearInvite('تم رفض الاقتران.'))
    card.scrollIntoView({block:'nearest'})
@@ -5251,6 +5265,32 @@ class LanternLink {
   b.type='button';b.id=id;b.textContent=label;b.onclick=handler;card.append(b)
   return b
  }
+ describe(card,scope) {
+  const label=document.createElement('p')
+  label.id='pairGrant'
+  label.textContent='الهاتف • '+LanternLink.scopes[scope]+' • من غير تعديل المشروع'
+  card.append(label)
+ }
+ audit(card) {
+  const summary=document.createElement('p')
+  summary.id='pairLimits'
+  summary.setAttribute('role','status')
+  const button=this.button(card,'pairCheck','مراجعة صلاحياتي', async()=>{
+   button.disabled=true
+   const checked=[]
+   try{
+    for(const [op,label] of [['view','المشاهدة'],['control','التحكّم'],['media','إرسال الوسائط']]){
+     if(this.closed)return
+     const answer=await this.request('check',{operation:op})
+     if(typeof answer.allowed!=='boolean')throw Error()
+     checked.push(label+(answer.allowed?' ✓':' ✕'))
+    }
+    summary.textContent=checked.join(' • ')
+   }catch{summary.textContent='تعذّر التحقق من الصلاحيات.'}
+   finally{button.disabled=false}
+  })
+  card.append(summary)
+ }
  ready(result) {
   const ui=this.ui
   this.state='paired'
@@ -5259,6 +5299,8 @@ class LanternLink {
   ui.node('pairNotice').textContent='تم الاقتران. لم يُنقل مشروع أو ملف.'
   const card=ui.node('pairCard')
   card.replaceChildren()
+  this.describe(card,result.scope)
+  if(!ui.host)this.audit(card)
   this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
  }
 }
@@ -5557,7 +5599,10 @@ class LanternPair {
    const make = this.node('pairMake')
    make.disabled = !this.address
    const live = !!this.node('pairRefresh')
-   if(live)make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
+   if(live){
+    LanternLink.scopePicker(make)
+    make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
+   }
    make.onclick = () => {
     if(live)return LanternLink.start(this)
     if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))
@@ -8048,7 +8093,8 @@ const phoneGuide=[
  ["رمز الدعوة", "مع إنشاء الدعوة يظهر رمز QR على الكمبيوتر. قرّب الهاتف حتى تظهر الحواف البيضاء كاملة. الرمز يحمل العنوان ووقت الانتهاء ومعرّفًا عشوائيًا. لا يعرض اسم مشروعك أو أي محتوى. عند الإلغاء يختفي الرمز."],
  ["مسح الدعوة على الهاتف", "اضغط «مسح رمز QR بالكاميرا» ثم وافق على الكاميرا لو حابب. قرّبها من الدعوة الظاهرة على الكمبيوتر. هتتقفل الكاميرا بعد القراءة. لو رفضت الإذن أو الكاميرا مش موجودة، الصق نص الدعوة في الحقل واضغط «مراجعة الدعوة»."],
  ["غيّر صوت الحكاية", "اضغط «الصوت واللهجة» بجوار «استمع». اختَر صوت الجهاز بدل التسجيل، ثم اللغة واللهجة واسم الصوت. جرّب «اسمع عيّنة»، واضبط السرعة والطبقة والمستوى. اللهجات تعتمد على الأصوات المثبّتة، واختيار اللغة يغيّر النطق فقط. في المحرّر تقدر تطبّق الإعدادات على كل المشاهد."],
- ["تأكيد الجهازين", "على الكمبيوتر ثبّت مكتبة cryptography ببايثون وشغّل pair_studio.py وافتح رابط المحرّر المحلي. في «ربط الأجهزة» اختر عنوان الشبكة وافتح دعوة. على الهاتف امسح الرمز واضغط اتصال. قارن الأرقام الستة على الشاشتين ووافق عليهما خلال دقيقتين. لو مختلفة اضغط إلغاء. الدعوة لجهاز واحد فقط."]
+ ["تأكيد الجهازين", "على الكمبيوتر ثبّت مكتبة cryptography ببايثون وشغّل pair_studio.py وافتح رابط المحرّر المحلي. في «ربط الأجهزة» اختر عنوان الشبكة وافتح دعوة. على الهاتف امسح الرمز واضغط اتصال. قارن الأرقام الستة على الشاشتين ووافق عليهما خلال دقيقتين. لو مختلفة اضغط إلغاء. الدعوة لجهاز واحد فقط."],
+ ["صلاحية الهاتف", "قبل الدعوة اختَر مشاهدة فقط، أو أضف التحكم بالعرض أو إرسال الوسائط. راجع الصلاحية على الجهازين مع الرمز. بعد الاقتران اضغط «مراجعة صلاحياتي» من الهاتف. تغيير الصلاحية يحتاج دعوة جديدة. الصلاحية وحدها لا تنقل ملفًا ولا تعدّل القصة."]
 ]
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],

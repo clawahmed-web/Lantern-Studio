@@ -1,5 +1,15 @@
 // The host talks only to its own loopback editor. The reader uses a private native port.
 class LanternLink {
+ static scopes = {view:'مشاهدة فقط',control:'مشاهدة وتحكّم بالعرض',media:'مشاهدة وإرسال وسائط'}
+ static scopePicker(make) {
+  const field=document.createElement('label')
+  field.textContent='صلاحية الهاتف لهذه الدعوة'
+  const list=document.createElement('select')
+  list.id='pairScope'
+  for(const [key,name] of Object.entries(this.scopes))list.add(new Option(name,key))
+  field.append(list)
+  make.before(field)
+ }
  static pending = new Map()
  static next = 0
  static token() {
@@ -30,7 +40,9 @@ class LanternLink {
   ui.starting=token
   ui.node('pairNotice').textContent='جارٍ تجهيز دعوة على العنوان المختار…'
   try {
-   const result=await this.desktop({action:'start',token,ip})
+   const picker=ui.node('pairScope')
+   picker.disabled=true
+   const result=await this.desktop({action:'start',token,ip,scope:picker.value})
    if(session.signal.aborted||ui.address!==ip||ui.starting!==token){
     if(result.invitation)this.desktop({action:'close',token}).catch(()=>{})
     return
@@ -46,6 +58,7 @@ class LanternLink {
    if(!session.signal.aborted)ui.node('pairNotice').textContent='تعذّر فتح الدعوة. راجع عنوان الكمبيوتر وتأكد أن مفيش جلسة أخرى مفتوحة.'
   } finally {
    if(ui.starting===token)ui.starting=null
+   if(!session.signal.aborted&&!ui.link)ui.node('pairScope').disabled=false
   }
  }
  constructor(ui,token) {
@@ -54,7 +67,7 @@ class LanternLink {
   this.invite=ui.currentInvite()
   this.version=0
   this.state='waiting'
-  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
    const node=ui.node(id)
    if(node)node.disabled=true
   }
@@ -70,7 +83,7 @@ class LanternLink {
   this.request('close').catch(()=>{})
   const ui=this.ui
   if(ui.panel){
-   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
     const node=ui.node(id)
     if(node)node.disabled=false
    }
@@ -108,10 +121,11 @@ class LanternLink {
    digits.id='pairDigits'
    digits.dir='ltr'
    digits.textContent=result.code
+   this.describe(card,result.scope)
    card.append(digits)
    this.button(card,'pairApprove','الرمز متطابق',()=>{
     ui.node('pairApprove').disabled=true
-    this.poll('confirm',{code:result.code})
+    this.poll('confirm',{code:result.code,scope:result.scope})
    })
    this.button(card,'pairReject','مختلف • إلغاء',()=>ui.clearInvite('تم رفض الاقتران.'))
    card.scrollIntoView({block:'nearest'})
@@ -125,6 +139,32 @@ class LanternLink {
   b.type='button';b.id=id;b.textContent=label;b.onclick=handler;card.append(b)
   return b
  }
+ describe(card,scope) {
+  const label=document.createElement('p')
+  label.id='pairGrant'
+  label.textContent='الهاتف • '+LanternLink.scopes[scope]+' • من غير تعديل المشروع'
+  card.append(label)
+ }
+ audit(card) {
+  const summary=document.createElement('p')
+  summary.id='pairLimits'
+  summary.setAttribute('role','status')
+  const button=this.button(card,'pairCheck','مراجعة صلاحياتي', async()=>{
+   button.disabled=true
+   const checked=[]
+   try{
+    for(const [op,label] of [['view','المشاهدة'],['control','التحكّم'],['media','إرسال الوسائط']]){
+     if(this.closed)return
+     const answer=await this.request('check',{operation:op})
+     if(typeof answer.allowed!=='boolean')throw Error()
+     checked.push(label+(answer.allowed?' ✓':' ✕'))
+    }
+    summary.textContent=checked.join(' • ')
+   }catch{summary.textContent='تعذّر التحقق من الصلاحيات.'}
+   finally{button.disabled=false}
+  })
+  card.append(summary)
+ }
  ready(result) {
   const ui=this.ui
   this.state='paired'
@@ -133,6 +173,8 @@ class LanternLink {
   ui.node('pairNotice').textContent='تم الاقتران. لم يُنقل مشروع أو ملف.'
   const card=ui.node('pairCard')
   card.replaceChildren()
+  this.describe(card,result.scope)
+  if(!ui.host)this.audit(card)
   this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
  }
 }
