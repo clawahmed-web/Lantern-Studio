@@ -53,5 +53,15 @@
 <div id="theater" hidden>
  <nav><button id="exit" type="button">› المكتبة</button><b id="now"></b></nav>
 </div>
-<script src="reader.js"></script>
+<script>
+if (typeof structuredClone !== 'function' || !Object.hasOwn || !window.crypto || !crypto.subtle ||
+    !window.CSS || !CSS.supports('selector(:has(*))')) {
+ document.getElementById('title').textContent = 'حدّث مكوّن عرض الويب';
+ document.getElementById('status').textContent = 'حدّث Android System WebView من متجر التطبيقات ثم افتح فانوس مرة أخرى.';
+} else {
+ var code = document.createElement('script');
+ code.src = 'reader.js';
+ document.body.appendChild(code);
+}
+</script>
 </html>

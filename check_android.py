@@ -45,7 +45,7 @@ def run(apk):
             route.fulfill(body=assets[path], content_type=mime+'; charset=utf-8')
         p.route('**/*', serve)
         p.goto(HOME + 'index.html')
-        p.wait_for_function("!!book && !document.querySelector('#open').disabled")
+        p.wait_for_function("typeof book!=='undefined' && !!book && !document.querySelector('#open').disabled")
         assert p.inner_text('#title') == reference['name']
         assert p.inner_text('#intro') == reference['scenes'][0]['text'][:240]
         assert p.evaluate("book.scenes.length===7 && document.body.scrollWidth<=innerWidth")
@@ -77,7 +77,7 @@ def run(apk):
         assert p.inner_text('#title') == original['project']['name']
         def restart():
             p.reload()
-            p.wait_for_function("!!book && !document.querySelector('#open').disabled")
+            p.wait_for_function("typeof book!=='undefined' && !!book && !document.querySelector('#open').disabled")
         restart()
         assert p.inner_text('#title') == original['project']['name']
         hero = original['project']['scenes'][0]['cast'][0]['src']['file']
@@ -242,6 +242,41 @@ def run(apk):
         frame = play()
         assert frame.evaluate('idx===1 && total===2')
         p.click('#exit')
+        # Old numeric links and normalized positions survive the phone round trip.
+        old = dict(reference, schemaVersion=1, name='إصدار أول')
+        pick('v1.json', json.dumps(old).encode())
+        frame = play()
+        assert frame.evaluate('current().x===35')
+        p.click('#exit')
+        v2 = dict(old, schemaVersion=2, name='إصدار ثانٍ')
+        for scene in v2['scenes']:
+            for prop in ('x', 'y', 'size'):
+                scene[prop] /= 100
+        version_two = json.dumps(v2)
+        pick('v2.json', version_two.encode())
+        frame = play()
+        assert frame.evaluate('current().x===35')
+        frame.locator('#actions button').first.click()
+        assert frame.evaluate('idx===1 && total===2')
+        p.click('#exit')
+        for bad, reason in [
+            (dict(v2,schemaVersion=12),'المشروع من إصدار أحدث'),
+            (dict(v2,schemaVersion=0),'رقم إصدار'),
+            (dict(v2,schemaVersion='3'),'رقم إصدار'),
+            ({'localMedia':1},'حفظ تلقائي'),
+            ({'format':'LanternBundle','version':2},'الحزمة من إصدار أحدث'),
+            ({'format':'LanternBundle','version':1,'project':dict(v2,schemaVersion=42)},'المشروع من إصدار أحدث')
+        ]:
+            pick('new.json', json.dumps(bad).encode(), reason)
+            assert p.evaluate("library('read')") == version_two
+        restart()
+        frame = play()
+        assert frame.evaluate('idx===1 && total===2')
+        p.click('#exit')
+        p.add_init_script('window.structuredClone=undefined')
+        p.reload()
+        assert 'WebView' in p.inner_text('#status')
+        assert p.is_disabled('#open')
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 
