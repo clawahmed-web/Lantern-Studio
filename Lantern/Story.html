@@ -4719,6 +4719,7 @@ function dialogueText(s){
 }
 
 function voicesFor(s){
+ if(project.manualOnly)return []
  const lang=s.voiceLang==='en'?'en':'ar'
  return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang).sort((a,b)=>Number(b.localService===true)-Number(a.localService===true))
 }
@@ -4748,6 +4749,10 @@ track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.on
 linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
+if(project.manualOnly){
+ $('msg').textContent='الوضع اليدوي • أضف تسجيلًا لسماع الحوار'
+ return
+}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),lines=(s.lines||[]).filter(l=>l.text.trim())
 const queue=(lines.length?lines:[{text:s.text,speaker:''}]).map(l=>{
@@ -5857,7 +5862,7 @@ function validDecisions(s,count){
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
 function validateProject(x){
- if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+ if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly']))throw Error()
 
  if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
  x.scenes.forEach((s,i)=>{
