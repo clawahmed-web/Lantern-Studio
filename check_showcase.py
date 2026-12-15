@@ -133,7 +133,7 @@ def mirror(p):
 def board_settings():
     with editor() as (p,_):
         p.evaluate('project=drawingLesson();idx=0;render();openTab(1)')
-        p.click('#artTools summary')
+        p.click('#artTools > summary')
         p.click('#strokeSettings summary')
         p.select_option('#strokeGap','500')
         p.select_option('#strokeIndex',index=1)
@@ -196,6 +196,95 @@ def board(p):
     assert p.evaluate('idx===2&&total===1') and all(ink())
 
 
+def pier(p):
+    assert p.evaluate("idx===0&&current().layers[0].x===76")
+    choose(p,1)
+    assert p.evaluate('idx===1&&current().layers[0].x===26')
+    choose(p)
+    choose(p)
+    assert p.evaluate('idx===2&&total===1')
+
+
+def test_transfer(apk):
+    with editor() as (p,_):
+        # An offline, secure context is needed to verify SHA-256 in a .lantern bundle.
+        p.route('**/Studio.html',lambda route:route.fulfill(content_type='text/html; charset=utf-8',
+                                                        body=Path('Studio.html').read_bytes()))
+        p.goto('https://lantern.invalid/Studio.html')
+        p.on('dialog',lambda d:d.accept())
+        p.evaluate('project=pierLesson();idx=0;render();openTab(1)')
+        p.click('#placeTransfer summary')
+        original=p.evaluate("JSON.stringify(current())")
+        local=p.evaluate("JSON.stringify(project.places[0])")
+        p.click('#placeSample')
+        assert 'الرصيف (2)' in p.inner_text('#placeTransfer')
+        p.click('#importPlace')
+        assert p.evaluate("JSON.stringify(current())")==original
+        assert p.evaluate("project.places[1].data.layers[0].id!=='wind'")
+        assert 'الرصيف (2)' in p.inner_text('#placeResult')
+
+        def load(data,filename='source.json'):
+            p.set_input_files('#placeSource',{'name':filename,'mimeType':'application/json','buffer':data})
+        broken=p.evaluate("""async()=>{
+          const bundle=await packProject(encodeProject(duskSource()))
+          bundle.checksum='bad'
+          return JSON.stringify(bundle)
+        }""")
+        for damaged in [b'{',broken.encode()]:
+            load(damaged)
+            p.locator('#placeResult').filter(has_text='تعذّر').wait_for()
+            assert not p.locator('#importPlace').count()
+            assert p.evaluate('project.places.length===2&&JSON.stringify(current())')==original
+        # Import a scene from a legacy (percent-coordinate) project as well as a saved set.
+        legacy=p.evaluate("""()=>{
+          const source=duskSource(),s=source.scenes[0]
+          s.text='PRIVATE_DONOR_TEXT'
+          s.layers[0].unrelated='UNRELATED_METADATA'
+          s.paths=[{color:'#ffaa00',points:[[0,5],[156,5]],kind:'line',w:4}]
+          s.strokeGap=1000
+          s.lighting={power:97}
+          s.name='الرَّصيف'
+          return JSON.stringify(source)
+        }""")
+        load(legacy.encode())
+        p.select_option('#candidatePlace',index=1)
+        p.click('#importPlace')
+        assert p.evaluate("project.places[2].name.endsWith('(3)')")
+        assert p.evaluate("project.places[2].data.strokeGap===1000&&project.places[2].data.lighting.power===97")
+        bundle=p.evaluate("""async()=>JSON.stringify(await packProject(encodeProject(duskSource())))""")
+        load(bundle.encode(),'source.lantern')
+        p.wait_for_selector('#importPlace')
+        p.click('#importPlace')
+        assert p.evaluate("new Set(project.places.map(place=>place.data.layers[0].id)).size===4")
+        assert p.evaluate("JSON.stringify(project.places[0])")==local
+        assert p.evaluate('JSON.stringify(current())')==original
+        p.locator('.applyPlace').nth(2).click()
+        assert p.evaluate('current().layers[0].x===26&&current().theme===1')
+        assert p.evaluate("raw=>current().text===JSON.parse(raw).text&&JSON.stringify(current().choices)===JSON.stringify(JSON.parse(raw).choices)",original)
+        assert p.evaluate('current().layers!==project.places[2].data.layers')
+        saved=download(p,p,'saveFile()')
+        assert b'PRIVATE_DONOR_TEXT' not in saved and b'UNRELATED_METADATA' not in saved
+        p.evaluate('raw=>{project=readProject(raw);idx=0;render()}',saved.decode())
+        assert p.evaluate("project.places.length===4&&current().layers[0].id===project.places[2].data.layers[0].id")
+        html=download(p,p,'exportStory()')
+        assert b'function transferPanel' not in html and b'function duskSource' not in html
+        def applied(f):
+            assert f.evaluate("!current().layers.some(l=>l.id==='wind')&&current().layers[0].x===26")
+            assert f.evaluate("!!document.querySelector('#painting')&&current().theme===1")
+            choose(f)
+            assert f.evaluate('idx===2&&total===1')
+        p.evaluate('play(true)')
+        applied(p)
+        p.goto('about:blank')
+        p.set_content(html.decode())
+        assert p.evaluate('!fixed.places')
+        applied(p)
+        if apk:
+            from check_templates import apk_preview
+            apk_preview(p,apk,'Merged',saved,applied)
+    print('PASS imported sets, scene, bundle, damaged files, collision repair, isolated copies and export',flush=True)
+
+
 if __name__=='__main__':
     options=(next((a for a in sys.argv if a.endswith('.apk')),None),WRITE)
     patch=next((int(a) for a in sys.argv if a.isdigit()),None)
@@ -208,3 +297,6 @@ if __name__=='__main__':
     if patch in (None,223):
         board_settings()
         template('board','Board','لوحة فيثاغورس',board,*options)
+    if patch in (None,224):
+        test_transfer(options[0])
+        template('pier','Pier','وردة الرياح',pier,*options)

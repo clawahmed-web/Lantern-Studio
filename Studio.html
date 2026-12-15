@@ -9203,6 +9203,26 @@ function libraryGame(){
  const end=view('تمّت الاستعارة','أمين المكتبة ختم بطاقة الاستعارة. افتح الحقيبة عشان تراجع اسم كتابك.',['tick'],[])
  return {name:'مكتبة الحيّ',scenes:[lobby,...sections,...cards,end],gameResults:false}
 }
+function pierPlace(theme){
+ const compass='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><circle cx="75" cy="75" r="67" fill="#152338" stroke="#edbb76" stroke-width="5"/>'+
+  '<path d="M75 10L86 63L133 75L86 86L75 139L64 86L18 75L64 63Z" fill="#fecc7a"/><path d="M75 10V75L86 63Z" fill="#e87548"/><circle cx="75" cy="75" r="8" fill="#fff3be"/></svg>')
+ return {theme,bg:lessonImage(harbor(theme)),layers:[{id:'wind',name:'وردة الرياح',src:compass,front:0,x:theme===1?26:76,y:41,size:24}]}
+}
+function duskSource(){
+ const sky=pierPlace(1)
+ const sunset=Object.assign(scene(['شاطئ الغروب','ورشة الألوان عند المغيب',1]),structuredClone(sky))
+ return {name:'مرسم الغروب',scenes:[sunset],places:[{name:'الرصيف',data:sky}]}
+}
+function pierLesson(){
+ const dark=pierPlace(0)
+ const scenes=[
+  Object.assign(scene(['إشارة بعيدة','على الرصيف لقت نور وردة رياح. طرف الإبرة البرتقالي بيشير للشمال. تمشي معاه ولا ترجع؟',0,[['أتبع الإبرة',1,2],['أرجع',0,1]]]),structuredClone(dark)),
+  Object.assign(scene(['اتجاه النجدة','سمعت نداء من ناحية الشمال. وردة الرياح لسه بتدلّك على الطريق.',1,[['أرجع للرصيف',0,0]]]),pierPlace(1)),
+  Object.assign(scene(['شاطئ النجدة','اتبعت نور الإبرة لحدّ ما لقت الصيّادين التايهين. مع أول شعاع شمس شافوا المنارة ورجعوا للميناء.',2]),pierPlace(2))
+ ]
+ return {name:'وردة الرياح',scenes,places:[{name:'الرصيف',data:dark}]}
+}
 function drawingLesson(){
  const board=lessonImage('<defs><pattern id="squares" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 40V0H40" fill="none" stroke="#9fdbbf" opacity=".18"/></pattern></defs>'+
   '<rect width="900" height="480" fill="#123b39"/><rect width="900" height="480" fill="url(#squares)"/>'+
@@ -9623,7 +9643,8 @@ const gameGuide=[
  ["غرفة الهروب • مفاتيح البحّار", "في اللعب في المشهد افتح «تجربة مفاتيح البحّار». اختَر الساعة أو السفينة أو النجمة. اقرأ الدليل ورتّب الرموز من اليسار. ليك ٤ محاولات قبل الرجوع لآخر نقطة حفظ. اختبر الباب بمفتاحين ثم بثلاثة. لتغيير الألغاز عدّل الدليل والحل في قرار كل قفل، وخلي شرط فتح الباب مساوي لعدد الألغاز المختلفة."],
  ["مسرحية آخر فانوس", "من القرارات افتح «اللعب في المشهد» ثم «تجربة آخر فانوس». اختَر مكان الفانوس وكمّل بعد الاستراحة، ثم جرّب الاختيار التاني وشوف اختلاف النهاية. من «القصة» اختَر «افتح الستارة» في بداية كل فصل و«اقفل الستارة» في الاستراحة. اسم المشهد بيتكتب على الستارة. تقدر تغيّر زاوية المسرح من تحكّم أثناء الفصل. لو الجهاز مفعّل تقليل الحركة، الستارة هتتغيّر فورًا."],
  ["معمل الضوء • انعكاس على مرآة مستوية", "افتح «تجربة معمل الضوء» من اللعب في المشهد. حرّك الشريط أو استخدم الأسهم. قارن الزاويتين مع العمود، وجرّب صفر عشان تشوف الضوء بيرجع على نفس الخط. لما توصل للهدف هيتاح سؤال التجربة. عشان تحدّد تدريب مختلف غيّر زاوية البداية والهدف من القرارات في مشهد المرآة واحفظ نسخة."],
- ["لوحة فيثاغورس • توقيت الرسم", "من اللعب في المشهد اختَر «تجربة لوحة فيثاغورس». في العرض حرّك شريط الوقت أو اضغط إيقاف ثم كمّل أو أعد الرسم. عشان تعمل لوحتك، افتح «المكان» ثم «ارسم الديكور بنفسك». ارسم بالترتيب، وافتح «توقيت الرسم» واضبط الفاصل. اختَر ضربة لو عايز تأخير مختلف قبلها. اختيار «عرض الرسم كاملًا» يلغي التدرّج من غير ما يمسح الخطوط."]
+ ["لوحة فيثاغورس • توقيت الرسم", "من اللعب في المشهد اختَر «تجربة لوحة فيثاغورس». في العرض حرّك شريط الوقت أو اضغط إيقاف ثم كمّل أو أعد الرسم. عشان تعمل لوحتك، افتح «المكان» ثم «ارسم الديكور بنفسك». ارسم بالترتيب، وافتح «توقيت الرسم» واضبط الفاصل. اختَر ضربة لو عايز تأخير مختلف قبلها. اختيار «عرض الرسم كاملًا» يلغي التدرّج من غير ما يمسح الخطوط."],
+ ["دمج أماكن مشروعين • وردة الرياح", "افتح «تجربة وردة الرياح» ومن المكان افتح «استيراد مكان من مشروع آخر». جرّب مشروع الغروب المرفق أو اختَر ملفًا. اختَر الرصيف واضغط «إضافة نسخة». لو الاسم مكرّر هتلاقي الرصيف (2) في أماكنك. طبّقه وشوف الخلفية بتتغيّر مع بقاء الحوار والقرارات. نسخ طبقات لها نفس المعرّف بيولّد معرّفًا مستقلًا. احفظ JSON للاحتفاظ بالمكتبة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9688,7 +9709,8 @@ function gamePanel(p,s){
    ['escape','مفاتيح البحّار',escapeGame],
    ['theatre','آخر فانوس',twoActPlay],
    ['mirror','معمل الضوء',mirrorLesson],
-   ['board','لوحة فيثاغورس',drawingLesson]
+   ['board','لوحة فيثاغورس',drawingLesson],
+   ['pier','وردة الرياح',pierLesson]
   ]){
    const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
    demo.id=id+'Demo'
@@ -11702,7 +11724,7 @@ if(tab===1){
   p.lastChild.id='spatial'
   el('small',p,'اختَر مكانًا أو ارفع صورة. في وضع الاستكشاف تلتف الخلفية حول الأرضية، وتقدر تلف الكاميرا وتحرك الشخصيات. الصورة نفسها لا تتحول إلى مجسّم.')
  }
- castPanel(p,s,field,button);savedSets(p,s);brushes(p,s,button);layersPanel(p,s,field,button);el('h3',p,'مكتبة الأماكن')
+ castPanel(p,s,field,button);savedSets(p,s);transferPanel(p);brushes(p,s,button);layersPanel(p,s,field,button);el('h3',p,'مكتبة الأماكن')
  const grid=el('div',p);grid.id='sets'
  for(const [id,[label]] of Object.entries(worlds)){
   const b=el('button',grid);b.dataset.set=id;b.innerHTML=art(s.theme,id);el('span',b,label)
@@ -12550,6 +12572,113 @@ function brushes(p,s,button){
  strokeOptions(box,s)
 }
 
+// The saved-place key is its name. Layer IDs are separate from scene links.
+function unusedPlaceName(name,places){
+ const canonical=value=>setName(value)||value.trim()
+ const names=new Set(places.map(item=>canonical(item.name)))
+ const base=name.trim()||'مكان'
+ let candidate=base.slice(0,60).trimEnd()
+ for(let n=2;names.has(canonical(candidate));n++){
+  const suffix=' ('+n+')'
+  candidate=base.slice(0,60-suffix.length).trimEnd()+suffix
+ }
+ return candidate
+}
+function copyImportedSet(source,destination){
+ // Never copy actor data, dialogue, actions, audio, author notes or foreign scene IDs.
+ const pick=(obj,keys)=>Object.fromEntries(keys.filter(k=>obj[k]!=null).map(k=>[k,structuredClone(obj[k])]))
+ const data=pick(source,placeFields)
+ if(data.castScale!=null&&!inRange(data.castScale,70,150))throw new RangeError()
+ const used=new Set(['base-actor'])
+ for(const scene of destination.scenes){
+  if(scene.sceneId)used.add(scene.sceneId)
+  for(const a of [...scene.cast||[],...scene.layers||[]])used.add(a.id)
+ }
+ for(const item of destination.places||[])for(const layer of item.data.layers||[])used.add(layer.id)
+ let changes=0
+ if(data.layers)data.layers=data.layers.map(layer=>{
+  const copy=pick(layer,['id','name','src','front','x','y','size','opacity','depth','rotation','pivot','perspective','hidden','locked'])
+  if(used.has(copy.id)){
+   do{copy.id='layer-'+newSceneId().slice(6)}while(used.has(copy.id))
+   changes++
+  }
+  used.add(copy.id)
+  return copy
+ })
+ if(data.paths)data.paths=data.paths.map(path=>pick(path,['points','kind','w','color','waitMs']))
+ if(data.camera)data.camera=pick(data.camera,['eye','target'])
+ if(data.lighting)data.lighting=pick(data.lighting,['power','azimuth','brightness','spotX','spotZ','gel'])
+ // The stage recreates furniture by slot. IDs, event handlers and names belong to the host.
+ for(const key of ['furniture','fish',...Object.keys(worlds).map(k=>'items_'+k)]){
+  if(data[key])data[key]=data[key].map(prop=>pick(prop,['x','y','yaw','size','lift','hidden']))
+ }
+ if(!validSet(data))throw new RangeError()
+ return {data,changes}
+}
+function transferPanel(p){
+ const box=el('details',p);box.id='placeTransfer'
+ el('summary',box,'استيراد مكان من مشروع آخر')
+ el('small',box,'اختَر ملف مشروع JSON أو حزمة ‎.lantern ثم اختَر مكانًا واحدًا. الاستيراد بيضيف نسخة إلى «أماكني المحفوظة». المشهد الحالي يفضل زي ما هو لحد ما تطبّقها.')
+ const file=el('input',el('label',box,'المشروع المصدر'))
+ file.type='file';file.accept='.json,.lantern,application/json';file.id='placeSource'
+ const sample=el('button',box,'جرّب مشروع الغروب المرفق')
+ sample.id='placeSample'
+ const options=el('div',box)
+ const status=el('small',box)
+ status.id='placeResult';status.role='status'
+ let revision=0
+ function show(source){
+  options.replaceChildren()
+  const sets=[...(source.places||[]).map(item=>[item.name,item.data,'محفوظ']),
+   ...source.scenes.map((scene,i)=>[scene.name||'مشهد '+(i+1),scene,'مشهد '+(i+1)])]
+  const choose=el('select',el('label',options,'من «'+source.name+'»'))
+  choose.id='candidatePlace'
+  sets.forEach(([name,,kind],i)=>choose.add(new Option(kind+' • '+name,i)))
+  const info=el('small',options)
+  const save=el('button',options,'إضافة نسخة إلى أماكني')
+  save.id='importPlace'
+  function review(){
+   const [name,data]=sets[+choose.value]
+   const proposal=unusedPlaceName(name,project.places||[])
+   info.textContent='هتتحفظ باسم «'+proposal+'» • '+(data.layers?.length||0)+' طبقة • '+(data.paths?.length||0)+' ضربة رسم'
+   status.textContent=name!==proposal?'الاسم مستخدم أو محتاج تعديل. اقترحنا اسمًا مستقلًا.':''
+  }
+  choose.onchange=review
+  review()
+  save.onclick=()=>{
+   if(!box.isConnected)return
+   try{
+    const [title,sourceData]=sets[+choose.value]
+    const name=unusedPlaceName(title,project.places||[])
+    const {data,changes}=copyImportedSet(sourceData,project)
+    ;(project.places??=[]).push({name,data})
+    persist();edit()
+    $('places').open=true
+    $('placeTransfer').open=true
+    $('placeResult').textContent='اتضاف «'+name+'» إلى أماكنك. معرّفات الطبقات المتغيّرة • '+changes
+    $('places').querySelectorAll('.applyPlace')[project.places.length-1].focus()
+   }catch{status.textContent='تعذّر نسخ المكان. راجع بيانات الطبقات والرسم في المشروع المصدر.'}
+  }
+ }
+ sample.onclick=()=>{
+  revision++;file.value=''
+  show(duskSource())
+ }
+ file.onchange=async()=>{
+  const input=file.files[0]
+  const ticket=++revision
+  options.replaceChildren();status.textContent=''
+  if(!input)return
+  status.textContent='جارٍ فحص الملف…'
+  try{
+   const parsed=JSON.parse(await input.text())
+   const source=parsed?.format==='LanternBundle'?await unpackProject(parsed):decodeProject(parsed)
+   if(ticket===revision&&box.isConnected)show(source)
+  }catch{
+   if(ticket===revision)status.textContent='تعذّر قراءة المشروع. اختَر ملف JSON سليمًا أو افتح الحزمة في متصفح يدعم التحقّق محليًا.'
+  }finally{if(ticket===revision)file.value=''}
+ }
+}
 function savedSets(p,s){
  const list=project.places||[]
  const box=el('details',p);box.id='places';el('summary',box,'أماكني المحفوظة • '+list.length)
@@ -12571,7 +12700,7 @@ function savedSets(p,s){
     if(!confirm('تطبيق هذا المكان بدل الديكور الحالي؟'))return
     for(const k of fields)delete s[k]
     for(const k of fields)if(item.data[k]!=null)s[k]=structuredClone(item.data[k])
-    brush='';refresh()
+    brush='';layerId=null;groupIds.clear();refresh()
    }
    el('button',box,'حذف').onclick=()=>{if(confirm('حذف القالب من المكتبة؟')){list.splice(i,1);refresh()}}
    el('hr',box)
