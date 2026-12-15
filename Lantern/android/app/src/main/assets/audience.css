@@ -23,3 +23,21 @@ body.play #actions button{
 body.play #actions button:first-child{background:#ffd18a;color:#252034;border-color:transparent}
 body.play #actions button:disabled{opacity:.65}
 body.play :focus-visible{outline:3px solid #9eeddb;outline-offset:2px}
+@media (orientation:landscape) and (min-width:520px){
+ body.play{--rail:clamp(220px,34vw,380px);overflow:hidden}
+ body.play section{
+  width:var(--rail);height:100dvh;margin:0 auto 0 0;
+  overflow:auto;overscroll-behavior:contain;border-right:1px solid #314961
+ }
+ body.play #sky{
+  position:fixed;top:50%;right:max(0px,calc((100vw - var(--rail) - 187.5dvh)/2));
+  transform:translateY(-50%);width:min(calc(100vw - var(--rail)),187.5dvh)
+ }
+ body.play section>:not(article),body.play #dialog,body.play #actions{flex:none}
+ body.play #bar{padding:8px 10px;gap:6px}
+ body.play #points{font-size:.85rem}
+ body.play #dialog{padding:10px 14px;font-size:1rem;line-height:1.8}
+ body.play #actions{padding:2px 12px 14px}
+ body.play #actions button{padding:10px}
+ body.play #timeline{flex-wrap:wrap}
+}
