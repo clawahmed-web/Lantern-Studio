@@ -44,14 +44,14 @@ def run(apk):
             route.fulfill(body=assets[path], content_type=mime+'; charset=utf-8')
         p.route('**/*', serve)
         p.goto(HOME + 'index.html')
-        p.wait_for_function('!!book')
+        p.wait_for_function("!!book && !document.querySelector('#open').disabled")
         assert p.inner_text('#title') == reference['name']
         assert p.inner_text('#intro') == reference['scenes'][0]['text'][:240]
         assert p.evaluate("book.scenes.length===7 && document.body.scrollWidth<=innerWidth")
         assert p.evaluate('lessons') == guide
-        p.click('summary')
+        p.click('#help summary')
         assert guide[-1][1] in p.inner_text('#guide')
-        p.click('summary')
+        p.click('#help summary')
         def pick(name, data, expect='تم فتح'):
             with p.expect_file_chooser() as f:
                 p.click('#open')
@@ -74,6 +74,24 @@ def run(apk):
         original['files'][original['manifest'][0]['path']] += 'x'
         pick('broken.lantern', json.dumps(original).encode(), 'تعذّر')
         assert p.inner_text('#title') == original['project']['name']
+        def restart():
+            p.reload()
+            p.wait_for_function("!!book && !document.querySelector('#open').disabled")
+        restart()
+        assert p.inner_text('#title') == original['project']['name']
+        hero = original['project']['scenes'][0]['cast'][0]['src']['file']
+        assert p.evaluate('book.scenes[0].cast[0].src') == json.loads(bundle)['files'][hero]
+        p.evaluate("""window.oldLibrary=library;library=async()=>{throw Error('disk full')};void 0""")
+        pick('project.json', saved, 'المساحة')
+        assert p.inner_text('#title') == original['project']['name']
+        restart()
+        assert p.inner_text('#title') == original['project']['name']
+        p.click('#remove summary')
+        p.click('#forget')
+        p.wait_for_function('book===original')
+        restart()
+        assert p.inner_text('#title') == reference['name']
+        assert p.is_hidden('#remove')
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 
