@@ -57,3 +57,8 @@ body.play #sky:has(#ohmLab){aspect-ratio:auto;max-height:none}
  body.play section #sky:has(#roomGuide,#ohmLab){width:min(calc(100vw - var(--rail)),187.5dvh)}
  body.play section #sky:has(#ohmLab){max-height:100dvh}
 }
+#returnToBook{color:#f7f4eb;border:1px solid #456380;border-radius:20px;background:#132339;text-align:center;padding:18px 30px}
+#returnToBook::backdrop{background:#030a16c9}
+#returnToBook button{color:#172639;background:#ffcf82;padding-inline:32px}
+#bar #msg{color:#ffd18a;flex:1 0 100%;white-space:normal}
+#bar #msg:empty{display:none}

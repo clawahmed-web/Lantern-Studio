@@ -95,6 +95,17 @@ class MainActivity : Activity() {
         reader.loadUrl(HOME + "index.html")
     }
 
+    override fun onPause() {
+        reader.evaluateJavascript("window.holdReading?.()", null)
+        reader.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reader.onResume()
+    }
+
     private fun leaveReader() {
         reader.evaluateJavascript("typeof leaveStage==='function' && leaveStage()") {
             if (it != "true" && !isFinishing) finish()

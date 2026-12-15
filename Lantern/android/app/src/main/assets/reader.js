@@ -7,7 +7,8 @@ const lessons = [
  ["العب الحكاية", "اضغط «ابدأ الحكاية»، ثم «استمع» واختر قرارك. جرّب «آخر رنّة» لعشرة قرارات تؤدي إلى واحدة من خمس نهايات. زر «المكتبة» يغلق العرض ويعيدك إلى مشروعك."],
  ["القراءة بالطول", "ضع الهاتف بالطول. تظهر الجملة تحت صورة المسرح وتحتها القرارات كاملة. اسحب الصفحة لأعلى لقراءة النص الطويل والوصول إلى آخر قرار."],
  ["لفّ الموبايل وأنت بتلعب", "بعد أول قرار في حكاية نور، لفّ الهاتف بالعرض. على الشاشات العريضة يظهر المسرح بجانب لوحة قابلة للتمرير. راقب الرصيد وارجع للطول دون إعادة القرار."],
- ["قرارات باللمس", "المس المنطقة المضيئة في الصورة أو استخدم الزر الكبير لنفس القرار أسفل الحوار. لو تداخلت منطقتان، الأزرار المكتوبة تتيح اختيار كل واحدة على حدة. اسحب شريط التسجيل لمراجعة الحوار."]
+ ["قرارات باللمس", "المس المنطقة المضيئة في الصورة أو استخدم الزر الكبير لنفس القرار أسفل الحوار. لو تداخلت منطقتان، الأزرار المكتوبة تتيح اختيار كل واحدة على حدة. اسحب شريط التسجيل لمراجعة الحوار."],
+ ["ارجع وقت ما تحب", "لو خرجت من التطبيق أثناء الاستماع أو عدّاد القرار، يتوقف العرض. اضغط «استئناف» بعد الرجوع. التسجيل يكمل من موضعه، ونطق الجهاز يبدأ حوار المشهد من أوله، والعدّاد يرجع بمدته الكاملة."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -185,7 +186,66 @@ const theater = $('theater')
 const libraryPage = document.querySelector('main')
 let stage
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
+function holdReading() {
+ stage?.contentWindow?.postMessage('pause-reader', '*')
+}
+window.addEventListener('pagehide', holdReading)
 function audienceBehavior() {
+ const hold = document.createElement('dialog')
+ hold.id = 'returnToBook'
+ const note = document.createElement('p')
+ note.textContent = 'العرض متوقّف'
+ const resume = document.createElement('button')
+ resume.textContent = 'استئناف'
+ hold.append(note, resume)
+ hold.addEventListener('cancel', event => event.preventDefault())
+ document.body.append(hold)
+
+ function pauseReading() {
+  if (hold.open) return
+  const voice = audio && !audio.paused ? audio : null
+  const backing = music && !music.paused ? music : null
+  const speech = window.speechSynthesis
+  const reading = speech?.speaking || speech?.pending
+  const timer = !document.getElementById('pauseFlow').hidden && !autoPaused
+  fxNode?.stop()
+  fxNode = null
+  if (!voice && !backing && !reading && !timer) return
+  voice?.pause()
+  backing?.pause()
+  if (reading) {
+   soundSession++
+   speech.cancel()
+  }
+  if (timer) {
+   autoPaused = true
+   scheduleScene()
+  }
+  const id = renderId
+  resume.onclick = () => {
+   if (document.hidden) return
+   hold.close()
+   if (id !== renderId) return
+   if (timer) {
+    autoPaused = false
+    scheduleScene()
+   }
+   if (reading) speak()
+   else {
+    if (voice && voice === audio) voice.play().catch(() => speak())
+    if (backing && backing === music) backing.play().catch(() => {})
+   }
+  }
+  hold.showModal()
+ }
+ document.addEventListener('visibilitychange', () => { if (document.hidden) pauseReading() })
+ window.addEventListener('message', event => {
+  if (event.source === parent && event.data === 'pause-reader') pauseReading()
+ })
+ if (document.hidden) pauseReading()
+ const message = document.getElementById('msg')
+ message.setAttribute('aria-live', 'polite')
+ document.getElementById('bar').append(message)
  function fitZones() {
   for (const button of document.querySelectorAll('#sky .zone')) {
    button.style.setProperty('--original-x', button.style.left)
