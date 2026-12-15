@@ -25,3 +25,4 @@ nav{display:flex;align-items:center;gap:12px;padding:2px 12px;background:#102034
 nav button{background:none;color:#ffce83;width:auto;min-height:48px;margin:0;padding:7px;flex:none}
 nav b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #theater iframe{width:100%;flex:1;min-height:0;border:0}
+button,summary{min-height:48px;min-width:48px;touch-action:manipulation}
