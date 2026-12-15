@@ -36,7 +36,7 @@ body:not([data-mode=guided]) #guide{display:none}
 #painting{position:absolute;inset:0;pointer-events:none}#painting.drawing{pointer-events:auto;cursor:crosshair;touch-action:none;z-index:3}
  #editor summary{cursor:pointer;color:var(--accent);padding:8px 0}#editor input[type=color]{height:44px;padding:3px}
 .prop{position:absolute;transform:translate(-50%,-50%);object-fit:contain;touch-action:none;max-width:100%;cursor:move}.prop.selected{outline:1px dashed var(--accent)}.play .prop{pointer-events:none}
-#director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting)) #hero{pointer-events:none}
+#director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting):not(.jointLayer)) #hero{pointer-events:none}
 #lightKnobs label{flex:1;min-width:105px}#lightKnobs input{padding:0;height:30px}#cameraBook summary,#lightPanel summary{cursor:pointer;color:#ffd18a}#pose label{flex:1;min-width:82px}#pose output{font-size:13px;color:#75e4d2;direction:ltr;display:block}#pose input{padding:0;accent-color:#ffd18a}body.play{background:#090810}
 body.play main{max-width:none;padding:0}
 .play article{position:fixed;inset:0;padding:0;border:0;background:radial-gradient(ellipse,#382444,#080711 80%);display:grid;place-items:center}
@@ -189,6 +189,18 @@ body.wideStage{overflow:hidden}
 .wideStage #director{display:none}
 .wideStage.controls #director:not([hidden]){display:block;position:fixed;z-index:13;bottom:75px;right:10px;width:min(390px,calc(100vw - 20px));max-height:calc(95dvh - 72px);overflow:auto;background:#15141bf0;border:1px solid #78664e}
 @media(orientation:portrait){.wideStage #wideDock{bottom:8dvh}#wideDock button{font-size:13px;padding:6px}}
+#narratorDialog{width:min(408px,94vw);max-height:90dvh;overflow:auto;background:#142236;color:#f5f3ee;padding:18px 20px;border:1px solid #506277;border-radius:20px;text-align:start;font:16px/1.55 system-ui}
+#narratorDialog::backdrop{background:#050c18cf;backdrop-filter:blur(4px)}
+.narratorTitle{display:flex;justify-content:space-between;align-items:center;font-size:1.15rem;color:#ffd18a}
+.narratorBox{margin:12px 0}
+.narratorBox label,.narratorBox small{display:block;margin:10px 0;color:#e4ebf9}
+.narratorBox small{color:#a5d4dd;font:14px/1.6 system-ui}
+.narratorBox output{color:#ffda91;float:left;direction:ltr}
+.narratorBox select,.narratorBox input{display:block;width:100%;min-width:0;margin:4px 0;accent-color:#ffcf86}
+.narratorBox input[type=range]{padding:0}
+#narratorDialog :is(button,select){min-height:48px;color:#f9f2e8;background:#213850;border:1px solid #49647f;font:inherit;border-radius:12px;padding:8px 12px}
+#narratorDialog button{margin:4px 2px}
+#narratorDialog #applyNarrator{background:#ffcf86;color:#171d2b;font-weight:700}
 
 /* Custom programme and stage surround, scoped to this performance only. */
 .extra,.chime.play :is(header,#bar,#dock),.chime.play.intro :is(#sky,#dialog,#actions,#stageRail,#chimeTop,#dialogueRail),.chime:not(.intro) #coverPage{display:none!important}
@@ -346,7 +358,7 @@ body.wideStage{overflow:hidden}
 
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span></header>
-<main><section><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
+<main><section><div class="row" id="bar"><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="voiceSettings" onclick="openNarrator()">الصوت واللهجة</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
 <div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
 <article><div id="chimeTop" class="extra">
  <div class="brand"><span class="medal">✦</span><b>آخر رنّة</b></div>
@@ -4770,6 +4782,7 @@ function library(p,s){
   apply.onclick=()=>{
    delete s.clipFrom;delete s.clipTo
    for(const k of ['sound','soundName','soundSeconds'])s[k]=other[k]
+   s.phones=structuredClone(other.phones);s.noPhones=other.noPhones
    persist();render()
   }
  }
@@ -4798,17 +4811,44 @@ function closeMouth(){
  lipSource=lipMeter=null
  $('lipOverlay')?.remove()
 }
-function placeMouth(s,energy){
+const lipForms={rest:[1,0],shut:[.9,0],open:[.91,1],round:[.55,.75],wide:[1.18,.39],teeth:[1,.21]}
+function phonemeForm(unit){
+ const symbol=unit.replace(/^['%,:]+/,'')
+ if(!symbol||symbol[0]==='_')return 'rest'
+ if(/^[mpbمب]/i.test(symbol))return 'shut'
+ if(/^[uowʊɔوُ]/i.test(symbol))return 'round'
+ if(/^[aæɑɐاَ]/i.test(symbol))return 'open'
+ if(/^[iejyɛيِ]/i.test(symbol))return 'wide'
+ return 'teeth'
+}
+function validPhones(events,duration){
+ return events==null||Array.isArray(events)&&events.length<=10000&&Number.isFinite(duration)&&
+  events.every((cue,i)=>cue&&inRange(cue.at,0,duration)&&(!i||cue.at>=events[i-1].at)&&
+   typeof cue.unit==='string'&&cue.unit.length<=16&&Object.hasOwn(lipForms,cue.form))
+}
+function lipCue(s,time){
+ const events=s.phones
+ if(!events?.length||s.noPhones)return null
+ let low=0,high=events.length
+ while(low<high){
+  const mid=(low+high)>>1
+  if(events[mid].at<=time)low=mid+1;else high=mid
+ }
+ return events[low-1]||null
+}
+function placeMouth(s,energy,form='open'){
  const h=$('hero')
  if(!h||h.hidden||s.hide||!s.lips)return
  const rect=h.getBoundingClientRect(),sky=$('sky'),bounds=sky.getBoundingClientRect()
  const lip=$('lipOverlay')||el('span',sky)
- lip.id='lipOverlay'
+ if(energy<.075)form='rest'
+ const [width,aperture]=lipForms[form]||lipForms.rest
+ lip.id='lipOverlay';lip.dataset.form=form
  lip.setAttribute('aria-hidden','true')
  Object.assign(lip.style,{position:'absolute',pointerEvents:'none',background:'#351722',borderRadius:'50%',transform:'translate(-50%,-50%)',
  left:(rect.left-bounds.left+rect.width*(s.lipX??50)/100)+'px',
  top:(rect.top-bounds.top+rect.height*(s.lipY??38)/100)+'px',
- width:rect.width*(s.lipWidth??15)/100+'px',height:(1+rect.height*.085*energy)+'px'})
+ width:rect.width*(s.lipWidth??15)*width/100+'px',height:(1+rect.height*.085*energy*aperture)+'px'})
 }
 function followVoice(s,track){
  if(!s.lips||s.hide||$('hero').hidden||!window.AudioContext)return
@@ -4826,23 +4866,14 @@ function followVoice(s,track){
    lipMeter.getFloatTimeDomainData(data)
    let sum=0
    for(const x of data)sum+=x*x
-   placeMouth(s,Math.min(1,Math.sqrt(sum/data.length)*6))
+   const cue=lipCue(s,track.currentTime)
+   placeMouth(s,track.paused?0:Math.min(1,Math.sqrt(sum/data.length)*6),cue?.form||'open')
    lipFrame=requestAnimationFrame(sample)
   }
   sample()
  }catch{$('msg').textContent='تحريك الفم غير متاح'}
 }
-function mouthPanel(p,s){
- const enabled=el('input',el('label',p,'تحريك فم الشخصية الأساسية • صورة مسطحة وتسجيل فقط'))
- enabled.type='checkbox';enabled.id='enableLip';enabled.checked=!!s.lips
- enabled.onchange=()=>{stop();s.lips=enabled.checked;persist();edit();placeMouth(s,.5)}
- if(!s.lips)return
- for(const [key,title,val] of [['lipX','أفقي',50],['lipY','رأسي',38],['lipWidth','عرض الفم',15]]){
-  const slider=el('input',el('label',p,title))
-  slider.id=key;slider.type='range';slider.value=s[key]??val
-  slider.oninput=()=>{s[key]=+slider.value;scheduleSave();placeMouth(s,.5)}
- }
-}
+
 function mixPanel(p,s){
  const input=el('input',el('label',p,'موسيقى خلفية • ملف صوتي حتى ٢٠ ميجابايت'))
  input.id='musicFile';input.type='file';input.accept='audio/*'
@@ -4872,7 +4903,7 @@ function mixPanel(p,s){
  if(s.music)el('button',p,'إزالة الموسيقى').onclick=()=>{delete s.music;persist();render()}
 }
 function stop(){
- unlinkRecording()
+ unlinkRecording();closeMouth()
  fxNode?.stop();fxNode=null
  $('mixStop').hidden=true
  soundSession++
@@ -4881,40 +4912,160 @@ function stop(){
  clearTimeout(clipTimer)
  if(audio){audio.ontimeupdate=null;audio.onplaying=null;audio.onended=null;audio.pause()}
  if(current())$('dialog').textContent=dialogueText(current())
-window.speechSynthesis?.cancel()}
+speechEngine()?.cancel()}
 function dialogueText(s){
  const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
 }
 
+let listenerVoice=null
+const voiceOptions=['voiceMode','voiceLang','voiceLocale','voiceURI','voicePitch','voiceRate','voiceVolume','voiceForce']
+const voiceLanguages={ar:'العربية',en:'English',fr:'Français',de:'Deutsch',es:'Español',it:'Italiano'}
+const accents={'ar-eg':'مصري','ar-sa':'سعودي','ar-jo':'أردني','ar-ae':'إماراتي','ar-lb':'لبناني','ar-ma':'مغربي','ar-iq':'عراقي','ar-kw':'كويتي','ar-sy':'سوري','en-us':'أمريكي','en-gb':'بريطاني','en-au':'أسترالي','fr-fr':'فرنسا','fr-ca':'كندا'}
+const speechEngine=()=>window.lanternSpeech||window.speechSynthesis
+const langCode=v=>(v||'').replaceAll('_','-').toLowerCase()
+function listenPrefs(s){
+ return playing&&listenerVoice?{...s,...listenerVoice}:s
+}
+function useRecording(s){
+ return !!s.sound&&(project.manualOnly||listenPrefs(s).voiceMode!=='device')
+}
 function voicesFor(s){
- const lang=s.voiceLang==='en'?'en':'ar'
- return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
+ if(project.manualOnly)return []
+ const lang=s.voiceLang||'ar',locale=langCode(s.voiceLocale)
+ const rank=v=>(v.localService===true?4:0)+(langCode(v.lang)==='ar-eg'?2:0)+(v.default?1:0)
+ return (speechEngine()?.getVoices()||[]).filter(v=>langCode(v.lang).split('-')[0]===lang&&
+  (!locale||locale===langCode(v.lang))).sort((a,b)=>rank(b)-rank(a))
 }
-function voicePanel(p,s){
- const lang=el('select',el('label',p,'لغة الراوي عند غياب التسجيل'))
- lang.id='voiceLang'
- lang.add(new Option('العربية','ar'));lang.add(new Option('English','en'))
- lang.value=s.voiceLang||'ar'
- const voice=el('select',el('label',p,'صوت الجهاز'))
- voice.id='voiceName'
- voice.add(new Option('تلقائي',''))
- const matches=voicesFor(s)
- for(const v of matches)voice.add(new Option(v.name+' • '+v.lang,v.voiceURI))
- voice.value=matches.some(v=>v.voiceURI===s.voiceURI)?s.voiceURI:''
- el('small',p,matches.length?'':'لم يظهر صوت مطابق. ثبّت صوت اللغة على جهازك أو أضف تسجيلًا.').id='voiceHint'
- lang.onchange=()=>{stop();s.voiceLang=lang.value;s.voiceURI='';persist();edit()}
- voice.onchange=()=>{stop();s.voiceURI=voice.value;persist()}
-}
-window.speechSynthesis?.addEventListener('voiceschanged',()=>{
- if(!playing&&tab===2&&$('voiceName')){
-  const v=$('voiceName'),s=current()
-  v.options.length=1
-  for(const a of voicesFor(s))v.add(new Option(a.name+' • '+a.lang,a.voiceURI))
-  if(voicesFor(s).some(a=>a.voiceURI===s.voiceURI))v.value=s.voiceURI
-  $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
+function narratorSettings(box,settings,change,reader){
+ box.className='narratorBox'
+ const id=name=>(reader?'listen':'voice')+name
+ const select=(title,name)=>{
+  const field=el('select',el('label',box,title));field.id=id(name);return field
  }
-})
+ const mode=select('مصدر الصوت','Mode')
+ mode.add(new Option('التسجيل الأصلي إن وُجد','auto'))
+ mode.add(new Option('صوت الجهاز بدل التسجيل','device'))
+ mode.value=settings.voiceMode||'auto'
+ const lang=select('لغة القراءة','Lang')
+ for(const [value,label] of Object.entries(voiceLanguages))lang.add(new Option(label,value))
+ lang.value=settings.voiceLang||'ar'
+ const accent=select('اللهجة أو المنطقة','Locale')
+ const voice=select('صوت الراوي','Name')
+ const hint=el('small',box);hint.id=id('Hint');hint.role='status'
+ const force=select('لغة سطور الحوار','Force')
+ force.add(new Option('احترم لغة كل سطر','no'))
+ force.add(new Option('استخدم اللغة المختارة لكل السطور','yes'))
+ force.value=settings.voiceForce?'yes':'no'
+ function refresh(){
+  const all=voicesFor({voiceLang:lang.value})
+  const regions=new Set(all.map(v=>langCode(v.lang)))
+  const known=Object.keys(accents).filter(k=>k.startsWith(lang.value+'-'))
+  accent.options.length=0
+  accent.add(new Option('تلقائي حسب الأصوات المتاحة',''))
+  for(const region of new Set([...regions,...known,settings.voiceLocale].filter(Boolean))){
+   const installed=regions.has(region)
+   const item=new Option((accents[region]||region)+' • '+region+(!installed?' • غير متاح':''),region)
+   item.disabled=!installed
+   accent.add(item)
+  }
+  accent.value=settings.voiceLocale||''
+  const matches=voicesFor(settings)
+  voice.options.length=0
+  voice.add(new Option('تلقائي',''))
+  for(const v of matches)voice.add(new Option((v.name||v.lang)+' • '+v.lang+(v.localService?' • محلي':''),v.voiceURI))
+  voice.value=matches.some(v=>v.voiceURI===settings.voiceURI)?settings.voiceURI:''
+  const selected=matches.find(v=>v.voiceURI===voice.value)||matches[0]
+  hint.textContent=selected?'الصوت المتاح • '+(selected.name||selected.lang)+' ('+selected.lang+')':
+   'مفيش صوت مطابق على الجهاز. ثبّت صوت اللغة أو اختَر تسجيلًا.'
+  if(lang.value==='ar'&&!regions.has('ar-eg'))hint.textContent+=' المصري غير متاح على الجهاز حاليًا.'
+ }
+ function update(useDevice=false){
+  stop()
+  if(useDevice)mode.value='device'
+  settings.voiceMode=mode.value
+  refresh()
+  change()
+ }
+ mode.onchange=()=>update()
+ lang.onchange=()=>{
+  settings.voiceLang=lang.value;settings.voiceLocale='';settings.voiceURI=''
+  update(!!current().sound||reader)
+ }
+ accent.onchange=()=>{settings.voiceLocale=accent.value;settings.voiceURI='';update(true)}
+ voice.onchange=()=>{settings.voiceURI=voice.value;update(!!current().sound||reader)}
+ force.onchange=()=>{settings.voiceForce=force.value==='yes';update(true)}
+ for(const [key,label,min,max,step,initial] of [['voiceRate','السرعة',.5,2,.05,1],['voicePitch','طبقة الصوت',.5,2,.05,1],['voiceVolume','مستوى الصوت',0,100,1,100]]){
+  if(!reader&&key==='voiceVolume')continue
+  const row=el('label',box,label+' '),value=el('output',row),slider=el('input',row)
+  Object.assign(slider,{type:'range',min,max,step,value:settings[key]??initial,dir:'ltr',id:id(key.slice(5))})
+  value.htmlFor=slider.id
+  const display=()=>value.textContent=key==='voiceVolume'?slider.value+'%':Number(slider.value).toFixed(2)+'×'
+  display()
+  slider.oninput=()=>{
+   settings[key]=Number(slider.value);display()
+   if(key==='voicePitch')mode.value='device'
+   settings.voiceMode=mode.value
+   if(audio&&key==='voiceRate')audio.playbackRate=+slider.value
+   if(audio&&key==='voiceVolume')audio.volume=+slider.value/100
+   change()
+  }
+ }
+ el('small',box,'اللهجة والطبقة تخصّ صوت الجهاز. اختيار اللغة يغيّر النطق فقط. التسجيل الأصلي يظل محفوظًا.')
+ const preview=el('button',box,'اسمع عيّنة');preview.id=id('Preview')
+ preview.onclick=()=>{
+  stop()
+  const engine=speechEngine(),matches=voicesFor(settings)
+  const v=matches.find(v=>v.voiceURI===settings.voiceURI)||matches[0]
+  if(!v){refresh();return}
+  const phrases={ar:langCode(v.lang)==='ar-eg'?'إزيّك؟ يلا نفتح الستارة ونشوف إيه اللي هيحصل.':'أهلًا بك في فانوس. أيّ طريق تختار؟',en:'Welcome to Fanous. Which path will you take?',fr:'Bienvenue au théâtre.',de:'Willkommen im Theater.',es:'Bienvenido al teatro.',it:'Benvenuto a teatro.'}
+  const u=utterance(phrases[lang.value],v,settings)
+  u.onerror=()=>hint.textContent='تعذّر تشغيل العيّنة. جرّب صوتًا آخر.'
+  engine.speak(u)
+ }
+ el('button',box,'إيقاف العيّنة').onclick=stop
+ box.refreshVoices=refresh
+ refresh()
+}
+function refreshNarrators(){
+ for(const box of document.querySelectorAll('.narratorBox'))box.refreshVoices?.()
+}
+window.speechSynthesis?.addEventListener('voiceschanged',refreshNarrators)
+function utterance(text,voice,settings){
+ const u=window.lanternSpeech?{text}:new SpeechSynthesisUtterance(text)
+ u.voice=voice;u.lang=voice.lang;u.rate=settings.voiceRate??1;u.pitch=settings.voicePitch??1;u.volume=(settings.voiceVolume??100)/100
+ return u
+}
+function openNarrator(again=speak){
+
+ if(project.manualOnly){$('msg').textContent='وضع التأليف اليدوي مفعّل.';return}
+ stop()
+ const modal=el('dialog',document.body)
+ modal.id='narratorDialog';modal.setAttribute('aria-label','الصوت واللهجة')
+ const title=el('div',modal);title.className='narratorTitle'
+ el('b',title,'الصوت واللهجة')
+ const close=el('button',title,'إغلاق')
+ close.onclick=()=>modal.close()
+ const draft={}
+ for(const key of voiceOptions)draft[key]=listenPrefs(current())[key]
+ narratorSettings(el('div',modal),draft,()=>{},true)
+ const apply=el('button',modal,'تطبيق واستماع');apply.id='applyNarrator'
+ const reset=el('button',modal,'إعدادات القصة الأصلية')
+ function finish(value){
+  stop()
+  listenerVoice=value
+  modal.close()
+  showTimeline(current())
+  if(!hasTimeline(current()))runTrack(current())
+  again()
+ }
+ apply.onclick=()=>finish(draft)
+ reset.onclick=()=>finish(null)
+ modal.onclose=()=>{if(!modal.returnValue&&modal.open===false&&modal.dataset.done!=='1')stop();modal.remove()}
+ for(const b of [apply,reset])b.addEventListener('click',()=>modal.dataset.done='1',{capture:true})
+ modal.showModal()
+}
+
 function speak(){
  stop()
  const session=soundSession
@@ -4923,7 +5074,9 @@ function speak(){
   music=new Audio(current().music);music.loop=true;musicLevel(false)
   music.play().catch(()=>{if(session===soundSession)$('msg').textContent='تعذّر تشغيل الموسيقى'})
  }
- if(current().sound){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
+ const prefs=listenPrefs(current())
+if(useRecording(current())){const sceneNow=current(),track=audio=new Audio(sceneNow.sound)
+track.playbackRate=prefs.voiceRate??1
 const from=sceneNow.clipFrom??0,to=sceneNow.clipTo
 if(from>0)track.currentTime=from
 function monitor(){
@@ -4934,23 +5087,51 @@ function monitor(){
  if(Number.isFinite(to))clipTimer=setTimeout(monitor,Math.max(10,Math.min(80,(to-track.currentTime)*1000)))
 }
 track.ontimeupdate=monitor
-track.volume=(sceneNow.voiceVolume??100)/100; if(fixed&&project.chimeEdition)track.muted=chimeMuted
+track.volume=(prefs.voiceVolume??100)/100; if(fixed&&project.chimeEdition)track.muted=chimeMuted
 track.onplaying=()=>{musicLevel(true);monitor()}
 track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
 linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
-if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
-const s=current(),matches=voicesFor(s)
-const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
-if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
-const original=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')).join(String.fromCharCode(10))
-const u=new SpeechSynthesisUtterance(original||s.text)
-u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
-u.onstart=()=>{if(session===soundSession)musicLevel(true)}
-u.onend=()=>{if(session===soundSession)musicLevel(false)}
-u.onerror=e=>{u.onend();if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
-speechSynthesis.speak(u)}
+if(project.manualOnly){
+ $('msg').textContent='الوضع اليدوي • أضف تسجيلًا لسماع الحوار'
+ return
+}
+if(!speechEngine())return $('msg').textContent='الصوت غير متاح'
+const s=current(),lines=(s.lines||[]).filter(l=>l.text.trim())
+const queue=(lines.length?lines:[{text:s.text,speaker:''}]).map(l=>{
+ const lang=(!prefs.voiceForce&&l.lang)||prefs.voiceLang||'ar'
+ const matches=voicesFor({voiceLang:lang,voiceLocale:lang===(prefs.voiceLang||'ar')?prefs.voiceLocale:''})
+ return {line:l,lang,voice:matches.find(v=>v.voiceURI===prefs.voiceURI)||matches[0]}
+})
+const missing=queue.findIndex(item=>!item.voice)
+if(missing!==-1){
+ musicLevel(false)
+ $('msg').textContent='لا يوجد صوت متاح للسطر '+(missing+1)+' • '+(prefs.voiceLocale||voiceLanguages[queue[missing].lang])+' • جرّب الصوت التلقائي أو التسجيل الأصلي'
+ return
+}
+function read(i){
+ if(session!==soundSession||s!==current())return
+ const {line,lang,voice}=queue[i]
+ const text=line.lang?line.text.trim():[line.speaker.trim(),line.text.trim()].filter(Boolean).join(' — ')
+ const u=utterance(text,voice,prefs)
+ u.onstart=()=>{if(session===soundSession){musicLevel(true);$('dialog').textContent=caption(s,line)}}
+ function done(){musicLevel(false);$('dialog').textContent=dialogueText(s)}
+ u.onend=()=>{
+  if(session!==soundSession||s!==current())return
+  if(i+1<queue.length)read(i+1)
+  else done()
+ }
+ u.onerror=e=>{
+  if(session!==soundSession)return
+  done()
+  if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذّرت قراءة السطر '+(i+1)
+ }
+ $('mixStop').hidden=false
+ speechEngine().speak(u)
+}
+read(0)
+}
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
@@ -5205,6 +5386,7 @@ for(let i=0;i<38;i++)s+='<rect x="'+(620+Math.sin(i*54)*70)+'" y="'+(330+i*4)+'"
 return s+'<path fill="#10152b" d="M450 333L519 290 540 161H577L598 290 684 333Z M526 144L558 109 591 144Z M0 275L168 339 405 350 558 480H0Z"/><path fill="#ffda82" d="M539 145H579V162H539Z M550 196H561V219H550Z M550 265H564V297H550Z"/><path fill="#fff3ad" opacity=".22" d="M560 154L0 43V202Z"><animate attributeName="opacity" values=".05;.32;.05" dur="4s" repeatCount="indefinite"/></path></svg>'}
 function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',top:s.y+'%',height:s.size+'%',visibility:s.hide?'hidden':'visible',maxWidth:'95%'})}
 function draw(){
+ $('voiceSettings').hidden=!!project.manualOnly
  cancelAnimationFrame(motionFrame)
 $('director').hidden=true
 $('bag').hidden=!bag.size;$('bag').textContent='حقيبة • '+bag.size
@@ -5697,7 +5879,7 @@ function trackYaw(start,end,f,short){
  return f===1?end:start+turn*f
 }
 let timelineFrame=0,linkedAudio=null
-function hasTimeline(s){return s.syncAudio===true&&!!s.sound&&Number.isFinite(s.soundSeconds)}
+function hasTimeline(s){return s.syncAudio===true&&useRecording(s)&&Number.isFinite(s.soundSeconds)}
 function showTimeline(s){
  const enabled=hasTimeline(s)
  $('timeline').hidden=!enabled
@@ -5731,6 +5913,7 @@ function showTimeline(s){
  display(linkedAudio?.currentTime??+slider.min)
 }
 function poseAt(s,seconds,from){
+ for(const layer of $('sky').querySelectorAll('.jointLayer'))layer.seekRig?.(1000*(seconds-from))
  syncCaption(s,seconds)
  const actors=(s.cast||[]).filter(a=>a.keys?.length>=2)
  poseFrame(actors,Math.max(0,seconds-from)*1000)
@@ -5840,10 +6023,91 @@ function showCast(s){
   }
   stage3.actors(list,percent);lightPanel(s);cameraList(s);return
  }
+ if(!s.hide)rigOverlay($('hero'),s)
  for(const a of actors){
   const img=el('img',$('sky'));img.alt=a.name;img.src=a.src;img.className='prop actor';img.dataset.actor=a.id
   img.style.cssText='transform:translate(-50%,-100%);pointer-events:none;left:'+a.x+'%;top:'+a.y+'%;height:'+a.size+'%'
+  rigOverlay(img,a)
  }
+}
+const jointNames=['الرأس','كتف يسار الصورة','كوع يسار الصورة','يد يسار الصورة','كتف يمين الصورة','كوع يمين الصورة','يد يمين الصورة','ورك يسار الصورة','ركبة يسار الصورة','قدم يسار الصورة','ورك يمين الصورة','ركبة يمين الصورة','قدم يمين الصورة']
+const bonePairs=[[0,1],[0,4],[1,4],[1,2],[2,3],[4,5],[5,6],[1,7],[4,10],[7,10],[7,8],[8,9],[10,11],[11,12]]
+function validJoints(points){
+ return Array.isArray(points)&&points.length===13&&points.every(p=>p===null||
+  (p&&inRange(p.x,0,1)&&inRange(p.y,0,1)&&inRange(p.score,.6,1)))
+}
+function validRig(r){
+ return r==null||typeof r==='object'&&typeof r.show==='boolean'&&inRange(r.aspect,.00001,100000)&&
+  Array.isArray(r.frames)&&r.frames.length>=1&&r.frames.length<=120&&r.frames.every(validJoints)&&
+  allowed(r.gap,[100,250,500,1000,2000])&&optionalPercent(r.smooth)
+}
+function filteredPose(rig,i){
+ const frame=rig.frames[i]
+ if(!rig.smooth||!i||i===rig.frames.length-1)return frame
+ return frame.map((p,j)=>{
+  if(!p||j!==3&&j!==6)return p
+  const a=rig.frames[i-1][j],b=rig.frames[i+1][j]
+  if(!a||!b)return p
+  const k=.0025*rig.smooth
+  return {...p,x:p.x*(1-2*k)+(a.x+b.x)*k,y:p.y*(1-2*k)+(a.y+b.y)*k}
+ })
+}
+function poseSample(rig,elapsed){
+ const t=Math.max(0,Math.min(rig.frames.length-1,elapsed/(rig.gap||500)))
+ const i=Math.floor(t),u=t-i
+ const a=filteredPose(rig,i)
+ if(!u)return a
+ const b=filteredPose(rig,i+1)
+ return a.map((p,j)=>p&&b[j]?{x:p.x*(1-u)+b[j].x*u,y:p.y*(1-u)+b[j].y*u,score:Math.min(p.score,b[j].score)}:null)
+}
+function drawJoints(g,points,selected=-1){
+ const {width:w,height:h}=g.canvas
+ const unit=Math.max(2,Math.min(w,h)/98)
+ g.lineCap='round'
+ for(const [i,k] of bonePairs){
+  const p=points[i],q=points[k]
+  if(!p||!q)continue
+  g.beginPath();g.moveTo(p.x*w,p.y*h);g.lineTo(q.x*w,q.y*h)
+  for(const [color,width] of [['#0d183bdd',1.05],['#7eebdc',.55]]){
+   g.strokeStyle=color;g.lineWidth=unit*width;g.stroke()
+  }
+ }
+ points.forEach((p,i)=>{
+  if(!p)return
+  g.beginPath();g.arc(p.x*w,p.y*h,unit*(i===selected?1.8:1.03),0,Math.PI*2)
+  g.fillStyle=i===selected?'#fff':p.score===1?'#89f4d2':'#ffbc5b'
+  g.fill();g.strokeStyle='#302036';g.lineWidth=unit*.44;g.stroke()
+ })
+}
+function rigOverlay(img,owner){
+ if(!owner.rigging?.show||img.hidden)return
+ const layer=el('canvas',$('sky'))
+ layer.className='jointLayer'
+ layer.setAttribute('aria-hidden','true')
+ layer.width=Math.max(1,Math.min(800,Math.round(800*owner.rigging.aspect)))
+ layer.height=Math.max(1,Math.min(800,Math.round(800/owner.rigging.aspect)))
+ const g=layer.getContext('2d')
+ const rig=owner.rigging,s=current(),startTime=performance.now()
+ let lastTime=-1,lastRect=''
+ const end=(rig.frames.length-1)*(rig.gap||500)
+ layer.seekRig=ms=>{
+  const time=Math.min(end,Math.max(ms,0))
+  if(time===lastTime)return
+  g.clearRect(0,0,layer.width,layer.height)
+  drawJoints(g,poseSample(rig,time));lastTime=time
+ }
+ layer.seekRig(0)
+ function follow(){
+  if(!img.isConnected||!layer.isConnected)return
+  const a=img.getBoundingClientRect(),b=$('sky').getBoundingClientRect()
+  if(playing&&!hasTimeline(s)&&lastTime<end)layer.seekRig(performance.now()-startTime)
+  const rect=[a.left-b.left,a.top-b.top,a.width,a.height].join('/')
+  if(lastRect!==rect)Object.assign(layer.style,{position:'absolute',left:(a.left-b.left)+'px',top:(a.top-b.top)+'px',
+    width:a.width+'px',height:a.height+'px',pointerEvents:'none'})
+  lastRect=rect
+  requestAnimationFrame(follow)
+ }
+ follow()
 }
 
 function layerValid(arr){
@@ -5924,10 +6188,12 @@ function validSound(s){
   if(!inRange(from,0,s.soundSeconds)||!inRange(to,0,s.soundSeconds)||from>=to)return false
  }
  return mediaValue(s.sound,'audio')&&(s.music==null||mediaValue(s.music,'audio'))&&
-  allowed(s.voiceLang,['ar','en'])&&[s.voiceURI,s.soundName].every(v=>v==null||typeof v==='string')&&
-  flags(s,['syncAudio','lips'])&&[s.voiceVolume,s.musicVolume,s.duck,s.lipWidth,s.lipX,s.lipY].every(optionalPercent)&&
+  allowed(s.voiceLang,Object.keys(voiceLanguages))&&allowed(s.voiceMode,['auto','device'])&&flags(s,['voiceForce'])&&
+  [s.voicePitch,s.voiceRate].every(x=>x==null||inRange(x,.5,2))&&
+  (s.voiceLocale==null||s.voiceLocale===''||typeof s.voiceLocale==='string'&&/^[a-z]{2}(-[a-z0-9]{2,8}){0,3}$/i.test(s.voiceLocale)&&langCode(s.voiceLocale).split('-')[0]===(s.voiceLang||'ar'))&&[s.voiceURI,s.soundName].every(v=>v==null||typeof v==='string')&&
+  validPhones(s.phones,s.soundSeconds)&&flags(s,['syncAudio','lips','noPhones'])&&[s.voiceVolume,s.musicVolume,s.duck,s.lipWidth,s.lipX,s.lipY].every(optionalPercent)&&
   (s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>typeof l?.speaker==='string'&&typeof l.text==='string'&&
-   (l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
+   allowed(l.lang,['ar','en'])&&(l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
 }
 function validDecisions(s,count){
  if(!Array.isArray(s.choices))return false
@@ -5943,7 +6209,7 @@ function validDecisions(s,count){
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
 function validateProject(x){
- if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+ if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly']))throw Error()
 
  if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
  x.scenes.forEach((s,i)=>{
@@ -5952,6 +6218,7 @@ function validateProject(x){
    !flags(s,['hide','roomGuide','returnEnding','circuit']))fail('خصائص المشهد')
   if(s.castScale!=null&&!inRange(s.castScale,70,150))fail('حجم الشخصيات')
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
+  if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')
   if(!validDecisions(s,x.scenes.length))fail('القرارات والوجهات')
@@ -5989,7 +6256,13 @@ function labelSpeaker(s,t){
 }
 function listenChime(){
  const s=current()
- if(!s.sound){runTrack(s);return}
+ if(!useRecording(s)){
+  runTrack(s)
+  $('hold').textContent='إعادة'
+  $('hold').setAttribute('aria-label','إعادة الحوار')
+  if(!chimeMuted)speak()
+  return
+ }
  lastSpeaker=null
  speak()
  const track=audio
@@ -6074,6 +6347,11 @@ function book(type){
  }else{
   el('p',target,'اختار من الزرّين بعد كل حوار. لما تشارك حد في رحلتك بتجمع نغمة. عدد النغمات ممكن يغيّر اللي هيحصل بعد آخر قرار.')
   el('p',target,'اسحب الخلفية علشان تلفّ، وقرّب بإصبعين. اسحب الشخصية لتغيير مكانها أو افتح «تحكّم» لتعديل تفاصيل المسرح. الحركة المسجّلة لها الأولوية أثناء الحوار.')
+  act('الصوت واللهجة',()=>{
+   pausedForBook=false
+   box.close()
+   openNarrator(listenChime)
+  })
   act('كمّل الحكاية',()=>box.close())
   act('بطاقات الشخصيات',()=>book('cards'))
   act('نهاياتي',()=>book('ends'))
@@ -6094,6 +6372,10 @@ if(fixed){
  $('soundOn').onclick=()=>{
   chimeMuted=!chimeMuted
   if(audio)audio.muted=chimeMuted
+  if(!useRecording(current())){
+   if(chimeMuted)stop()
+   else listenChime()
+  }
   $('soundOn').setAttribute('aria-pressed',String(!chimeMuted))
   $('soundOn').textContent=chimeMuted?'مكتوم':'الصوت'
  }

@@ -15,7 +15,8 @@ const lessons = [
  ["اختيار الشبكة المحلية", "اكتب عنوان IPv4 الخاص بالكمبيوتر على الجهازين. لعرض القائمة في ويندوز، شغّل py pair_studio.py، وافتح رابط المحرّر المطبوع على الكمبيوتر. فعّل الربط ثم اضغط «عرض عناوين هذا الكمبيوتر». اختَر شبكة الهاتف نفسها. إغلاق النافذة يمسح العنوان."],
  ["دعوة مدتها دقيقتان", "على الكمبيوتر حدّد العنوان ثم اضغط «إنشاء دعوة لدقيقتين». انسخ النص إلى «دعوة الكمبيوتر» في الهاتف واضغط «مراجعة الدعوة». راجع العنوان ولا تشارك النص مع أي شخص. تغيير العنوان أو إلغاء الدعوة يبطلها عند المضيف. مراجعة الصيغة وحدها لا تمنح صلاحية."],
  ["رمز الدعوة", "مع إنشاء الدعوة يظهر رمز QR على الكمبيوتر. قرّب الهاتف حتى تظهر الحواف البيضاء كاملة. الرمز يحمل العنوان ووقت الانتهاء ومعرّفًا عشوائيًا. لا يعرض اسم مشروعك أو أي محتوى. عند الإلغاء يختفي الرمز."],
- ["مسح الدعوة على الهاتف", "اضغط «مسح رمز QR بالكاميرا» ثم وافق على الكاميرا لو حابب. قرّبها من الدعوة الظاهرة على الكمبيوتر. هتتقفل الكاميرا بعد القراءة. لو رفضت الإذن أو الكاميرا مش موجودة، الصق نص الدعوة في الحقل واضغط «مراجعة الدعوة»."]
+ ["مسح الدعوة على الهاتف", "اضغط «مسح رمز QR بالكاميرا» ثم وافق على الكاميرا لو حابب. قرّبها من الدعوة الظاهرة على الكمبيوتر. هتتقفل الكاميرا بعد القراءة. لو رفضت الإذن أو الكاميرا مش موجودة، الصق نص الدعوة في الحقل واضغط «مراجعة الدعوة»."],
+ ["غيّر صوت الحكاية", "اضغط «الصوت واللهجة» بجوار «استمع». اختَر صوت الجهاز بدل التسجيل، ثم اللغة واللهجة واسم الصوت. جرّب «اسمع عيّنة»، واضبط السرعة والطبقة والمستوى. اللهجات تعتمد على الأصوات المثبّتة، واختيار اللغة يغيّر النطق فقط. في المحرّر تقدر تطبّق الإعدادات على كل المشاهد."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -214,12 +215,60 @@ function busy(state) {
 const theater = $('theater')
 const libraryPage = document.querySelector('main')
 let stage
+// Android supplies a private channel to this page, never directly to story frames.
+let voiceService
+window.addEventListener('message',event=>{
+ if (event.data==='lantern-speech' && !event.source && event.ports.length===1) {
+  voiceService?.close()
+  voiceService=event.ports[0]
+  voiceService.onmessage=e=>{
+   const reply=JSON.parse(e.data)
+   stage?.contentWindow?.postMessage({type:'reader-speech',reply},'*')
+  }
+  if(stage)voiceService.postMessage(JSON.stringify({op:'voices'}))
+  return
+ }
+ if(!voiceService || !stage || event.source!==stage.contentWindow || event.data?.type!=='request-speech')return
+ const request=event.data.request
+ if(['voices','stop','speak'].includes(request?.op))voiceService.postMessage(JSON.stringify(request))
+})
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
 function holdReading() {
  stage?.contentWindow?.postMessage('pause-reader', '*')
 }
 window.addEventListener('pagehide', holdReading)
 function audienceBehavior(checkpoint) {
+ let activeLine=null,localVoices=[]
+ const native=request=>parent.postMessage({type:'request-speech',request},'*')
+ const service={
+  getVoices:()=>localVoices,
+  get speaking(){return !!activeLine},
+  cancel(){activeLine=null;native({op:'stop'})},
+  speak(line){
+   const id=crypto.randomUUID()
+   activeLine={id,line}
+   native({op:'speak',id,text:line.text,voice:line.voice.voiceURI,rate:line.rate,pitch:line.pitch,volume:line.volume})
+  }
+ }
+ window.addEventListener('message',event=>{
+  if(event.source!==parent || event.data?.type!=='reader-speech')return
+  const reply=event.data.reply
+  if(Array.isArray(reply.voices)){
+   localVoices=reply.voices
+   if(localVoices.length||!window.speechSynthesis)window.lanternSpeech=service
+   refreshNarrators()
+   return
+  }
+  if(!activeLine||activeLine.id!==reply.id)return
+  const {line}=activeLine
+  if(reply.event==='start')line.onstart?.()
+  else {
+   activeLine=null
+   if(reply.event==='end')line.onend?.()
+   else line.onerror?.({error:'device'})
+  }
+ })
+ if(!project.manualOnly)native({op:'voices'})
  const hold = document.createElement('dialog')
  hold.id = 'returnToBook'
  const note = document.createElement('p')
@@ -234,7 +283,7 @@ function audienceBehavior(checkpoint) {
   if (hold.open) return
   const voice = audio && !audio.paused ? audio : null
   const backing = music && !music.paused ? music : null
-  const speech = window.speechSynthesis
+  const speech = speechEngine()
   const reading = speech?.speaking || speech?.pending
   const timer = !document.getElementById('pauseFlow').hidden && !autoPaused
   fxNode?.stop()
@@ -390,6 +439,7 @@ function leaveStage() {
   return true
  }
  if (!stage) return false
+ voiceService?.postMessage(JSON.stringify({op:"stop"}))
  stage.remove()
  stage = null
  theater.hidden = true

@@ -97,7 +97,7 @@ patch("   const old=localStorage.getItem(key)","   const old=(()=>{try{return lo
 patch('<script type="application/json" id="payload">null','<!--author--><script id="starterChime" type="application/json">'+dump(project)+'</script><!--/author--><script type="application/json" id="payload">null')
 patch('renderId++;stop();draw();scheduleScene()','renderId++;stop();draw();scheduleScene(); chimeDraw()')
 patch("function ringDecision(kind){","function ringDecision(kind){if(fixed&&project.chimeEdition&&chimeMuted)return;")
-patch('track.volume=(sceneNow.voiceVolume??100)/100','track.volume=(sceneNow.voiceVolume??100)/100; if(fixed&&project.chimeEdition)track.muted=chimeMuted')
+patch('track.volume=(prefs.voiceVolume??100)/100','track.volume=(prefs.voiceVolume??100)/100; if(fixed&&project.chimeEdition)track.muted=chimeMuted')
 patch("if(brokenPage){\n protectLocal=true",Path('play.js').read_text().replace('/*CAST*/null',dump(people)).replace('/*COVER*/null',dump(cards['cover']))+'\nif(brokenPage){\n protectLocal=true')
 patch('<article><div id="sky">','<article>'+Path('screen.html').read_text()+'<div id="sky">')
 patch('</style>\n<header','\n'+Path('play.css').read_text()+'\n</style>\n<header')
