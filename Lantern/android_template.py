@@ -1,6 +1,8 @@
 """Stage only the single-story Android player in a fresh build directory."""
 from contextlib import contextmanager
 import argparse
+import base64
+import io
 import json
 import re
 import os
@@ -21,8 +23,14 @@ RESERVED = set('abstract actual as assert boolean break byte case catch char cla
 
 def validate_config(config):
     if (not isinstance(config, dict) or config.get('format') != 'LanternAndroid/1'
-            or set(config) != {'format', 'applicationId'}):
+            or 'applicationId' not in config or set(config) - {'format', 'applicationId', 'label', 'icon'}):
         raise ValueError('Expected a LanternApp.json file exported by the editor')
+    if 'label' in config:
+        label = config['label']
+        if (not isinstance(label, str) or not label or label.strip()!=label
+                or len(label.encode('utf-16-le', 'surrogatepass'))>120
+                or re.search(r'[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]',label)):
+            raise ValueError('Invalid Android app name')
     app_id = config['applicationId']
     if (not isinstance(app_id, str) or len(app_id) > 223 or '.' not in app_id
             or app_id == 'studio.lantern.reader'):
@@ -32,8 +40,66 @@ def validate_config(config):
             raise ValueError(f'Invalid application ID segment {number}')
 
 
+DENSITIES = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
+ICON_PREFIX = 'data:image/png;base64,'
+
+
+def icon_image(value):
+    try:
+        from PIL import Image
+    except ImportError:
+        raise ValueError('Install Pillow to generate launcher icons: python -m pip install Pillow') from None
+    if not isinstance(value,str) or not value.startswith(ICON_PREFIX) or len(value)>1600000:
+        raise ValueError('Expected a 512px PNG from the editor')
+    try:
+        raw = base64.b64decode(value[len(ICON_PREFIX):], validate=True)
+        with Image.open(io.BytesIO(raw), formats=['PNG']) as image:
+            if image.size != (512,512):
+                raise ValueError('Unexpected icon dimensions')
+            return image.convert('RGBA')
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError('Invalid launcher icon') from exc
+
+
+def write_brand(work, config):
+    from xml.sax.saxutils import escape
+    root = work/'app/src/main'
+    manifest = root/'AndroidManifest.xml'
+    template = manifest.read_text(encoding='utf-8')
+    label = config.get('label')
+    attributes = 'android:label="فانوس"'
+    if label:
+        value = label.replace('\\', '\\\\').replace('"', '\\"').replace("'", "\\'")
+        strings = root/'res/values/strings.xml'
+        strings.parent.mkdir(parents=True,exist_ok=True)
+        strings.write_text('<resources><string name="app_name" formatted="false">"'+
+                           escape(value)+'"</string></resources>\n',encoding='utf-8')
+        attributes = 'android:label="@string/app_name"'
+    if 'icon' in config:
+        image = icon_image(config['icon'])
+        from PIL import Image
+        for density,size in DENSITIES.items():
+            dest = root/'res'/('mipmap-'+density)/'lantern_player.png'
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            image.resize((size,size),Image.Resampling.LANCZOS).save(dest, format='PNG')
+        attributes += ' android:icon="@mipmap/lantern_player"'
+    if 'android:label="فانوس"' not in template:
+        raise ValueError('Unexpected Android manifest')
+    manifest.write_text(template.replace('android:label="فانوس"',attributes),encoding='utf-8')
+
+
+def output_files(config):
+    yield from FILES
+    if config and config.get('label'):
+        yield 'app/src/main/res/values/strings.xml'
+    if config and 'icon' in config:
+        for density in DENSITIES:
+            yield f'app/src/main/res/mipmap-{density}/lantern_player.png'
+
+
 def configure(work, config):
     validate_config(config)
+    write_brand(work, config)
     gradle = work/'app/build.gradle.kts'
     text = gradle.read_text(encoding='utf-8')
     original = 'applicationId = "studio.lantern.player"'
@@ -70,7 +136,7 @@ def export_template(output, *, config=None):
         pending = Path(name)
         try:
             with os.fdopen(fd, 'wb') as raw, ZipFile(raw,'w',ZIP_DEFLATED) as z:
-                for rel in FILES:
+                for rel in output_files(config):
                     z.write(work/rel, 'LanternPlayer/'+rel)
             with ZipFile(pending) as z:
                 if z.testzip() is not None:
