@@ -61,7 +61,7 @@ body.play main{max-width:none;padding:0}
 @media(max-width:460px){.play #actions{max-width:40vw}}
 #actions>[hidden],#sky .zone[hidden]{display:none!important}
 #replyNotice{padding:4px 10px;color:#b1eede;font-size:14px}
-#harborDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
+.gameDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
 #gamePuzzle #puzzleHints{display:block;margin:8px 0 14px;padding:6px 12px;background:#173638;border-radius:12px;border:1px solid #396a62;font-size:14px;overflow-wrap:anywhere}
 #gamePuzzle #puzzleHints[hidden]{display:none}
 #gamePuzzle #puzzleHints p{margin:4px 0;color:#e2fffa;background:none;border:0;padding:2px}
@@ -8873,6 +8873,54 @@ function refreshReplies(s){
  }
 }
 /*author*/
+function lessonImage(art){
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480">'+art+'</svg>')
+}
+function galleryImage(active){
+ const spectrum=['#ff695a','#ffaf57','#ffeb84','#81ec97','#59dffc','#a18cff','#d181ff']
+ const models=[
+  '<path d="M0 -64L64 49H-64Z" fill="url(#pane)" stroke="#dcfbff" stroke-width="2"/><path d="M-111 19L-26 -18L35 -2" stroke="white" stroke-width="5"/>'+
+   spectrum.map((c,i)=>'<path d="M35 -2L112 '+(30+i*8)+'" stroke="'+c+'" stroke-width="5"/>').join(''),
+  '<path d="M0 -70Q54 0 0 70Q-54 0 0 -70" fill="url(#pane)" stroke="#d7fdff" stroke-width="3"/>'+
+   [-36,0,36].map(y=>'<path d="M-110 '+y+'H0L110 '+(-y/3)+'" stroke="#ffde79" stroke-width="3"/>').join('')+
+   '<circle cx="82.5" r="5" fill="white"/>',
+  '<path d="M0 44V-74" stroke="#b2eeee" stroke-dasharray="6 4" stroke-width="2"/><path d="M-93 52H93" stroke="#a1d4e8" stroke-width="12"/>'+
+   '<path d="M-93 45H93" stroke="white" stroke-width="4"/><path d="M-90 -52L0 43L90 -52M-57 -34L-47 -7L-74 -19M54 4L68 -29L37 -16" stroke="#ffdb74" stroke-width="4"/>'
+ ]
+ const alcove=(i,x)=>'<g transform="translate('+x+' 214)"><path d="M-121 140V-42A121 121 0 0 1 121 -42V140Z" fill="#0b202f" stroke="#ae845b" stroke-width="2"/>'+
+  '<path d="M-113 134V-42A113 113 0 0 1 113 -42V134" fill="url(#halo)" stroke="#705a49"/>'+
+  '<path d="M0 -145L6 -130L20 -125L6 -120L0 -105L-6 -120L-20 -125L-6 -130Z" fill="#ffc981"/>'+
+  '<ellipse cy="108" rx="95" ry="16" fill="#040c16"/><g transform="translate(0 -26)" fill="none" stroke-linejoin="round">'+models[i]+'</g>'+
+  '<path d="M-98 88H98L110 132H-110Z" fill="#29434d" stroke="#c29d67"/><rect x="-104" y="64" width="208" height="21" rx="6" fill="#aa8159"/><path d="M-101 68H101" stroke="#ffe7ae" stroke-width="4"/></g>'
+ const marble=Array.from({length:15},(_,i)=>'<path d="M450 260L'+(i*164-698)+' 490"/>').join('')
+ return lessonImage('<defs><radialGradient id="halo"><stop stop-color="#2c797e"/><stop offset="1" stop-color="#102939"/></radialGradient>'+
+  '<linearGradient id="pane" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#7ddeed" stop-opacity=".36"/><stop offset="1" stop-color="#95e0fc"/></linearGradient></defs>'+
+  '<rect width="900" height="480" fill="#111d2d"/><path d="M0 31H900M0 38H900M0 347H900" stroke="#aa8757" stroke-width="3"/>'+
+  '<path d="M0 350H900V480H0Z" fill="#142c39"/><g stroke="#396270">'+marble+'<path d="M0 380H900M0 425H900"/></g>'+
+  (active==null?[180,450,720].map((x,i)=>alcove(i,x)).join(''):
+   '<g transform="translate(450 216) scale(1.77) translate(0 -188)">'+alcove(active,0)+'</g>'))
+}
+function museumGame(){
+ const exhibits=[
+  ['المنشور','الضوء الأبيض فيه ألوان كتير. كل لون بينكسر بزاوية مختلفة في المنشور، عشان كده بنشوف الطيف.'],
+  ['العدسة','العدسة المحدّبة بتجمع الأشعة الموازية لمحورها في نقطة اسمها البؤرة. دوّر على النقطة البيضا يمين العدسة.'],
+  ['المرآة','الشعاع بيرتد بزاوية تساوي زاوية سقوطه. قيس الزاويتين من الخط المتقطّع العمودي على المرآة.']
+ ]
+ const hall=scene(['قاعة البصريات','المتحف هيقفل قريب. افتح كل قطعة عشان تجمع الأختام التلاتة. تقدر تراجع أي قطعة من غير ختم إضافي.',0,
+  exhibits.map(([name],i)=>[name,1,i+1])])
+ hall.once=exhibits.map(()=>true)
+ hall.tools=exhibits.map(([name])=>({mode:'take',name:'ختم '+name}))
+ hall.zones=exhibits.map((_,i)=>({x:9+i*30,y:57,w:22,h:11}))
+ hall.winFx=exhibits.map(()=>'bell')
+ const rooms=exhibits.map(([name,text],i)=>Object.assign(
+  scene([name,text,0,[['أكمّل الجولة',0,4,3,0]]]),{bg:galleryImage(i)}))
+ const award=scene(['دليل المتحف','جمعت أختام المنشور والعدسة والمرآة. بقيت دليل المتحف! تقدر تشرح لزوّارك إزاي الضوء بيتحلّل ويتجمّع وينعكس.',0])
+ hall.bg=award.bg=galleryImage()
+ const scenes=[hall,...rooms,award]
+ for(const s of scenes)Object.assign(s,{scoreName:'الأختام',hide:true,motion:0})
+ return {name:'متحف الضوء',gameResults:true,scenes}
+}
 function harborGame(){
  const shore=scene(['الميناء','اختفت سفينة الليل. حرّك نور يمينًا نحو البوصلة، ثم قابل حارس الكهف.',1,[['أقابل الحارس',0,1]]])
  Object.assign(shore,{walkSpeed:24,x:26,y:69,size:32,motion:0,
@@ -9122,7 +9170,8 @@ const gameGuide=[
  ["نقطة العودة", "في «اللعب في المشهد» علّم مشهدًا قبل اللغز كنقطة عودة. تُحفظ الحقيبة والمفتاح والرصيد عند دخوله بنجاح. لو انتهت المحاولات ترجع تلقائيًا لآخر محطة، وتقدر تجمع الأدوات اللي كانت بعد المحطة مرة تانية. «البداية» تمسح تقدم الجولة."],
  ["تلميحات بعد المحاولة", "في إعدادات اللغز اكتب تلميحًا بعد الخطأ الثاني وتلميحًا أوضح بعد الثالث. لا تضع الحل كاملًا. جرّب «بوصلة الميناء» واختر ترتيبًا غلط مرتين. التلميحات تظل متاحة بعد الرجوع للمحطة خلال الجولة. اسمح بأربع محاولات أو أضف محطة حتى يقدر اللاعب يستفيد من التلميحين."],
  ["مكافأة أول حل", "اربط لغزًا بقرار يرجع لنفس المشهد وضع له خمس شرارات. جرّب إجابة خاطئة ثم حلّه مرتين. تكسب خمس شرارات فقط، وتظهر رسالة عند إعادة اللغز. لكل لغز مكافأته حتى لو كان لهما نفس الحل. تظل تكاليف القرارات السالبة سارية كل مرة."],
- ["نتيجة الجولة", "من «اللعب في المشهد» اختر ظهور النتيجة للألعاب تلقائيًا أو لكل النهايات أو أخفها. عند الوصول للنهاية افتح «نتيجة الجولة» لمراجعة الرصيد والأخطاء والقرارات وأثر كل خطوة. تعرض القائمة آخر ٢٠٠ خطوة. «ابدأ جولة جديدة» يمسح السجل السابق."]
+ ["نتيجة الجولة", "من «اللعب في المشهد» اختر ظهور النتيجة للألعاب تلقائيًا أو لكل النهايات أو أخفها. عند الوصول للنهاية افتح «نتيجة الجولة» لمراجعة الرصيد والأخطاء والقرارات وأثر كل خطوة. تعرض القائمة آخر ٢٠٠ خطوة. «ابدأ جولة جديدة» يمسح السجل السابق."],
+ ["جولة متحف الضوء", "من القرارات افتح «اللعب في المشهد» ثم «تجربة متحف الضوء». اضغط «عرض القصة» وزُر المرآة مرتين وافتح الحقيبة. هتلاقي ختم واحد. زُر المنشور والعدسة واضغط «أكمّل الجولة» عشان تشوف النتيجة. للتعديل غيّر شرح قطعة في نسختك واحفظ ملفًا قبل الخروج. كل قطعة بتدي نقطة مرة واحدة وقرار الرجوع بيفتح النهاية عند ٣ نقاط."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9166,9 +9215,15 @@ function gamePanel(p,s){
   hint()
  }
  if(!practice){
-  const demo=el('button',panel,'تجربة بوصلة الميناء • تدريب منفصل')
-  demo.id='harborDemo'
-  demo.onclick=()=>openPractice({type:'copy',demo:'harbor',project:harborGame(),index:0,tab:3})
+  for(const [id,title,make] of [
+   ['harbor','بوصلة الميناء',harborGame],
+   ['museum','متحف الضوء',museumGame]
+  ]){
+   const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
+   demo.id=id+'Demo'
+   demo.className='gameDemo'
+   demo.onclick=()=>openPractice({type:'copy',demo:id,project:make(),index:0,tab:3})
+  }
  }
  lootPanel(panel,s)
  const help=el('details',panel)
@@ -10133,7 +10188,7 @@ function initPractice(){
 }
 function courseTask(box){
  if(practice.type==='copy'){
-  el('b',box,practice.demo==='harbor'?'تدريب بوصلة الميناء • اضغط عرض القصة':'نسخة تدريب من مشروعك')
+  el('b',box,practice.demo?'تدريب '+practice.project.name+' • اضغط عرض القصة':'نسخة تدريب من مشروعك')
   el('small',box,'عدّل بحرية. احتفظ بنسخة عبر «حفظ ملف» قبل الرجوع. التغييرات هنا مؤقتة.')
  }else{
   const task=course[practice.id]
