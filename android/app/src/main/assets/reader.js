@@ -354,7 +354,7 @@ function audienceBehavior(checkpoint) {
    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger)) return
    const [scene, option] = pair
    const s = project.scenes[scene]
-   if (!s?.choices[option] || !s.once?.[option]) return
+   if (!s?.choices[option] || !singleReward(s,option)) return
    taken.add(s.choices[option])
   }
   const picked=point.picked??[]

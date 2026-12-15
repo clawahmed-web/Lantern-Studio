@@ -77,6 +77,7 @@ body.play main{max-width:none;padding:0}
 .glyphRow small{margin-top:0;font-size:12px;color:#ebfff9}
 #puzzleLine,.puzzleCode{background:#0a1323;text-align:center;color:#ffdb98;font-size:clamp(19px,5vw,28px);border-radius:12px;padding:8px;margin:12px 0}
 #stationStatus{color:#97f7df;font-weight:700;margin-bottom:4px}
+#puzzleReward{font-size:14px;color:#ffe1a6}
 #puzzleMeter{color:#a7efde;background:#103238;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums}
 #puzzleMeter[data-left="0"]{color:#ffd0b9;background:#512f2a}
 #puzzleFeedback{color:#b8d2e4;font-size:14px;min-height:3em}
@@ -8469,6 +8470,9 @@ const glyphs=['☀','☾','✦','⚓']
 // Progress is scoped to one playthrough. A slot is stable within a saved project revision.
 // A station is a snapshot at scene entry. Rendering, opening a puzzle and picking
 // up an object do not advance it. Never retain references to the mutable sets.
+function singleReward(scene,index){
+ return scene.once?.[index]===true||!!scene.puzzles?.[index]
+}
 let gameStation=null
 function markStation(){
  if(!playing||!current().gameCheckpoint)return
@@ -8490,7 +8494,7 @@ function validStation(point){
  return Array.isArray(point.awards)&&point.awards.every(pair=>{
   if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isInteger))return false
   const [i,j]=pair,scene=project.scenes[i]
-  return !!scene?.choices[j]&&scene.once?.[j]===true
+  return !!scene?.choices[j]&&singleReward(scene,j)
  })
 }
 function returnToStation(){
@@ -8554,6 +8558,10 @@ function openPuzzle(s,index,task,accept){
  const stamp=renderId
  const choice=s.choices[index]
  const title=el('h2',box,choice[0]||'رتّب الرموز')
+ if(choice[1]>0){
+  const reward=el('p',box,claimed.has(choice)?'حصلت على المكافأة من قبل • إعادة للتدريب':'مكافأة أول حل • '+choice[1].toLocaleString('ar-EG')+' ✦')
+  reward.id='puzzleReward'
+ }
  title.id='puzzleHeading'
  el('p',box,task.prompt||'ما ترتيب الرموز الصحيح؟')
  const slot=puzzleSlot(idx,index)
@@ -9008,7 +9016,8 @@ const gameGuide=[
  ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."],
  ["محاولات التحدّي", "من «لغز قبل تنفيذ القرار» اختَر عدد المحاولات. جرّب إجابة خاطئة ثم أغلِق اللوحة وافتحها مجددًا. ينقص العدد عند تأكيد ترتيب خاطئ مكتمل فقط. عند النفاد جرّب طريقًا آخر أو ابدأ جولة جديدة. تظل الألغاز القديمة مفتوحة المحاولات."],
  ["نقطة العودة", "في «اللعب في المشهد» علّم مشهدًا قبل اللغز كنقطة عودة. تُحفظ الحقيبة والمفتاح والرصيد عند دخوله بنجاح. لو انتهت المحاولات ترجع تلقائيًا لآخر محطة، وتقدر تجمع الأدوات اللي كانت بعد المحطة مرة تانية. «البداية» تمسح تقدم الجولة."],
- ["تلميحات بعد المحاولة", "في إعدادات اللغز اكتب تلميحًا بعد الخطأ الثاني وتلميحًا أوضح بعد الثالث. لا تضع الحل كاملًا. جرّب «بوصلة الميناء» واختر ترتيبًا غلط مرتين. التلميحات تظل متاحة بعد الرجوع للمحطة خلال الجولة. اسمح بأربع محاولات أو أضف محطة حتى يقدر اللاعب يستفيد من التلميحين."]
+ ["تلميحات بعد المحاولة", "في إعدادات اللغز اكتب تلميحًا بعد الخطأ الثاني وتلميحًا أوضح بعد الثالث. لا تضع الحل كاملًا. جرّب «بوصلة الميناء» واختر ترتيبًا غلط مرتين. التلميحات تظل متاحة بعد الرجوع للمحطة خلال الجولة. اسمح بأربع محاولات أو أضف محطة حتى يقدر اللاعب يستفيد من التلميحين."],
+ ["مكافأة أول حل", "اربط لغزًا بقرار يرجع لنفس المشهد وضع له خمس شرارات. جرّب إجابة خاطئة ثم حلّه مرتين. تكسب خمس شرارات فقط، وتظهر رسالة عند إعادة اللغز. لكل لغز مكافأته حتى لو كان لهما نفس الحل. تظل تكاليف القرارات السالبة سارية كل مرة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -11021,7 +11030,10 @@ if(tab===3){
  if(c.length===5){field('الحد الأدنى بعد القرار',c,3,'number');field('لو الناتج أقل',c,4,names)}
  button(c.length===5?'إلغاء الشرط':'＋ شرط',()=>{if(c.length===5)c.splice(3);else c.push(3,0);persist();render()})
  const once=el('input',el('label',p,'منح الشرارات الموجبة مرة واحدة في كل جولة'))
- once.type='checkbox';once.className='rewardOnce';once.checked=!!s.once?.[i]
+ once.type='checkbox';once.className='rewardOnce'
+ once.checked=singleReward(s,i)
+ once.disabled=!!s.puzzles?.[i]
+ if(once.disabled)el('small',p,'يحصل اللاعب على المكافأة الموجبة عند أول حل فقط. يظل خصم النقاط ساريًا في كل مرة.')
  once.onchange=()=>{(s.once??=[])[i]=once.checked;persist()}
  for(const [key,label] of [['winFx','صوت النجاح'],['failFx','صوت التعذّر أو الفرع البديل']]){
   const fx=el('select',el('label',p,label))
@@ -11534,7 +11546,7 @@ function chooseScene(s,choice,solved=false){
   const [,delta,to,min,alt]=choice
   const initial=total
   if(locked){logChoice(s,choice,'بديل لغياب المتطلب',alt,total);idx=alt;render();effect(false);return}
-  const once=delta>0&&s.once?.[s.choices.indexOf(choice)]===true
+  const once=delta>0&&singleReward(s,decisionIndex)
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
   const success=min==null||total>=min
