@@ -163,6 +163,26 @@ def run(apk):
         frame.locator('#actions button').first.click()
         assert frame.evaluate('idx===3 && total===3')
         p.click('#exit')
+        def touch_targets(context):
+            sizes = context.locator('button:visible,summary:visible,input[type=range]:visible').evaluate_all(
+                'els=>els.map(el=>[el.id,el.getBoundingClientRect().width,el.getBoundingClientRect().height])')
+            assert sizes and all(w>=48 and h>=48 for _,w,h in sizes), sizes
+        touch_targets(p)
+        zones = json.loads(saved)
+        zones['scenes'][0]['zones'] = [{'x':.95,'y':.95,'w':.05,'h':.05}]
+        pick('zones.json', json.dumps(zones).encode())
+        frame = play()
+        for width,height in [(320,640),(720,360),(390,844)]:
+            p.set_viewport_size({'width':width,'height':height})
+            touch_targets(frame)
+            assert frame.evaluate("""()=>{
+             const a=document.querySelector('.zone').getBoundingClientRect()
+             const s=document.querySelector('#sky').getBoundingClientRect()
+             return a.right<=s.right+1 && a.bottom<=s.bottom+1
+            }""")
+        frame.click('.zone',position={'x':3,'y':3})
+        assert frame.evaluate('idx===1 && total===2')
+        p.click('#exit')
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 

@@ -41,3 +41,19 @@ body.play :focus-visible{outline:3px solid #9eeddb;outline-offset:2px}
  body.play #actions button{padding:10px}
  body.play #timeline{flex-wrap:wrap}
 }
+
+body.play :is(button,input[type=range],summary){
+ min-height:48px!important;min-width:48px!important;touch-action:manipulation
+}
+body.play #timeline{flex-wrap:wrap}
+body.play .zone{
+ left:min(var(--original-x),calc(100% - 48px))!important;
+ top:min(var(--original-y),calc(100% - 48px))!important;
+ line-height:1.25;overflow-wrap:anywhere
+}
+body.play section #sky:has(#roomGuide,#ohmLab){width:100%}
+body.play #sky:has(#ohmLab){aspect-ratio:auto;max-height:none}
+@media (orientation:landscape) and (min-width:520px){
+ body.play section #sky:has(#roomGuide,#ohmLab){width:min(calc(100vw - var(--rail)),187.5dvh)}
+ body.play section #sky:has(#ohmLab){max-height:100dvh}
+}

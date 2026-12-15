@@ -6,7 +6,8 @@ const lessons = [
  ["احتفظ بالحكاية دون الكابل", "بعد فتح مشروع سليم تُحفظ نسخة واحدة بوسائطها داخل التطبيق. افصل الهاتف، ثم أعد فتح فانوس. لاختيار بديل افتح ملفًا آخر. «إزالة النسخة» تعيد حكاية نور وتترك ملف الكمبيوتر كما هو."],
  ["العب الحكاية", "اضغط «ابدأ الحكاية»، ثم «استمع» واختر قرارك. جرّب «آخر رنّة» لعشرة قرارات تؤدي إلى واحدة من خمس نهايات. زر «المكتبة» يغلق العرض ويعيدك إلى مشروعك."],
  ["القراءة بالطول", "ضع الهاتف بالطول. تظهر الجملة تحت صورة المسرح وتحتها القرارات كاملة. اسحب الصفحة لأعلى لقراءة النص الطويل والوصول إلى آخر قرار."],
- ["لفّ الموبايل وأنت بتلعب", "بعد أول قرار في حكاية نور، لفّ الهاتف بالعرض. على الشاشات العريضة يظهر المسرح بجانب لوحة قابلة للتمرير. راقب الرصيد وارجع للطول دون إعادة القرار."]
+ ["لفّ الموبايل وأنت بتلعب", "بعد أول قرار في حكاية نور، لفّ الهاتف بالعرض. على الشاشات العريضة يظهر المسرح بجانب لوحة قابلة للتمرير. راقب الرصيد وارجع للطول دون إعادة القرار."],
+ ["قرارات باللمس", "المس المنطقة المضيئة في الصورة أو استخدم الزر الكبير لنفس القرار أسفل الحوار. لو تداخلت منطقتان، الأزرار المكتوبة تتيح اختيار كل واحدة على حدة. اسحب شريط التسجيل لمراجعة الحوار."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -185,8 +186,16 @@ const libraryPage = document.querySelector('main')
 let stage
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
 function audienceBehavior() {
+ function fitZones() {
+  for (const button of document.querySelectorAll('#sky .zone')) {
+   button.style.setProperty('--original-x', button.style.left)
+   button.style.setProperty('--original-y', button.style.top)
+  }
+ }
+ fitZones()
  const decisions = document.getElementById('actions')
  new MutationObserver(() => {
+  fitZones()
   window.scrollTo(0, 0)
   document.querySelector('section').scrollTop = 0
  }).observe(decisions, {childList:true})
