@@ -36,7 +36,7 @@ body:not([data-mode=guided]) #guide{display:none}
 #painting{position:absolute;inset:0;pointer-events:none}#painting.drawing{pointer-events:auto;cursor:crosshair;touch-action:none;z-index:3}
  #editor summary{cursor:pointer;color:var(--accent);padding:8px 0}#editor input[type=color]{height:44px;padding:3px}
 .prop{position:absolute;transform:translate(-50%,-50%);object-fit:contain;touch-action:none;max-width:100%;cursor:move}.prop.selected{outline:1px dashed var(--accent)}.play .prop{pointer-events:none}
-#director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting)) #hero{pointer-events:none}
+#director{padding:10px;background:#15141b;border-radius:12px}#director .row{gap:5px}#director button{padding:6px 10px;font-size:14px;flex:auto}#director small{text-align:center}#sky canvas{touch-action:none}#sky:has(canvas:not(#painting):not(.jointLayer)) #hero{pointer-events:none}
 #lightKnobs label{flex:1;min-width:105px}#lightKnobs input{padding:0;height:30px}#cameraBook summary,#lightPanel summary{cursor:pointer;color:#ffd18a}#pose label{flex:1;min-width:82px}#pose output{font-size:13px;color:#75e4d2;direction:ltr;display:block}#pose input{padding:0;accent-color:#ffd18a}body.play{background:#090810}
 body.play main{max-width:none;padding:0}
 .play article{position:fixed;inset:0;padding:0;border:0;background:radial-gradient(ellipse,#382444,#080711 80%);display:grid;place-items:center}
@@ -160,9 +160,10 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 /* Keep the stage and action buttons still when autosave status changes. */
 body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:auto;align-content:center}
 /*author*/
-#maskSheet{background:#1c1b24;color:#f5edf4;padding:0;width:min(1100px,96vw);border:1px solid #58455d;border-radius:18px;overflow:auto;max-height:94dvh}
-#maskSheet::backdrop{background:#070610d9}
-#maskSheet .boardBar{position:sticky;top:0;z-index:2}
+#jointCanvas{display:block;touch-action:none;cursor:crosshair;max-width:100%;background:repeating-conic-gradient(#383549 0 25%,#302e41 0 50%) 0 0/26px 26px}
+#jointSheet,#maskSheet{background:#1c1b24;color:#f5edf4;padding:0;width:min(1100px,96vw);border:1px solid #58455d;border-radius:18px;overflow:auto;max-height:94dvh}
+#jointSheet::backdrop,#maskSheet::backdrop{background:#070610d9}
+#jointSheet .boardBar,#maskSheet .boardBar{position:sticky;top:0;z-index:2}
 .cutBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,32%);gap:12px;padding:14px}
 .cutView{align-self:start;display:grid;place-items:center;background:#100f16;border-radius:14px;min-height:260px;position:sticky;top:88px}
 #cutCanvas{display:block;height:auto;max-width:100%;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#90919f 0 25%,#d7d8e1 0 50%) 0 0/24px 24px}
@@ -6767,9 +6768,9 @@ function media(label,key){
    delete s.clipFrom;delete s.clipTo;s.soundSeconds=duration;s.soundName=file.name
   }
   if(!a.isConnected||s!==current()||file!==a.files[0])return
-  if(key==='hero')delete s.cutSource
+  if(key==='hero'){delete s.cutSource;delete s.rigging}
   s[key]=r.result;if(key==="bg")s.useArt=false;persist();render()};r.readAsDataURL(file)}
- if(s[key])button('إزالة '+label,()=>{if(key==='hero')delete s.cutSource;s[key]='';if(key==='sound'){delete s.clipFrom;delete s.clipTo;delete s.soundName;delete s.soundSeconds}persist();render()})
+ if(s[key])button('إزالة '+label,()=>{if(key==='hero'){delete s.cutSource;delete s.rigging}s[key]='';if(key==='sound'){delete s.clipFrom;delete s.clipTo;delete s.soundName;delete s.soundSeconds}persist();render()})
 }
 const names=project.scenes.map((x,i)=>(i+1)+' • '+x.name)
 if(tab===0){
@@ -6829,7 +6830,7 @@ if(tab===1){
   p.lastElementChild.querySelector('select').id='fit'
  }
  media('الشخصية','hero')
- if(s.hero)cutButtons(p,s,'hero')
+ if(s.hero){cutButtons(p,s,'hero');jointButton(p,s,'hero')}
 }
 if(tab===2){media('التسجيل الصوتي','sound');library(p,s);trimPanel(p,s);mixPanel(p,s);mouthPanel(p,s);voicePanel(p,s);dialoguePanel(p,s);button('تشغيل',speak);button('إيقاف',stop)}
 if(tab===3){
@@ -7659,12 +7660,214 @@ function showCast(s){
   }
   stage3.actors(list,percent);lightPanel(s);cameraList(s);return
  }
+ if(!s.hide)rigOverlay($('hero'),s)
  for(const a of actors){
   const img=el('img',$('sky'));img.alt=a.name;img.src=a.src;img.className='prop actor';img.dataset.actor=a.id
   img.style.cssText='transform:translate(-50%,-100%);pointer-events:none;left:'+a.x+'%;top:'+a.y+'%;height:'+a.size+'%'
+  rigOverlay(img,a)
  }
 }
+const jointNames=['الرأس','كتف يسار الصورة','كوع يسار الصورة','يد يسار الصورة','كتف يمين الصورة','كوع يمين الصورة','يد يمين الصورة','ورك يسار الصورة','ركبة يسار الصورة','قدم يسار الصورة','ورك يمين الصورة','ركبة يمين الصورة','قدم يمين الصورة']
+const bonePairs=[[0,1],[0,4],[1,4],[1,2],[2,3],[4,5],[5,6],[1,7],[4,10],[7,10],[7,8],[8,9],[10,11],[11,12]]
+function validJoints(points){
+ return Array.isArray(points)&&points.length===13&&points.every(p=>p===null||
+  (p&&inRange(p.x,0,1)&&inRange(p.y,0,1)&&inRange(p.score,.6,1)))
+}
+function validRig(r){
+ return r==null||typeof r==='object'&&typeof r.show==='boolean'&&inRange(r.aspect,.00001,100000)&&
+  Array.isArray(r.frames)&&r.frames.length===1&&r.frames.every(validJoints)
+}
+function drawJoints(g,points,selected=-1){
+ const {width:w,height:h}=g.canvas
+ const unit=Math.max(2,Math.min(w,h)/98)
+ g.lineCap='round'
+ for(const [i,k] of bonePairs){
+  const p=points[i],q=points[k]
+  if(!p||!q)continue
+  g.beginPath();g.moveTo(p.x*w,p.y*h);g.lineTo(q.x*w,q.y*h)
+  for(const [color,width] of [['#0d183bdd',1.05],['#7eebdc',.55]]){
+   g.strokeStyle=color;g.lineWidth=unit*width;g.stroke()
+  }
+ }
+ points.forEach((p,i)=>{
+  if(!p)return
+  g.beginPath();g.arc(p.x*w,p.y*h,unit*(i===selected?1.8:1.03),0,Math.PI*2)
+  g.fillStyle=i===selected?'#fff':p.score===1?'#89f4d2':'#ffbc5b'
+  g.fill();g.strokeStyle='#302036';g.lineWidth=unit*.44;g.stroke()
+ })
+}
+function rigOverlay(img,owner){
+ if(!owner.rigging?.show||img.hidden)return
+ const layer=el('canvas',$('sky'))
+ layer.className='jointLayer'
+ layer.setAttribute('aria-hidden','true')
+ layer.width=Math.max(1,Math.min(800,Math.round(800*owner.rigging.aspect)))
+ layer.height=Math.max(1,Math.min(800,Math.round(800/owner.rigging.aspect)))
+ const g=layer.getContext('2d')
+ drawJoints(g,owner.rigging.frames[0])
+ let lastRect=''
+ function follow(){
+  if(!img.isConnected||!layer.isConnected)return
+  const a=img.getBoundingClientRect(),b=$('sky').getBoundingClientRect()
+  const rect=[a.left-b.left,a.top-b.top,a.width,a.height].join('/')
+  if(lastRect!==rect)Object.assign(layer.style,{position:'absolute',left:(a.left-b.left)+'px',top:(a.top-b.top)+'px',
+    width:a.width+'px',height:a.height+'px',pointerEvents:'none'})
+  lastRect=rect
+  requestAnimationFrame(follow)
+ }
+ follow()
+}
 /*author*/
+const poseGuide=[
+ ['تحديد المفاصل','من «المكان» افتح شخصية مصوّرة واختر «مفاصل الصورة». استخدم صورة أمامية كاملة بخلفية شفافة. قدّر النقاط ثم راجعها. اختَر اسم المفصل واضغط مكانه أو اسحب النقطة. اللون الذهبي تقدير، والفيروزي تعديل منك. لا تظهر النقاط للجمهور إلا عند تفعيل العرض المسطّح للمفاصل.']
+]
+// Sample several neighbouring rows of an upright alpha silhouette. A side
+// joint needs a distinct limb run. Ambiguous rows never create a point.
+function outlineJoints(pixels,w,h){
+ const points=Array(13).fill(null),rows=[]
+ let min=w,max=-1,top=h,bottom=-1,count=0
+ for(let y=0;y<h;y++){
+  const runs=rows[y]=[]
+  for(let x=0;x<w;){
+   if(pixels[(y*w+x)*4+3]<144){x++;continue}
+   const a=x
+   while(x<w&&pixels[(y*w+x)*4+3]>=144)x++
+   if(x-a<Math.max(2,w*.008))continue
+   runs.push([a,x-1]);count+=x-a
+   min=Math.min(min,a);max=Math.max(max,x-1);top=Math.min(top,y);bottom=y
+  }
+ }
+ const W=max-min+1,H=bottom-top+1
+ if(H<36||W<12||W>H*1.25||count<.12*W*H||count>.88*W*H)return points
+ const mid=(min+max)/2
+ function pick(id,level,side=0,part='head'){
+  const ys=Math.round(top+level*(H-1)),span=Math.max(2,Math.round(H*.024)),xs=[]
+  for(let y=ys-span;y<=ys+span;y++){
+   const runs=rows[y]||[]
+   if(!runs.length)continue
+   const trunk=runs.find(([l,r])=>l<=mid&&r>=mid)
+   const outer=side<0?runs[0]:runs.at(-1)
+   if(part==='head'){
+    if(!trunk||trunk[1]-trunk[0]>.92*W)continue
+    xs.push((trunk[0]+trunk[1])/2)
+   }else if(part==='base'){
+    if(!trunk||trunk[1]-trunk[0]<W*.15)continue
+    xs.push((trunk[0]+trunk[1])/2+side*(trunk[1]-trunk[0])*.35)
+   }else{
+    if(part==='arm'&&(!trunk||outer===trunk))continue
+    if(part==='leg'&&runs.length!==2)continue
+    const x=(outer[0]+outer[1])/2
+    if((x-mid)*side<.075*W||outer[1]-outer[0]>W*.37)continue
+    xs.push(x)
+   }
+  }
+  if(!xs.length)return
+  xs.sort((a,b)=>a-b)
+  const score=xs.length/(span*2+1)*Math.max(0,1-(xs.at(-1)-xs[0])/W*2.5)
+  if(score>=.6)points[id]={x:(xs[Math.floor(xs.length/2)]+.5)/w,y:(ys+.5)/h,score:Math.min(.96,score)}
+ }
+ pick(0,.16)
+ for(let k=0;k<2;k++){
+  const side=k?1:-1,i=1+k*3
+  pick(i,.33,side,'base');pick(i+1,.45,side,'arm');pick(i+2,.584,side,'arm')
+  pick(i+6,.595,side,'base');pick(i+7,.76,side,'leg');pick(i+8,.946,side,'leg')
+ }
+ return points
+}
+function jointButton(parent,owner,key){
+ const open=el('button',parent,'مفاصل الصورة');open.className='jointOpen'
+ open.onclick=async()=>{
+  const img=new Image();img.src=owner[key]
+  try{
+   await img.decode()
+   if(open.isConnected)jointSheet(owner,img)
+  }catch{$('msg').textContent='تعذّر فتح صورة المفاصل.'}
+ }
+}
+function jointSheet(owner,img){
+ const dialog=el('dialog',document.body);dialog.id='jointSheet'
+ dialog.setAttribute('aria-label','مفاصل الصورة')
+ const bar=el('div',dialog);bar.className='row boardBar'
+ el('b',bar,'مفاصل الصورة')
+ const ok=el('button',bar,'اعتماد');ok.id='jointApply';ok.className='gold'
+ const cancel=el('button',bar,'إلغاء');cancel.onclick=()=>dialog.close()
+ const area=el('div',dialog);area.className='cutBody'
+ const view=el('div',area);view.className='cutView'
+ const canvas=el('canvas',view);canvas.id='jointCanvas'
+ const ratio=img.naturalWidth/img.naturalHeight
+ const w=canvas.width=Math.max(1,Math.round(768*Math.min(1,ratio)))
+ const h=canvas.height=Math.max(1,Math.round(768*Math.min(1,1/ratio)))
+ canvas.style.width='min(100%,'+(60*ratio)+'dvh)'
+ const g=canvas.getContext('2d',{willReadFrequently:true})
+ const controls=el('div',area);controls.className='cutTools'
+ const measure=el('button',controls,'تقدير من الشفافية');measure.id='jointEstimate'
+ const choose=el('select',el('label',controls,'المفصل'));choose.id='jointPick'
+ jointNames.forEach((label,i)=>choose.add(new Option(label,i)))
+ const status=el('p',controls);status.role='status';status.id='jointStatus'
+ const editRow=el('div',controls);editRow.className='row'
+ const remove=el('button',editRow,'مسح النقطة');remove.id='jointDelete'
+ const clear=el('button',editRow,'مسح الوضع')
+ const undo=el('button',editRow,'تراجع');undo.id='jointUndo'
+ const show=el('input',el('label',controls,'إظهار المفاصل في العرض المسطّح'))
+ show.type='checkbox';show.id='jointShow'
+ let rig=structuredClone(owner.rigging||{aspect:ratio,show:false,frames:[Array(13).fill(null)]})
+ let cursor=0,dragId=null
+ const frame=()=>rig.frames[cursor]
+ show.checked=rig.show
+ const history=[]
+ function remember(){
+  history.push({rig:structuredClone(rig),cursor})
+  if(history.length>20)history.shift()
+ }
+ function update(){
+  g.clearRect(0,0,w,h);g.drawImage(img,0,0,w,h)
+  drawJoints(g,frame(),+choose.value)
+  for(const [i,o] of [...choose.options].entries())o.textContent=jointNames[i]+(frame()[i]?' ✓':'')
+  const n=frame().filter(Boolean).length
+  status.textContent=n?'تم تحديد '+n+' من ١٣. اضبط الباقي يدويًا.':'لا توجد نقاط مؤكدة. اختر مفصلًا وحدد مكانه على الصورة.'
+  remove.disabled=!frame()[+choose.value];undo.disabled=!history.length
+ }
+ choose.onchange=update
+ undo.onclick=()=>{
+  const snap=history.pop()
+  if(!snap)return
+  rig=snap.rig;cursor=snap.cursor;update()
+ }
+ measure.onclick=()=>{
+  g.clearRect(0,0,w,h);g.drawImage(img,0,0,w,h)
+  const result=outlineJoints(g.getImageData(0,0,w,h).data,w,h)
+  remember()
+  rig.frames[cursor]=frame().map((p,i)=>p?.score===1?p:result[i])
+  update()
+ }
+ remove.onclick=()=>{remember();frame()[+choose.value]=null;update()}
+ clear.onclick=()=>{remember();frame().fill(null);update()}
+ function coordinates(e){
+  const r=canvas.getBoundingClientRect(),limit=v=>Math.max(0,Math.min(1,v))
+  return {x:limit((e.clientX-r.left)/r.width),y:limit((e.clientY-r.top)/r.height),score:1}
+ }
+ canvas.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  remember()
+  const pos=coordinates(e)
+  const near=frame().findIndex(p=>p&&Math.hypot((pos.x-p.x)*w,(pos.y-p.y)*h)<16)
+  if(near!==-1)choose.value=String(near)
+  dragId=e.pointerId;canvas.setPointerCapture(dragId)
+  frame()[+choose.value]=pos;update()
+ }
+ canvas.onpointermove=e=>{if(dragId===e.pointerId){frame()[+choose.value]=coordinates(e);update()}}
+ canvas.onlostpointercapture=()=>dragId=null
+ el('small',controls,poseGuide[0][1])
+ ok.onclick=()=>{
+  rig.show=show.checked;rig.aspect=ratio
+  if(!validRig(rig))return
+  if(rig.frames.some(f=>f.some(Boolean)))owner.rigging=rig
+  else delete owner.rigging
+  dialog.close();persist();render()
+ }
+ dialog.onclose=()=>dialog.remove()
+ update();dialog.showModal()
+}
 // One sampled region, connected in four directions. The review band is
 // distance from the user's threshold, not a statistical segmentation model.
 function regionMask(pixels,w,h,seed,tolerance,mask,review){
@@ -7911,7 +8114,7 @@ function castPanel(p,s,field,button){
  }
  for(const actor of s.cast||[]){
   const props=el('details',box);el('summary',props,actor.name)
-  if(!actor.obj)cutButtons(props,actor,'src')
+  if(!actor.obj){cutButtons(props,actor,'src');jointButton(props,actor,'src')}
   if(actor.obj){
    const tint=el('input',el('label',props,'لون المجسّم'))
    tint.type='color';tint.className='modelTint';tint.value=actor.tint||'#ffb260'
@@ -8088,7 +8291,7 @@ function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
  const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
- for(const s of data.scenes)for(const item of [s,...s.cast??[]])delete item.cutSource
+ for(const s of data.scenes)for(const item of [s,...s.cast??[]]){delete item.cutSource;if(!item.rigging?.show)delete item.rigging}
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
 /*/author*/
@@ -8167,6 +8370,7 @@ function validateProject(x){
    !flags(s,['hide','roomGuide','returnEnding','circuit']))fail('خصائص المشهد')
   if(s.castScale!=null&&!inRange(s.castScale,70,150))fail('حجم الشخصيات')
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
+  if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')
   if(!validDecisions(s,x.scenes.length))fail('القرارات والوجهات')
