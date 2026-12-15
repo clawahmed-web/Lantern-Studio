@@ -72,6 +72,8 @@ body.play main{max-width:none;padding:0}
 .glyphRow button span{font-size:30px;color:#93efdc}
 .glyphRow small{margin-top:0;font-size:12px;color:#ebfff9}
 #puzzleLine,.puzzleCode{background:#0a1323;text-align:center;color:#ffdb98;font-size:clamp(19px,5vw,28px);border-radius:12px;padding:8px;margin:12px 0}
+#puzzleMeter{color:#a7efde;background:#103238;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums}
+#puzzleMeter[data-left="0"]{color:#ffd0b9;background:#512f2a}
 #puzzleFeedback{color:#b8d2e4;font-size:14px;min-height:3em}
 #gamePuzzle button:disabled{opacity:.5;cursor:default}
 .puzzleSetup{padding:10px 12px;background:#142c3b;border-radius:12px;margin:10px 0}
@@ -8459,8 +8461,32 @@ read(0)
 }
 const symbolNames=['شمس','قمر','نجمة','مرساة']
 const glyphs=['☀','☾','✦','⚓']
+// Progress is scoped to one playthrough. A slot is stable within a saved project revision.
+const puzzleMisses=new Map()
+function puzzleSlot(scene,option){return scene+'/'+option}
+function taskAt(slot){
+ if(typeof slot!=='string'||!/^(0|[1-9][0-9]*)\/(0|[1-9][0-9]*)$/.test(slot))return
+ const [i,j]=slot.split('/')
+ return project.scenes[i]?.puzzles?.[j]
+}
+function readMisses(entries){
+ if(!Array.isArray(entries))return null
+ const map=new Map()
+ for(const pair of entries){
+  if(!Array.isArray(pair)||pair.length!==2)return null
+  const [slot,count]=pair,task=taskAt(slot)
+  if(!task||map.has(slot)||!Number.isSafeInteger(count)||count<1||task.limit&&count>task.limit)return null
+  map.set(slot,count)
+ }
+ return map
+}
+function setMisses(map){
+ puzzleMisses.clear()
+ for(const [slot,count] of map)puzzleMisses.set(slot,count)
+}
 function validPuzzle(task){
- return typeof task.prompt==='string'&&task.prompt.length<=180&&
+ return (task.limit==null||Number.isInteger(task.limit)&&inRange(task.limit,1,9))&&
+  typeof task.prompt==='string'&&task.prompt.length<=180&&
   typeof task.goal==='string'&&/^[1-4]{2,8}$/.test(task.goal)
 }
 function combination(code){
@@ -8477,6 +8503,13 @@ function openPuzzle(s,index,task,accept){
  const title=el('h2',box,choice[0]||'رتّب الرموز')
  title.id='puzzleHeading'
  el('p',box,task.prompt||'ما ترتيب الرموز الصحيح؟')
+ const slot=puzzleSlot(idx,index)
+ let misses=playing?puzzleMisses.get(slot)||0:0
+ const remaining=()=>task.limit?Math.max(0,task.limit-misses):Infinity
+ const meter=el('p',box)
+ meter.id='puzzleMeter'
+ meter.setAttribute('role','status')
+ meter.hidden=!task.limit
  const line=el('div',box)
  line.id='puzzleLine'
  line.dir='ltr'
@@ -8497,11 +8530,18 @@ function openPuzzle(s,index,task,accept){
  function paintAnswer(){
   line.textContent=combination(answer)+'  '+Array(task.goal.length-answer.length).fill('﹍').join(' ')
   feedback.textContent='أدخل '+task.goal.length+' رموز بالترتيب من اليسار. استخدم الأزرار أو الأرقام ١ إلى ٤.'
-  back.disabled=!answer
-  test.disabled=answer.length!==task.goal.length
+  const empty=remaining()===0
+  if(task.limit){
+   meter.textContent='المحاولات المتبقية • '+remaining().toLocaleString('ar-EG')+' من '+task.limit.toLocaleString('ar-EG')
+   meter.dataset.left=remaining()
+  }
+  for(const b of rows.children)b.disabled=empty
+  back.disabled=empty||!answer
+  test.disabled=empty||answer.length!==task.goal.length
+  if(empty)feedback.textContent='انتهت المحاولات. ارجع للمشهد لاختيار طريق آخر أو ابدأ جولة جديدة من «البداية».'
  }
  function digit(n){
-  if(answer.length>=task.goal.length)return
+  if(!remaining()||answer.length>=task.goal.length)return
   answer+=n
   paintAnswer()
  }
@@ -8518,17 +8558,23 @@ function openPuzzle(s,index,task,accept){
   box.remove()
   if(stamp!==renderId||current()!==s)return
   if(won)accept()
-  else scheduleScene()
+  else if(remaining())scheduleScene()
  }
  back.onclick=()=>{answer=answer.slice(0,-1);paintAnswer();if(!answer)rows.firstElementChild.focus()}
  cancel.onclick=()=>finish(false)
  box.oncancel=e=>{e.preventDefault();finish(false)}
  test.onclick=()=>{
-  if(answer.length!==task.goal.length)return
+  if(!remaining()||answer.length!==task.goal.length||!box.isConnected)return
   if(answer===task.goal)return finish(true)
+  misses++
+  if(playing){
+   puzzleMisses.set(slot,misses)
+   window.dispatchEvent(new Event('lantern-progress'))
+  }
   ringDecision('low')
   answer=''
   paintAnswer()
+  if(!remaining()){cancel.focus();return}
   rows.firstElementChild.focus()
   feedback.textContent='الترتيب مختلف. راجع الدليل وحاول من جديد.'
  }
@@ -8563,6 +8609,16 @@ function puzzlePanel(parent,s,i){
  prompt.maxLength=180
  prompt.className='puzzlePrompt'
  prompt.oninput=()=>{task.prompt=prompt.value;scheduleSave()}
+ const limit=el('select',el('label',box,'عدد المحاولات قبل نفاد الفرص'))
+ limit.className='puzzleLimit'
+ limit.add(new Option('بلا حد','0'))
+ for(let n=1;n<=9;n++)limit.add(new Option(n.toLocaleString('ar-EG'),String(n)))
+ limit.value=task.limit||0
+ limit.onchange=()=>{
+  if(+limit.value)task.limit=+limit.value
+  else delete task.limit
+  persist()
+ }
  const goal=el('input',el('label',box,'الحل من اليسار • من رقمين إلى ٨ أرقام'))
  goal.dir='ltr'
  goal.inputMode='numeric'
@@ -8627,7 +8683,7 @@ function harborGame(){
   [['أُريه البوصلة',5,2],['أرجع إلى الميناء',0,0]]])
  Object.assign(guard,{world:'cave',param:70,x:42,y:75,size:40,
   tools:[{mode:'need',name:'بوصلة',reveal:true}],winFx:['bell'],once:[true],
-  puzzles:[{goal:'142',prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
+  puzzles:[{goal:'142',limit:4,prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
  const end=scene(['ضوء تحت الماء','تحرّكت إبرة البوصلة نحو القاع. هناك وجدت نور سفينة الليل تضيء طريق السمك الصغير إلى بيته.',2])
  Object.assign(end,{world:'sea',param:64,x:64,y:66,size:32})
  return {name:'بوصلة الميناء',scenes:[shore,guard,end]}
@@ -8862,7 +8918,8 @@ const gameGuide=[
  ["بوابة عند العبور", "فعّل سرعة اللعب، أضف قرارًا وحدّد وجهته. أضف له «منطقة تفاعل» واختر «عند دخول اللاعب». اسحبها أمام الباب. أدخل قدم الشخصية في المنطقة لتفعيل القرار بشروطه. لو بدأت داخلها اخرج ثم ادخل. يبقى الضغط على القرار متاحًا."],
  ["جمع الأدوات", "افتح «أدوات يجمعها اللاعب» من «اللعب في المشهد». أضف بوصلة واسحبها للممر. اكتب بوصلة في اسم الأداة عند قرار الحارس واختَر «اشتراط واستهلاك». اقترب من البوصلة أو اضغطها ثم جرّب القرار. لا تعود الأداة المستهلكة قبل جولة جديدة."],
  ["لغز قبل القرار", "من إعدادات القرار افتح «لغز قبل تنفيذ القرار» واضغط «إضافة لغز رموز». اكتب دليلًا والحل ١٤٢ لتطلب الشمس ثم المرساة ثم القمر من اليسار. جرّب العكس ولاحظ ثبات الرصيد ثم أدخل الحل واضغط «تحقّق»."],
- ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."]
+ ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."],
+ ["محاولات التحدّي", "من «لغز قبل تنفيذ القرار» اختَر عدد المحاولات. جرّب إجابة خاطئة ثم أغلِق اللوحة وافتحها مجددًا. ينقص العدد عند تأكيد ترتيب خاطئ مكتمل فقط. عند النفاد جرّب طريقًا آخر أو ابدأ جولة جديدة. تظل الألغاز القديمة مفتوحة المحاولات."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -8901,7 +8958,7 @@ function gamePanel(p,s){
 }
 /*/author*/
 let bag=new Set(),hasKey=false,claimed=new Set()
-function start(resetTrace=true){takenLoot.clear();if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
+function start(resetTrace=true){puzzleMisses.clear();takenLoot.clear();if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'

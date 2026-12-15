@@ -340,7 +340,7 @@ function audienceBehavior(checkpoint) {
    if (claimed.has(choice)) collected.push([i, j])
   }))
   parent.postMessage({type:'checkpoint', point:{
-   scene:sceneKey(idx), total, key:hasKey, items:[...bag], picked:[...takenLoot], collected
+   scene:sceneKey(idx), total, key:hasKey, items:[...bag], picked:[...takenLoot], collected, misses:[...puzzleMisses]
   }}, '*')
  }
  function restorePoint(point) {
@@ -360,6 +360,9 @@ function audienceBehavior(checkpoint) {
   const picked=point.picked??[]
   const names=new Set(project.scenes.flatMap(scene=>(scene.pickups||[]).map(item=>item.name)))
   if(!Array.isArray(picked)||picked.some(name=>!names.has(name)))return
+  const failures=readMisses(point.misses??[])
+  if(!failures)return
+  setMisses(failures)
   takenLoot.clear()
   for(const name of picked)takenLoot.add(name)
   idx = i
@@ -372,6 +375,7 @@ function audienceBehavior(checkpoint) {
  }
  restorePoint(checkpoint)
  window.addEventListener('lantern-collected',sendPoint)
+ window.addEventListener('lantern-progress',sendPoint)
  document.getElementById('bag').onclick = () => {
   message.textContent = 'معك • ' + [...bag].join('، ')
  }
