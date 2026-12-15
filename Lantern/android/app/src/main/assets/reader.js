@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id)
 const lessons = [
  ['المكتبة على هاتفك','افتح فانوس في وضع الطيران. ستجد اسم الحكاية وعدد المشاهد ومقدمة المشهد الأول. هذه النسخة ترافق محرّر الكمبيوتر، وكل حكاية ملف مستقل.'],
- ["انقل مشروعك من الكمبيوتر", "من «حفظ ملف» اختر JSON أو من «التسليم» احفظ حزمة lantern. انقل الملف إلى الهاتف ثم اضغط «افتح مشروعًا» واختره من الملفات. الإلغاء أو تلف الحزمة يترك الحكاية الحالية مفتوحة."]
+ ["انقل مشروعك من الكمبيوتر", "من «حفظ ملف» اختر JSON أو من «التسليم» احفظ حزمة lantern. انقل الملف إلى الهاتف ثم اضغط «افتح مشروعًا» واختره من الملفات. الإلغاء أو تلف الحزمة يترك الحكاية الحالية مفتوحة."],
+ ["احتفظ بالحكاية دون الكابل", "بعد فتح مشروع سليم تُحفظ نسخة واحدة بوسائطها داخل التطبيق. افصل الهاتف، ثم أعد فتح فانوس. لاختيار بديل افتح ملفًا آخر. «إزالة النسخة» تعيد حكاية نور وتترك ملف الكمبيوتر كما هو."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -10,7 +11,7 @@ for (const [label, text] of lessons) {
  detail.textContent = text
  $('guide').append(heading, detail)
 }
-let template, book
+let template, book, original
 function showBook(data, source) {
  book = data
  $('title').textContent = data.name || 'حكاية بلا عنوان'
@@ -23,8 +24,19 @@ async function boot() {
  if (!response.ok) throw Error()
  template = await response.text()
  const raw = template.match(/id="payload">([\s\S]*?)<\/script>/)[1]
- showBook(JSON.parse(raw), 'من مكتبة فانوس')
- $('open').disabled = false
+ original = JSON.parse(raw)
+ showBook(original, 'من مكتبة فانوس')
+ try {
+  const text = await library('read')
+  if (text != null) {
+   $('remove').hidden = false
+   const data = await validate(JSON.parse(text))
+   showBook(data, 'نسختك على الهاتف')
+  }
+ } catch {
+  $('status').textContent = 'تعذّر استرداد النسخة. يمكنك اختيار الملف مجددًا.'
+ }
+ $('open').disabled = $('forget').disabled = false
 }
 boot().catch(() => { $('status').textContent = 'تعذّر فتح المكتبة. راجع نسخة التطبيق.' })
 
@@ -97,16 +109,64 @@ picker.onchange = async () => {
  const file = picker.files[0]
  if (!file || $('open').disabled) return
  picker.value = ''
- $('open').disabled = true
+ $('open').disabled = $('forget').disabled = true
  $('status').textContent = 'جارٍ فحص المشروع…'
  try {
   if (!/\.(lantern|json)$/i.test(file.name) || file.size > 24 * 1024 * 1024) throw Error()
-  const data = await validate(JSON.parse(await file.text()))
-  showBook(data, 'من الهاتف')
-  $('status').textContent = 'تم فتح المشروع'
+  const text = await file.text()
+  const data = await validate(JSON.parse(text))
+  try {
+   await library('write', text)
+  } catch {
+   $('status').textContent = 'تعذّر نسخ المشروع إلى الهاتف. راجع المساحة المتاحة.'
+   return
+  }
+  showBook(data, 'نسختك على الهاتف')
+  $('remove').hidden = false
+  $('remove').open = false
+  $('status').textContent = 'تم فتح المشروع وحفظ نسخة بوسائطها'
  } catch {
   $('status').textContent = 'تعذّر فتح المشروع. اختر ملف JSON أو lantern سليمًا حتى ٢٤ ميجابايت.'
  } finally {
-  $('open').disabled = false
+  $('open').disabled = $('forget').disabled = false
+ }
+}
+
+// A single IndexedDB transaction replaces the source and all its media together.
+// Reading the original text again rechecks a bundle's hashes after restart.
+function library(action, value) {
+ return new Promise((resolve, reject) => {
+  const connection = indexedDB.open('lantern-reader', 1)
+  connection.onupgradeneeded = () => connection.result.createObjectStore('library')
+  connection.onerror = connection.onblocked = () => reject(Error())
+  connection.onsuccess = () => {
+   const db = connection.result
+   try {
+    const tx = db.transaction('library', action === 'read' ? 'readonly' : 'readwrite')
+    const store = tx.objectStore('library')
+    const req = action === 'read' ? store.get('book') :
+      action === 'write' ? store.put(value, 'book') : store.delete('book')
+    tx.oncomplete = () => resolve(req.result)
+    tx.onabort = () => reject(tx.error)
+   } catch (error) {
+    reject(error)
+   } finally {
+    db.close()
+   }
+  }
+ })
+}
+$('forget').onclick = async () => {
+ $('open').disabled = $('forget').disabled = true
+ try {
+  await library('remove')
+  $('remove').hidden = true
+  $('remove').open = false
+  showBook(original, 'من مكتبة فانوس')
+  $('status').textContent = 'تمت إزالة النسخة من التطبيق'
+ } catch {
+  $('status').textContent = 'تعذّرت إزالة النسخة. أعد المحاولة.'
+ } finally {
+  $('open').disabled = $('forget').disabled = false
  }
 }

@@ -50,6 +50,7 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             javaScriptEnabled = true
+            domStorageEnabled = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false)
         }
