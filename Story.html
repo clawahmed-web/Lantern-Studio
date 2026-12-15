@@ -4701,32 +4701,9 @@ function dialogueText(s){
 
 function voicesFor(s){
  const lang=s.voiceLang==='en'?'en':'ar'
- return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang)
+ return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang).sort((a,b)=>Number(b.localService===true)-Number(a.localService===true))
 }
-function voicePanel(p,s){
- const lang=el('select',el('label',p,'لغة الراوي عند غياب التسجيل'))
- lang.id='voiceLang'
- lang.add(new Option('العربية','ar'));lang.add(new Option('English','en'))
- lang.value=s.voiceLang||'ar'
- const voice=el('select',el('label',p,'صوت الجهاز'))
- voice.id='voiceName'
- voice.add(new Option('تلقائي',''))
- const matches=voicesFor(s)
- for(const v of matches)voice.add(new Option(v.name+' • '+v.lang,v.voiceURI))
- voice.value=matches.some(v=>v.voiceURI===s.voiceURI)?s.voiceURI:''
- el('small',p,matches.length?'':'لم يظهر صوت مطابق. ثبّت صوت اللغة على جهازك أو أضف تسجيلًا.').id='voiceHint'
- lang.onchange=()=>{stop();s.voiceLang=lang.value;s.voiceURI='';persist();edit()}
- voice.onchange=()=>{stop();s.voiceURI=voice.value;persist()}
-}
-window.speechSynthesis?.addEventListener('voiceschanged',()=>{
- if(!playing&&tab===2&&$('voiceName')){
-  const v=$('voiceName'),s=current()
-  v.options.length=1
-  for(const a of voicesFor(s))v.add(new Option(a.name+' • '+a.lang,a.voiceURI))
-  if(voicesFor(s).some(a=>a.voiceURI===s.voiceURI))v.value=s.voiceURI
-  $('voiceHint').textContent=voicesFor(s).length?'':'لم يظهر صوت مطابق.'
- }
-})
+
 function speak(){
  stop()
  const session=soundSession

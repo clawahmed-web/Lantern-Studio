@@ -1,0 +1,93 @@
+"""Optional loopback-only recording studio for Lantern, with eSpeak NG (GPLv3+).
+
+Run with Python 3.10+ and espeakng-loader==0.2.4. No voice weights,
+installer or speech binaries are embedded in Lantern or its exports.
+"""
+import ctypes as C
+from io import BytesIO
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import wave, threading, secrets, json
+
+LIMIT=16_000_000
+
+class Speech:
+    def __init__(self):
+        import espeakng_loader as loader
+        lib=self.lib=loader.load_library()
+        self.lock=threading.Lock()
+        if not lib: raise RuntimeError('Missing eSpeak NG')
+        path=str(Path(loader.get_data_path()).parent).encode()
+        init=lib.espeak_Initialize
+        init.argtypes=(C.c_int,C.c_int,C.c_char_p,C.c_int)
+        # AUDIO_OUTPUT_SYNCHRONOUS, DONT_EXIT
+        self.rate=init(2,0,path,0x8000)
+        if self.rate<=0:raise RuntimeError('Missing voice data')
+        self.parts=bytearray()
+        @C.CFUNCTYPE(C.c_int,C.POINTER(C.c_short),C.c_int,C.c_void_p)
+        def gather(samples,n,events):
+            if samples and n>0:self.parts.extend(C.string_at(samples,n*2))
+            return int(len(self.parts)>LIMIT)
+        self.gather=gather
+        lib.espeak_SetSynthCallback.argtypes=[type(gather)]
+        lib.espeak_SetSynthCallback.restype=None
+        lib.espeak_SetSynthCallback(gather)
+        lib.espeak_SetVoiceByName.argtypes=[C.c_char_p]
+        if lib.espeak_SetVoiceByName(b'ar'):raise RuntimeError('Arabic voice unavailable')
+        lib.espeak_Synth.argtypes=(C.c_char_p,C.c_size_t,C.c_uint,C.c_int,C.c_uint,C.c_uint,C.c_void_p,C.c_void_p)
+    def record(self,lines):
+        if not isinstance(lines,list) or not 1<=len(lines)<=120:raise ValueError()
+        if not all(isinstance(line,str) and line.strip() and '\0' not in line for line in lines):raise ValueError()
+        if sum(map(len,lines))>1800:raise ValueError()
+        with self.lock:
+            self.parts.clear()
+            try:
+                for line in lines:
+                    text=line.encode('utf-8')
+                    if self.lib.espeak_Synth(text,len(text)+1,0,1,0,0x1001,None,None):raise ValueError()
+                    if len(self.parts)>LIMIT:raise ValueError()
+                if len(self.parts)<100:raise ValueError()
+                buffer=BytesIO()
+                with wave.open(buffer,'wb') as w:
+                    w.setparams((1,2,self.rate,0,'NONE','NONE'))
+                    w.writeframes(self.parts)
+                return buffer.getvalue()
+            finally:self.parts.clear()
+
+class Local(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def reply(self,data,kind):
+        self.send_response(200)
+        self.send_header('Content-Type',kind)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Length',str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if self.headers.get('Host')!=self.server.authority or self.path!='/':return self.send_error(404)
+        html=Path(__file__).with_name('Studio.html').read_bytes()
+        flag=b'<!--author--><meta name="local-narration" content="'+self.server.token.encode()+b'"><!--/author-->'
+        self.reply(html.replace(b'<style>',flag+b'<style>',1),'text/html; charset=utf-8')
+    def do_POST(self):
+        if (self.path!='/speech' or self.headers.get('Host')!=self.server.authority or
+            self.headers.get('Origin')!='http://'+self.server.authority or
+            self.headers.get('X-Lantern')!=self.server.token or
+            self.headers.get_content_type()!='application/json'):return self.send_error(403)
+        try:
+            size=int(self.headers['Content-Length'])
+            if not 0<size<=24000:raise ValueError()
+            result=self.server.engine.record(json.loads(self.rfile.read(size)))
+        except (TypeError,ValueError):return self.send_error(422)
+        self.reply(result,'audio/wav')
+def local_server(port=0):
+    engine=Speech()
+    srv=ThreadingHTTPServer(('127.0.0.1',port),Local)
+    srv.authority='127.0.0.1:'+str(srv.server_port)
+    srv.token=secrets.token_hex(24)
+    srv.engine=engine
+    return srv
+if __name__=='__main__':
+    with local_server(3214) as server:
+        print('http://'+server.authority+'/',flush=True)
+        server.serve_forever()
