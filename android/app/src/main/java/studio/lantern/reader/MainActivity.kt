@@ -1,6 +1,8 @@
 package studio.lantern.reader
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.content.Intent
 import android.content.ActivityNotFoundException
@@ -14,6 +16,7 @@ private const val HOME = "https://lantern.invalid/"
 private val assetsByName = mapOf(
     "LastChime.lantern" to "application/json",
     "index.html" to "text/html", "Story.html" to "text/html",
+    "jsQR.js" to "application/javascript",
     "pair.js" to "application/javascript",
     "audience.css" to "text/css",
     "reader.css" to "text/css", "reader.js" to "application/javascript"
@@ -21,6 +24,28 @@ private val assetsByName = mapOf(
 
 class MainActivity : Activity() {
     private lateinit var reader: WebView
+    private var cameraRequest: PermissionRequest? = null
+    private var waitingForCamera = false
+
+    private fun answerCamera(request: PermissionRequest) {
+        if (!isFinishing && !isDestroyed && reader.url == HOME + "index.html" &&
+            checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+        } else {
+            request.deny()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, result: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, result)
+        if (code != 159) return
+        waitingForCamera = false
+        val request = cameraRequest ?: return
+        cameraRequest = null
+        if (result.firstOrNull() == PackageManager.PERMISSION_GRANTED) answerCamera(request)
+        else request.deny()
+    }
+
 
     private var selection: ValueCallback<Array<Uri>>? = null
 
@@ -72,6 +97,27 @@ class MainActivity : Activity() {
             }
         }
         reader.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val origin = request.origin
+                if (origin.scheme != "https" || origin.host != "lantern.invalid" || origin.port !in listOf(-1,443) ||
+                    reader.url != HOME + "index.html" || waitingForCamera ||
+                    request.resources.singleOrNull() != PermissionRequest.RESOURCE_VIDEO_CAPTURE) {
+                    request.deny()
+                    return
+                }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    answerCamera(request)
+                } else {
+                    waitingForCamera = true
+                    cameraRequest = request
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), 159)
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (cameraRequest === request) cameraRequest = null
+            }
+
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
                                            params: FileChooserParams): Boolean {
                 finishChoice(null)
@@ -117,6 +163,8 @@ class MainActivity : Activity() {
     override fun onBackPressed() = leaveReader()
 
     override fun onDestroy() {
+        cameraRequest?.deny()
+        cameraRequest = null
         finishChoice(null)
         (reader.parent as? FrameLayout)?.removeView(reader)
         reader.destroy()

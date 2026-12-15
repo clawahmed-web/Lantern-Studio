@@ -15,6 +15,60 @@ def check_qr(image, text):
     assert result and result.text == text
     assert re.fullmatch(r'F1:10\.1\.2\.3:[0-9]{10}:[a-f0-9]{32}',result.text)
 
+def check_camera(page,snapshot):
+    from base64 import b64encode
+    image, token = snapshot
+    page.evaluate("""async base64 => {
+      window.requests=[]
+      window.sourceCanvas=document.createElement('canvas')
+      const img=new Image()
+      img.src='data:image/png;base64,'+base64
+      await img.decode()
+      sourceCanvas.width=sourceCanvas.height=img.width+120
+      const c=sourceCanvas.getContext('2d')
+      c.fillStyle='white'; c.fillRect(0,0,sourceCanvas.width,sourceCanvas.height)
+      c.drawImage(img,60,60)
+      window.streamFromCanvas=()=>{
+       const stream=sourceCanvas.captureStream(10)
+       const track=window.mockTrack=stream.getVideoTracks()[0]
+       // Canvas capture only produces frames when the source is repainted.
+       const pump=setInterval(()=>{
+        if (track.readyState==='ended') return clearInterval(pump)
+        c.drawImage(img,60,60)
+       },70)
+       return stream
+      }
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+       getUserMedia: async request=>{
+        requests.push(request)
+        if(requests.length===1) throw new DOMException('denied','NotAllowedError')
+        if(requests.length===3) return new Promise(resolve=>{window.later=resolve})
+        return streamFromCanvas()
+       }
+      }})
+    }""",b64encode(image).decode())
+    page.click('#openPair')
+    page.click('#pairSwitch')
+    assert page.evaluate('requests.length===0')
+    page.click('#pairScan')
+    page.wait_for_function('document.activeElement.id==="pairPaste"')
+    assert page.is_hidden('#pairVideo')
+    page.fill('#pairPaste',token)
+    page.click('#pairRead')
+    assert page.evaluate('!!localPair.currentInvite()')
+    page.click('#pairCancel')
+    page.fill('#pairIP','')
+    page.click('#pairScan')
+    page.wait_for_selector('#pairTime',timeout=5000)
+    assert page.evaluate('code=>localPair.currentInvite().text===code',token)
+    assert page.evaluate("mockTrack.readyState==='ended' && requests.every(r=>r.video && !r.audio)")
+    assert page.is_hidden('#pairVideo')
+    page.click('#pairScan')
+    page.click('#pairClose')
+    page.evaluate("later(streamFromCanvas())")
+    page.wait_for_function("mockTrack.readyState==='ended'")
+    assert page.evaluate('!localPair.currentInvite() && !localPair.session')
+
 def check_gate(page, host):
     assert not page.locator('#pairPanel').count()
     page.click('#openPair')
@@ -80,6 +134,7 @@ def check_gate(page, host):
     page.click('#pairClose')
     assert page.evaluate('!localPair.panel && !localPair.session')
     assert not page.locator('#pairPanel').count()
+    if host: return first,token
 
 def check_interfaces():
     from pair_studio import local_server
@@ -126,7 +181,7 @@ def run(apk):
     with editor() as (page,_):
         page.evaluate('openTab(4)')
         before = page.evaluate('JSON.stringify(project)')
-        check_gate(page, True)
+        snapshot=check_gate(page, True)
         assert page.evaluate('JSON.stringify(project)') == before
         html = player(page)
         for text in (html,assets['Story.html'].decode()):
@@ -147,6 +202,7 @@ def run(apk):
         page.goto(HOME+'index.html')
         page.wait_for_selector('#openPair:enabled')
         check_gate(page, False)
+        check_camera(page,snapshot)
         page.click('#play')
         stage = page.frame_locator('#theater iframe')
         stage.locator('#actions button').first.click()

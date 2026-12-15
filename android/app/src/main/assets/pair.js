@@ -148,6 +148,91 @@ class LanternPair {
   if (remaining <= 0 || remaining > 120000) return null
   return {ip:match[1], expires, id:match[3], text:match[0]}
  }
+ camera(controls, signal) {
+  const area = document.createElement('div')
+  area.innerHTML = '<button id="pairScan" type="button">مسح رمز QR بالكاميرا</button>' +
+   '<p id="pairCameraHint" role="status">الصور تُقرأ على الهاتف فقط. يمكنك إدخال الدعوة يدويًا.</p>' +
+   '<video id="pairVideo" playsinline muted hidden aria-label="معاينة الكاميرا"></video>'
+  controls.prepend(area)
+  const button = this.node('pairScan')
+  const video = this.node('pairVideo')
+  const hint = this.node('pairCameraHint')
+  const paste = this.node('pairPaste')
+  const stop = (message = '', manual = false) => {
+   const run = this.scanning
+   this.scanning = null
+   if (run) {
+    clearTimeout(run.timer)
+    clearTimeout(run.timeout)
+    run.stream?.getTracks().forEach(track => track.stop())
+   }
+   video.pause()
+   video.srcObject = null
+   video.hidden = true
+   button.textContent = 'مسح رمز QR بالكاميرا'
+   hint.textContent = message
+   if (manual && !signal.aborted) paste.focus()
+  }
+  signal.addEventListener('abort', () => stop(), {once:true})
+  paste.addEventListener('focus', () => { if (this.scanning) stop('أدخل الدعوة يدويًا.') })
+  this.node('pairRead').addEventListener('click', () => stop(), {capture:true})
+  button.onclick = async () => {
+   if (this.scanning) return stop('توقّف المسح. يمكنك كتابة الدعوة.', true)
+   this.clearInvite()
+   const run = this.scanning = {}
+   const active = () => !signal.aborted && this.scanning === run
+   const fail = () => {
+    if (active()) stop('الكاميرا غير متاحة. الصق نص الدعوة من الكمبيوتر.', true)
+   }
+   button.textContent = 'إيقاف المسح'
+   hint.textContent = 'في انتظار إذن الكاميرا…'
+   run.timeout = setTimeout(() => {
+    if (active()) stop('انتهت مهلة المسح. جرّب مجددًا أو أدخل الدعوة يدويًا.', true)
+   },45000)
+   try {
+    if (typeof window.jsQR !== 'function') throw Error()
+    const stream = await navigator.mediaDevices.getUserMedia({
+     video:{facingMode:{ideal:'environment'},width:{ideal:960}},audio:false
+    })
+    if (!active()) {
+     stream.getTracks().forEach(track => track.stop())
+     return
+    }
+    run.stream = stream
+    for (const track of stream.getVideoTracks()) track.onended = fail
+    video.srcObject = stream
+    video.muted = true
+    video.hidden = false
+    await video.play()
+    if (!active()) return
+    hint.textContent = 'وجّه الكاميرا إلى الرمز كاملًا على الكمبيوتر.'
+    area.scrollIntoView({block:'nearest'})
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d',{willReadFrequently:true})
+    const read = () => {
+     if (!active()) return
+     try {
+      if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+       const scale = Math.min(1,720 / Math.max(video.videoWidth,video.videoHeight))
+       canvas.width = Math.round(video.videoWidth*scale)
+       canvas.height = Math.round(video.videoHeight*scale)
+       context.drawImage(video,0,0,canvas.width,canvas.height)
+       const frame = context.getImageData(0,0,canvas.width,canvas.height)
+       const result = window.jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'})
+       if (result) {
+        stop()
+        if (!this.accept(result.data)) paste.focus()
+        else this.node('pairNotice').scrollIntoView({block:'nearest'})
+        return
+       }
+      }
+      run.timer = setTimeout(read,160)
+     } catch { fail() }
+    }
+    read()
+   } catch { fail() }
+  }
+ }
  qr(card,text) {
   const qr = makePairSymbol(text)
   const modules = qr.getModuleCount(), quiet = 4, scale = 8
@@ -192,6 +277,7 @@ class LanternPair {
     if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))
    }
   } else {
+   this.camera(controls, signal)
    const paste = this.node('pairPaste')
    paste.oninput = () => this.clearInvite()
    this.node('pairRead').onclick = () => this.accept(paste.value)
@@ -300,6 +386,8 @@ LanternPair.css = [
  '#pairPanel #pairState{color:#98ecdc;text-align:center;font-weight:600}',
  '#pairPanel #pairTools{border-top:1px solid #45637c;font-size:.93rem;padding-top:6px}',
  '#pairPanel button:disabled{opacity:.55;cursor:default}',
+ '#pairPanel #pairVideo{display:block;width:100%;max-height:38dvh;object-fit:contain;background:#060c15;border-radius:12px;margin:8px 0}',
+ '#pairPanel #pairScan{background:#10423e;color:#b7f6e1;border-color:#42877e}',
  '#pairPanel #pairQR{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}',
  '#pairPanel #pairTime{text-align:center;color:#ffda96;font-variant-numeric:tabular-nums;margin-bottom:8px}',
  '#pairPanel #pairCard button{margin-bottom:8px}',
