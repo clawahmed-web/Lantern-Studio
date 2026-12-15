@@ -95,6 +95,8 @@ def test_movement():
     with editor() as (p,_):
         p.evaluate("Object.assign(current(),{world:'stage',y:81,walkSpeed:24});play(true)")
         assert p.evaluate("!!stage3?.canvas.isConnected")
+        feet=p.evaluate("stage3.foot('base-actor')")
+        assert feet and 0<feet['x']<100 and 0<feet['y']<100
         p.keyboard.down('a')
         p.wait_for_function('controller.body.x<34')
         p.keyboard.up('a')
@@ -104,5 +106,44 @@ def test_movement():
     print('PASS movement • author, keys, direction pad, reset, 3D stage and export',flush=True)
 
 
+def test_portal():
+    with editor() as (p,_):
+        unlock_panel(p)
+        p.locator('.zoneToggle').first.click()
+        p.locator('.zoneEntry').first.select_option('enter')
+        p.locator('[data-zone="0x"]').fill('40')
+        p.locator('[data-zone="0y"]').fill('78')
+        assert p.evaluate('current().walkSpeed===24')
+        accept_saved(p)
+        def verify(p):
+            assert p.locator('.portal').count()==1
+            p.keyboard.down('ArrowRight')
+            p.wait_for_function('idx===1')
+            p.keyboard.up('ArrowRight')
+            assert p.evaluate('total===2&&!controller')
+            p.evaluate("""()=>{
+                project.scenes[0].keyModes=['need']
+                window.hits=0
+                const choose=chooseScene
+                chooseScene=(...args)=>{hits++;choose(...args)}
+                start()
+            }""")
+            p.keyboard.down('ArrowRight')
+            p.wait_for_function('controller.body.x>50')
+            p.keyboard.up('ArrowRight')
+            assert p.evaluate('hits===1&&idx===0&&total===0')
+            p.keyboard.down('ArrowLeft')
+            p.wait_for_function('controller.body.x<36')
+            p.keyboard.up('ArrowLeft')
+            p.keyboard.down('ArrowRight')
+            p.wait_for_function('hits===2')
+            p.keyboard.up('ArrowRight')
+            assert p.evaluate('idx===0&&total===0')
+            p.evaluate("delete project.scenes[0].keyModes")
+        play_both(p,verify)
+    print('PASS portals • entry, re-entry, locked route, reward, save, export',flush=True)
+
+
 if __name__=='__main__':
     test_movement()
+    test_portal()
