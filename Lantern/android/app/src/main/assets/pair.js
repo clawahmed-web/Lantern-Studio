@@ -148,6 +148,23 @@ class LanternPair {
   if (remaining <= 0 || remaining > 120000) return null
   return {ip:match[1], expires, id:match[3], text:match[0]}
  }
+ qr(card,text) {
+  const qr = makePairSymbol(text)
+  const modules = qr.getModuleCount(), quiet = 4, scale = 8
+  const canvas = document.createElement('canvas')
+  canvas.id = 'pairQR'
+  canvas.setAttribute('role','img')
+  canvas.setAttribute('aria-label','رمز دعوة مؤقتة، النص المتاح للنسخ أسفله')
+  canvas.width = canvas.height = (modules+2*quiet)*scale
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.fillStyle = '#000'
+  for (let y=0; y<modules; y++) for (let x=0; x<modules; x++) {
+   if (qr.isDark(y,x)) ctx.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale)
+  }
+  card.append(canvas)
+ }
  currentInvite() {
   const invitation = this.invitation
   if (!this.enabled || !invitation || invitation.ip !== this.address ||
@@ -210,6 +227,11 @@ class LanternPair {
   time.setAttribute('role','timer')
   card.append(time)
   if (this.host) {
+   try {
+    this.qr(card,item.text)
+   } catch {
+    status.textContent = 'تعذّر رسم الرمز. استخدم نص الدعوة.'
+   }
    const code = document.createElement('textarea')
    code.dir = 'ltr'
    code.id = 'pairCode'
@@ -249,6 +271,7 @@ class LanternPair {
    const left = Math.min(item.deadline-performance.now(), item.expires-Date.now())
    time.textContent = 'الوقت المتبقي • ' + Math.ceil(left/1000).toLocaleString('ar-EG') + ' ثانية'
   }
+  card.scrollIntoView({block:'nearest'})
   this.countdown = setInterval(tick, 250)
   tick()
   return !!this.currentInvite()
@@ -277,6 +300,7 @@ LanternPair.css = [
  '#pairPanel #pairState{color:#98ecdc;text-align:center;font-weight:600}',
  '#pairPanel #pairTools{border-top:1px solid #45637c;font-size:.93rem;padding-top:6px}',
  '#pairPanel button:disabled{opacity:.55;cursor:default}',
+ '#pairPanel #pairQR{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}',
  '#pairPanel #pairTime{text-align:center;color:#ffda96;font-variant-numeric:tabular-nums;margin-bottom:8px}',
  '#pairPanel #pairCard button{margin-bottom:8px}',
  '#pairPanel textarea{resize:vertical;font:15px/1.5 monospace;overflow-wrap:anywhere}',

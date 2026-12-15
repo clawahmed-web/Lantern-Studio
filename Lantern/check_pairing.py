@@ -7,6 +7,14 @@ from check_cutout import editor
 from check_joints import player
 from sync_pair import embed
 
+def check_qr(image, text):
+    import io,re
+    import zxingcpp
+    from PIL import Image
+    result = zxingcpp.read_barcode(Image.open(io.BytesIO(image)))
+    assert result and result.text == text
+    assert re.fullmatch(r'F1:10\.1\.2\.3:[0-9]{10}:[a-f0-9]{32}',result.text)
+
 def check_gate(page, host):
     assert not page.locator('#pairPanel').count()
     page.click('#openPair')
@@ -37,10 +45,18 @@ def check_gate(page, host):
     if host:
         page.click('#pairMake')
         token = page.input_value('#pairCode')
+        qr = page.locator('#pairQR')
+        assert qr.is_visible()
+        first = qr.screenshot()
+        check_qr(first, token)
         assert page.evaluate("text=>LanternPair.parse(text).ip==='10.1.2.3'",token)
         page.click('#pairMake')
         assert page.input_value('#pairCode')!=token
+        second = qr.screenshot()
+        assert first != second
+        check_qr(second, page.input_value('#pairCode'))
         page.click('#pairCancel')
+        assert not qr.count()
         assert page.evaluate("!localPair.currentInvite()")
         page.click('#pairMake')
         page.fill('#pairIP','10.1.2.4')
@@ -115,6 +131,7 @@ def run(apk):
         html = player(page)
         for text in (html,assets['Story.html'].decode()):
             assert 'LanternPair' not in text and 'pairPanel' not in text and 'openPair' not in text
+            assert 'makePairSymbol' not in text
             assert 'local-pair' not in text and 'pair.js' not in text
             assert 'pair' not in payload(text)
         page.locator('#actions button').first.click()

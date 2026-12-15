@@ -8,6 +8,12 @@ START, END = '// BEGIN LOCAL PAIR\n', '// END LOCAL PAIR\n'
 def embed(source):
     assert source.count(START) == source.count(END) == 1
     shared = (ASSETS / 'pair.js').read_text(encoding='utf-8')
+    # Only the editor needs the QR encoder.
+    vendor = ROOT / 'pairing'
+    notice = (vendor / 'LICENSE-qrcode.txt').read_text(encoding='utf-8')
+    qr = (vendor / 'qrcode.js').read_text(encoding='utf-8')
+    shared += ("function makePairSymbol(text){\n/*\n"+notice+"*/\n"+qr+
+               "const symbol=qrcode(0,'M'); symbol.addData(text); symbol.make(); return symbol\n}\n")
     assert all(x not in shared for x in ['</script', '/*author*/', '/*/author*/', START, END])
     return source.split(START)[0] + START + shared + END + source.split(END)[1]
 
