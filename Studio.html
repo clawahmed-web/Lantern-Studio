@@ -5031,6 +5031,7 @@ class LanternPair {
   for (const event of ['online','offline']) window.addEventListener(event, update, {signal})
   tools.append(info)
   this.network(tools, signal)
+  this.invitationControls(tools, signal)
  }
  static privateIP(value) {
   const parts = value.split('.')
@@ -5050,7 +5051,10 @@ class LanternPair {
    const value = input.value.trim()
    const valid = LanternPair.privateIP(value)
    input.setAttribute('aria-invalid', String(!!value && !valid))
+   if (this.invitation && value !== this.address) this.clearInvite('تغيّر العنوان، ابدأ بدعوة جديدة.')
    this.address = valid ? value : ''
+   const make = this.node('pairMake')
+   if (make) make.disabled = !valid
    note.textContent = valid ? 'عنوان محلي صالح • لم يتم الاتصال بعد' : value ?
     'اكتب عنوان IPv4 محليًا فقط، من غير رابط أو رقم منفذ.' : 'هتلاقي العنوان في خصائص الشبكة على الكمبيوتر عند IPv4.'
   }
@@ -5098,6 +5102,127 @@ class LanternPair {
   }
   box.append(refresh, list, hint)
  }
+ // The invitation is a temporary rendezvous ID. It confers no transfer permission.
+ static invite(ip) {
+  if (!this.privateIP(ip)) throw Error()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const id = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('')
+  return 'F1:' + ip + ':' + (Math.floor(Date.now()/1000)+120) + ':' + id
+ }
+ static parse(text) {
+  if (typeof text !== 'string' || text.length > 100) return null
+  const match = /^F1:([0-9.]{7,15}):([0-9]{10}):([a-f0-9]{32})$/.exec(text.trim())
+  if (!match || !this.privateIP(match[1])) return null
+  const expires = Number(match[2])*1000
+  const remaining = expires - Date.now()
+  if (remaining <= 0 || remaining > 120000) return null
+  return {ip:match[1], expires, id:match[3], text:match[0]}
+ }
+ currentInvite() {
+  const invitation = this.invitation
+  if (!this.enabled || !invitation || invitation.ip !== this.address ||
+      Date.now() >= invitation.expires || performance.now() >= invitation.deadline) return null
+  return invitation
+ }
+ clearInvite(message = '') {
+  clearInterval(this.countdown)
+  this.invitation = null
+  this.node('pairCard')?.replaceChildren()
+  const status = this.node('pairNotice')
+  if (status) status.textContent = message
+ }
+ invitationControls(tools, signal) {
+  const controls = document.createElement('div')
+  controls.innerHTML = (this.host ? '<button type="button" id="pairMake">إنشاء دعوة لدقيقتين</button>' :
+   '<label for="pairPaste">دعوة الكمبيوتر</label><textarea id="pairPaste" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" dir="ltr" rows="3" placeholder="F1:…"></textarea>' +
+   '<button type="button" id="pairRead">مراجعة الدعوة</button>') +
+   '<p id="pairNotice" role="status"></p><div id="pairCard"></div>'
+  tools.append(controls)
+  if (this.host) {
+   const make = this.node('pairMake')
+   make.disabled = !this.address
+   make.onclick = () => {
+    if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))
+   }
+  } else {
+   const paste = this.node('pairPaste')
+   paste.oninput = () => this.clearInvite()
+   this.node('pairRead').onclick = () => this.accept(paste.value)
+  }
+  signal.addEventListener('abort', () => this.clearInvite(), {once:true})
+ }
+ accept(text) {
+  if (!this.enabled) return false
+  this.clearInvite()
+  const item = LanternPair.parse(text)
+  if (!item) {
+   this.node('pairNotice').textContent = 'الدعوة غير صالحة أو انتهت. راجع ساعة الجهازين واطلب دعوة جديدة.'
+   return false
+  }
+  if (!this.host) {
+   const ip = this.node('pairIP')
+   if (ip.value.trim() && this.address !== item.ip) {
+    this.node('pairNotice').textContent = 'عنوان الدعوة مختلف. راجع عنوان الكمبيوتر أولًا.'
+    return false
+   }
+   ip.value = item.ip
+   ip.dispatchEvent(new Event('input'))
+   this.node('pairPaste').value = ''
+  }
+  if (this.address !== item.ip) return false
+  item.deadline = performance.now() + Math.min(120000,item.expires - Date.now())
+  this.invitation = item
+  const card = this.node('pairCard')
+  const status = this.node('pairNotice')
+  status.textContent = this.host ? 'شارك الدعوة مع هاتفك فقط.' : 'صيغة الدعوة سليمة. لم يتم تأكيد الطرفين بعد.'
+  const time = document.createElement('div')
+  time.id = 'pairTime'
+  time.setAttribute('role','timer')
+  card.append(time)
+  if (this.host) {
+   const code = document.createElement('textarea')
+   code.dir = 'ltr'
+   code.id = 'pairCode'
+   code.readOnly = true
+   code.rows = 3
+   code.spellcheck = false
+   code.setAttribute('aria-label', 'نص الدعوة')
+   code.value = item.text
+   code.onclick = () => code.select()
+   card.append(code)
+   const copy = document.createElement('button')
+   copy.type = 'button'
+   copy.id = 'pairCopy'
+   copy.textContent = 'نسخ الدعوة'
+   copy.onclick = async () => {
+    if (this.currentInvite() !== item) return
+    try {
+     await navigator.clipboard.writeText(item.text)
+     if (this.currentInvite() === item) status.textContent = 'تم النسخ. ألصق الدعوة على الهاتف قبل انتهاء الوقت.'
+    } catch {
+     if (this.currentInvite() !== item) return
+     code.focus()
+     code.select()
+     status.textContent = 'النص محدّد. استخدم أمر النسخ على جهازك.'
+    }
+   }
+   card.append(copy)
+  }
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.id = 'pairCancel'
+  cancel.textContent = this.host ? 'إلغاء الدعوة' : 'مسح الدعوة'
+  cancel.onclick = () => this.clearInvite(this.host ? 'أُلغيت الدعوة على الكمبيوتر.' : 'مُسحت الدعوة من الهاتف.')
+  card.append(cancel)
+  const tick = () => {
+   if (!this.currentInvite()) return this.clearInvite('انتهت مدة الدعوة. ابدأ بدعوة جديدة.')
+   const left = Math.min(item.deadline-performance.now(), item.expires-Date.now())
+   time.textContent = 'الوقت المتبقي • ' + Math.ceil(left/1000).toLocaleString('ar-EG') + ' ثانية'
+  }
+  this.countdown = setInterval(tick, 250)
+  tick()
+  return !!this.currentInvite()
+ }
  close() {
   if (!this.panel) return false
   const panel = this.panel
@@ -5121,7 +5246,11 @@ LanternPair.css = [
  '#pairPanel #pairSwitch[aria-pressed=false]{color:#1c2332;background:#ffcd80;border-color:transparent}',
  '#pairPanel #pairState{color:#98ecdc;text-align:center;font-weight:600}',
  '#pairPanel #pairTools{border-top:1px solid #45637c;font-size:.93rem;padding-top:6px}',
- '#pairPanel :is(input,select){display:block;box-sizing:border-box;width:100%;border:1px solid #52718d;background:#0b1929;color:#fff;min-height:48px;margin:8px 0;padding:10px;border-radius:10px;font:1rem system-ui}',
+ '#pairPanel button:disabled{opacity:.55;cursor:default}',
+ '#pairPanel #pairTime{text-align:center;color:#ffda96;font-variant-numeric:tabular-nums;margin-bottom:8px}',
+ '#pairPanel #pairCard button{margin-bottom:8px}',
+ '#pairPanel textarea{resize:vertical;font:15px/1.5 monospace;overflow-wrap:anywhere}',
+ '#pairPanel :is(input,select,textarea){display:block;box-sizing:border-box;width:100%;border:1px solid #52718d;background:#0b1929;color:#fff;min-height:48px;margin:8px 0;padding:10px;border-radius:10px;font:1rem system-ui}',
  '#pairPanel [aria-invalid=true]{border-color:#fcab87}',
  '#pairPanel label{color:#ffda96}',
  '#pairPanel :focus-visible{outline:3px solid #8ef1d1;outline-offset:2px}',
@@ -5142,7 +5271,8 @@ const phoneGuide=[
  ["كمّل من آخر قرار", "بعد اختيار قرار، ارجع للمكتبة وافتح القصة تاني. هتلاقي المشهد والرصيد والمفاتيح والأدوات زي ما سبتهم. «البداية» تصفّر الجولة. تغيير محتوى المشروع يفتح جولة جديدة. لكل من نور وآخر رنّة ومشروعك نقطة مستقلة."],
  ["لو إصدار الملف مختلف", "الإصدارات ١ و٢ و٣ من المشروع وحزمة lantern بإصدار ١ مدعومة. لو ظهر «إصدار أحدث» حدّث القارئ أولًا. ملف الحفظ التلقائي يحتاج «حفظ ملف» من الكمبيوتر مع الوسائط. الملف المختار يظل كما هو."],
  ["ربط الأجهزة باختيارك", "افتح «التسليم» على الكمبيوتر و«ربط الأجهزة» في مكتبة الهاتف. فعّل وضع الربط عند الحاجة على جهازين موثوقين فقط. إغلاق النافذة أو مغادرة التطبيق أو مرور عشر دقائق ينهي الوضع. التفعيل وحده لا ينشئ اتصالًا ولا يرسل قصتك."],
- ["اختيار الشبكة المحلية", "اكتب عنوان IPv4 الخاص بالكمبيوتر على الجهازين. لعرض القائمة في ويندوز، شغّل py pair_studio.py، وافتح رابط المحرّر المطبوع على الكمبيوتر. فعّل الربط ثم اضغط «عرض عناوين هذا الكمبيوتر». اختَر شبكة الهاتف نفسها. إغلاق النافذة يمسح العنوان."]
+ ["اختيار الشبكة المحلية", "اكتب عنوان IPv4 الخاص بالكمبيوتر على الجهازين. لعرض القائمة في ويندوز، شغّل py pair_studio.py، وافتح رابط المحرّر المطبوع على الكمبيوتر. فعّل الربط ثم اضغط «عرض عناوين هذا الكمبيوتر». اختَر شبكة الهاتف نفسها. إغلاق النافذة يمسح العنوان."],
+ ["دعوة مدتها دقيقتان", "على الكمبيوتر حدّد العنوان ثم اضغط «إنشاء دعوة لدقيقتين». انسخ النص إلى «دعوة الكمبيوتر» في الهاتف واضغط «مراجعة الدعوة». راجع العنوان ولا تشارك النص مع أي شخص. تغيير العنوان أو إلغاء الدعوة يبطلها عند المضيف. مراجعة الصيغة وحدها لا تمنح صلاحية."]
 ]
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],
