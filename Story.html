@@ -59,6 +59,21 @@ body.play main{max-width:none;padding:0}
 .play.clean #dock{opacity:.55}
 .play #dock button{padding-inline:7px}
 @media(max-width:460px){.play #actions{max-width:40vw}}
+#gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
+#gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
+#gamePuzzle h2{color:#ffe1a6}
+#gamePuzzle button{min-height:48px}
+#gamePuzzle .row button{flex:auto}
+.glyphRow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.glyphRow button{padding:6px 2px;background:#1a3746;border-color:#416d7d}
+.glyphRow button span{font-size:30px;color:#93efdc}
+.glyphRow small{margin-top:0;font-size:12px;color:#ebfff9}
+#puzzleLine,.puzzleCode{background:#0a1323;text-align:center;color:#ffdb98;font-size:clamp(19px,5vw,28px);border-radius:12px;padding:8px;margin:12px 0}
+#puzzleFeedback{color:#b8d2e4;font-size:14px;min-height:3em}
+#gamePuzzle button:disabled{opacity:.5;cursor:default}
+.puzzleSetup{padding:10px 12px;background:#142c3b;border-radius:12px;margin:10px 0}
+.puzzleSetup summary{cursor:pointer;color:#ade7db}
+.puzzleSetup [aria-invalid=true]{border-color:#ff8b80}
 #gamePad{position:fixed;z-index:5;left:12px;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,48px);gap:4px;touch-action:none;user-select:none}
 #gamePad button{width:48px;height:48px;font:600 24px/1 system-ui;padding:0;border:1px solid #95ded9a0;border-radius:14px;background:#102638e8;box-shadow:0 3px 12px #0004;color:#c8fff4;touch-action:none;-webkit-touch-callout:none}
 #gamePad button:first-child{grid-area:2/1}#gamePad button:nth-child(2){grid-area:1/2}#gamePad button:nth-child(3){grid-area:2/2}#gamePad button:last-child{grid-area:2/3}
@@ -4962,6 +4977,94 @@ function read(i){
 }
 read(0)
 }
+const symbolNames=['شمس','قمر','نجمة','مرساة']
+const glyphs=['☀','☾','✦','⚓']
+function validPuzzle(task){
+ return typeof task.prompt==='string'&&task.prompt.length<=180&&
+  typeof task.goal==='string'&&/^[1-4]{2,8}$/.test(task.goal)
+}
+function combination(code){
+ return Array.from(code,digit=>glyphs[Number(digit)-1]).join('  ')
+}
+function openPuzzle(s,index,task,accept){
+ const box=el('dialog',document.body)
+ box.id='gamePuzzle'
+ box.setAttribute('aria-labelledby','puzzleHeading')
+ controller?.release()
+ clearTimeout(autoTimer)
+ const stamp=renderId
+ const choice=s.choices[index]
+ const title=el('h2',box,choice[0]||'رتّب الرموز')
+ title.id='puzzleHeading'
+ el('p',box,task.prompt||'ما ترتيب الرموز الصحيح؟')
+ const line=el('div',box)
+ line.id='puzzleLine'
+ line.dir='ltr'
+ const rows=el('div',box)
+ rows.className='glyphRow'
+ rows.dir='ltr'
+ const feedback=el('p',box)
+ feedback.id='puzzleFeedback'
+ feedback.setAttribute('role','status')
+ const controls=el('div',box)
+ controls.className='row'
+ const back=el('button',controls,'تراجع')
+ const cancel=el('button',controls,'رجوع للمشهد')
+ const test=el('button',controls,'تحقّق')
+ test.className='gold'
+ test.id='tryPuzzle'
+ let answer=''
+ function paintAnswer(){
+  line.textContent=combination(answer)+'  '+Array(task.goal.length-answer.length).fill('﹍').join(' ')
+  feedback.textContent='أدخل '+task.goal.length+' رموز بالترتيب من اليسار. استخدم الأزرار أو الأرقام ١ إلى ٤.'
+  back.disabled=!answer
+  test.disabled=answer.length!==task.goal.length
+ }
+ function digit(n){
+  if(answer.length>=task.goal.length)return
+  answer+=n
+  paintAnswer()
+ }
+ for(const [i,symbol] of glyphs.entries()){
+  const b=el('button',rows)
+  b.dataset.symbol=i+1
+  el('span',b,symbol)
+  el('small',b,(i+1)+' • '+symbolNames[i])
+  b.onclick=()=>digit(i+1)
+ }
+ function finish(won){
+  if(!box.isConnected)return
+  box.close()
+  box.remove()
+  if(stamp!==renderId||current()!==s)return
+  if(won)accept()
+  else scheduleScene()
+ }
+ back.onclick=()=>{answer=answer.slice(0,-1);paintAnswer();if(!answer)rows.firstElementChild.focus()}
+ cancel.onclick=()=>finish(false)
+ box.oncancel=e=>{e.preventDefault();finish(false)}
+ test.onclick=()=>{
+  if(answer.length!==task.goal.length)return
+  if(answer===task.goal)return finish(true)
+  ringDecision('low')
+  answer=''
+  paintAnswer()
+  rows.firstElementChild.focus()
+  feedback.textContent='الترتيب مختلف. راجع الدليل وحاول من جديد.'
+ }
+ box.onkeydown=e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return
+  const key=/^(Digit|Numpad)([1-4])$/.exec(e.code)
+  if(!key&&e.key!=='Backspace')return
+  e.preventDefault()
+  if(e.repeat)return
+  if(key)digit(key[2])
+  else back.click()
+ }
+ paintAnswer()
+ box.showModal()
+}
+
 const lootIcons={key:'🔑',compass:'🧭',star:'⭐',gem:'💎',book:'📕'}
 const takenLoot=new Set()
 function validLoot(list){
@@ -5404,6 +5507,7 @@ for(let i=0;i<38;i++)s+='<rect x="'+(620+Math.sin(i*54)*70)+'" y="'+(330+i*4)+'"
 return s+'<path fill="#10152b" d="M450 333L519 290 540 161H577L598 290 684 333Z M526 144L558 109 591 144Z M0 275L168 339 405 350 558 480H0Z"/><path fill="#ffda82" d="M539 145H579V162H539Z M550 196H561V219H550Z M550 265H564V297H550Z"/><path fill="#fff3ad" opacity=".22" d="M560 154L0 43V202Z"><animate attributeName="opacity" values=".05;.32;.05" dur="4s" repeatCount="indefinite"/></path></svg>'}
 function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',top:s.y+'%',height:s.size+'%',visibility:s.hide?'hidden':'visible',maxWidth:'95%'})}
 function draw(){
+ $('gamePuzzle')?.remove()
  closeController()
  $('voiceSettings').hidden=!!project.manualOnly
  cancelAnimationFrame(motionFrame)
@@ -5801,8 +5905,8 @@ function ringDecision(kind){
   osc.start();osc.stop(end)
  }catch{$('msg').textContent='المؤثر الصوتي غير متاح'}
 }
-function chooseScene(s,choice){
- if(current()!==s||pendingScene||!choice)return
+function chooseScene(s,choice,solved=false){
+ if(current()!==s||pendingScene||!choice||$('gamePuzzle'))return
  if((s.circuit===true||s.roomGuide===true)&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
  const decisionIndex=s.choices.indexOf(choice)
  const effect=success=>ringDecision((success?s.winFx:s.failFx)?.[decisionIndex])
@@ -5819,6 +5923,8 @@ function chooseScene(s,choice){
   $('dialog').textContent=dialogueText(s)+' • '+reason
   return
  }
+ const task=s.puzzles?.[decisionIndex]
+ if(!locked&&task&&!solved)return openPuzzle(s,decisionIndex,task,()=>chooseScene(s,choice,true))
  const before=renderId
  function commit(){
   if(before!==renderId)return
@@ -6249,7 +6355,7 @@ function validDecisions(s,count){
   [s.heroChoice,s.choiceDefault].every(v=>v==null||Number.isInteger(v)&&v>=-1&&v<n)&&
   allowed(s.choiceTime,[0,1,3,5,10,20,30,60])&&allowed(s.autoSeconds,[0,1,3,5,10,20,30])&&allowed(s.blend,[0,250,500,1000,2000])&&
   options(s.tools,t=>typeof t.name==='string'&&t.name.length<=40&&['none','take','need','use'].includes(t.mode))&&
-  options(s.winFx,fx)&&options(s.failFx,fx)&&options(s.keyModes,v=>['none','give','drop','need','use'].includes(v))&&
+  options(s.puzzles,validPuzzle)&&options(s.winFx,fx)&&options(s.failFx,fx)&&options(s.keyModes,v=>['none','give','drop','need','use'].includes(v))&&
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
 function validateProject(x){

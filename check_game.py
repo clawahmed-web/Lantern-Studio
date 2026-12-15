@@ -183,7 +183,43 @@ def test_pickups():
     print('PASS loot • walk, collect by click, consume, no duplicate, reset, export',flush=True)
 
 
+def test_puzzle():
+    with editor() as (p,_):
+        enable(p)
+        p.locator('.puzzleSetup summary').first.click()
+        p.locator('.togglePuzzle').first.click()
+        p.fill('.puzzlePrompt','رتّب المرسى')
+        p.fill('.puzzleGoal','١٤٢')
+        assert p.evaluate("current().puzzles[0].goal==='142'")
+        p.fill('.puzzleGoal','90')
+        assert p.evaluate("current().puzzles[0].goal==='142'")
+        accept_saved(p)
+        def verify(p):
+            p.set_viewport_size({'width':390,'height':844})
+            first=p.locator('#actions button').first
+            first.click()
+            assert p.is_disabled('#tryPuzzle')
+            p.keyboard.press('1')
+            p.keyboard.press('Escape')
+            assert p.evaluate("idx===0 && total===0 && !document.querySelector('#gamePuzzle')")
+            first.click()
+            assert p.evaluate("document.querySelector('#gamePuzzle').scrollWidth<=document.querySelector('#gamePuzzle').clientWidth")
+            for k in '241':
+                p.click('[data-symbol="'+k+'"]')
+            p.click('#tryPuzzle')
+            assert p.evaluate('idx===0&&total===0') and p.is_disabled('#tryPuzzle')
+            assert 'مختلف' in p.inner_text('#puzzleFeedback')
+            for k in ['1','4','3','Backspace','2']:
+                p.keyboard.press(k)
+            p.click('#tryPuzzle')
+            assert p.evaluate("idx===1&&total===2&&!document.querySelector('#gamePuzzle')")
+            p.set_viewport_size({'width':1240,'height':860})
+        play_both(p,verify)
+    print('PASS puzzle • reversed order, correction, escape, keyboard, touch controls, export',flush=True)
+
+
 if __name__=='__main__':
     test_movement()
     test_portal()
     test_pickups()
+    test_puzzle()
