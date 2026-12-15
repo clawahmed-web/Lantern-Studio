@@ -66,7 +66,7 @@ with sync_playwright() as w:
  p.evaluate("project=reference();persist();start();openTab(0)")
  p.evaluate("openTab(1)")
  p.locator('[data-set=blank]').click()
- p.locator('#artTools summary').click()
+ p.locator('#artTools > summary').click()
  p.locator('[data-brush=rect]').click()
  box=p.locator('#painting').bounding_box()
  p.mouse.move(box['x']+10,box['y']+10);p.mouse.down()
@@ -74,7 +74,7 @@ with sync_playwright() as w:
  assert p.evaluate('current().paths.length===1')
  p.reload()
  assert p.evaluate("document.getElementById('painting').getContext('2d').getImageData(50,50,1,1).data[3]===255")
- p.evaluate('openTab(1)');p.locator('#artTools summary').click();p.locator('#undoArt').click()
+ p.evaluate('openTab(1)');p.locator('#artTools > summary').click();p.locator('#undoArt').click()
  assert p.evaluate("!current().paths.length")
  p.evaluate('project=reference();persist();start();openTab(0)')
  p.evaluate('openTab(1)')
@@ -169,14 +169,19 @@ with sync_playwright() as w:
   if p.locator("body.play:not(.controls)").count():p.click("#toggle")
   p.locator('#angles button').first.click()
   assert int(c.get_attribute('data-angle'))==0
-  p.locator('#angles button').nth(4).click()
+  p.locator('#angles [aria-label="تقريب"]').click()
   assert float(c.get_attribute('data-distance'))<90
   p.locator('#angles button').first.click()
+  # The phone-sized director panel can cover the actor. Drag on the actual stage.
+  was_open=p.locator('body.play.controls').count()
+  if was_open:p.click('#toggle')
   c.scroll_into_view_if_needed()
   p.wait_for_timeout(300)
   box=c.bounding_box()
   x=box['x']+box['width']*.5;y=box['y']+box['height']*.60
+  assert c.evaluate('(node,pt)=>document.elementFromPoint(...pt)===node',[x,y])
   p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+box['width']*.09,y);p.mouse.up()
+  if was_open:p.click('#toggle')
   assert p.evaluate('current().cast[0].x>55')
   assert int(c.get_attribute('data-angle'))==0
   for key,val in [('x',47.5),('y',82.3),('yaw',45),('lift',3),('size',32)]:
