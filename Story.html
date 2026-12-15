@@ -5543,6 +5543,7 @@ function showTimeline(s){
  display(linkedAudio?.currentTime??+slider.min)
 }
 function poseAt(s,seconds,from){
+ for(const layer of $('sky').querySelectorAll('.jointLayer'))layer.seekRig?.(1000*(seconds-from))
  syncCaption(s,seconds)
  const actors=(s.cast||[]).filter(a=>a.keys?.length>=2)
  poseFrame(actors,Math.max(0,seconds-from)*1000)
@@ -5667,7 +5668,27 @@ function validJoints(points){
 }
 function validRig(r){
  return r==null||typeof r==='object'&&typeof r.show==='boolean'&&inRange(r.aspect,.00001,100000)&&
-  Array.isArray(r.frames)&&r.frames.length===1&&r.frames.every(validJoints)
+  Array.isArray(r.frames)&&r.frames.length>=1&&r.frames.length<=120&&r.frames.every(validJoints)&&
+  allowed(r.gap,[100,250,500,1000,2000])&&optionalPercent(r.smooth)
+}
+function filteredPose(rig,i){
+ const frame=rig.frames[i]
+ if(!rig.smooth||!i||i===rig.frames.length-1)return frame
+ return frame.map((p,j)=>{
+  if(!p||j!==3&&j!==6)return p
+  const a=rig.frames[i-1][j],b=rig.frames[i+1][j]
+  if(!a||!b)return p
+  const k=.0025*rig.smooth
+  return {...p,x:p.x*(1-2*k)+(a.x+b.x)*k,y:p.y*(1-2*k)+(a.y+b.y)*k}
+ })
+}
+function poseSample(rig,elapsed){
+ const t=Math.max(0,Math.min(rig.frames.length-1,elapsed/(rig.gap||500)))
+ const i=Math.floor(t),u=t-i
+ const a=filteredPose(rig,i)
+ if(!u)return a
+ const b=filteredPose(rig,i+1)
+ return a.map((p,j)=>p&&b[j]?{x:p.x*(1-u)+b[j].x*u,y:p.y*(1-u)+b[j].y*u,score:Math.min(p.score,b[j].score)}:null)
 }
 function drawJoints(g,points,selected=-1){
  const {width:w,height:h}=g.canvas
@@ -5696,11 +5717,20 @@ function rigOverlay(img,owner){
  layer.width=Math.max(1,Math.min(800,Math.round(800*owner.rigging.aspect)))
  layer.height=Math.max(1,Math.min(800,Math.round(800/owner.rigging.aspect)))
  const g=layer.getContext('2d')
- drawJoints(g,owner.rigging.frames[0])
- let lastRect=''
+ const rig=owner.rigging,s=current(),startTime=performance.now()
+ let lastTime=-1,lastRect=''
+ const end=(rig.frames.length-1)*(rig.gap||500)
+ layer.seekRig=ms=>{
+  const time=Math.min(end,Math.max(ms,0))
+  if(time===lastTime)return
+  g.clearRect(0,0,layer.width,layer.height)
+  drawJoints(g,poseSample(rig,time));lastTime=time
+ }
+ layer.seekRig(0)
  function follow(){
   if(!img.isConnected||!layer.isConnected)return
   const a=img.getBoundingClientRect(),b=$('sky').getBoundingClientRect()
+  if(playing&&!hasTimeline(s)&&lastTime<end)layer.seekRig(performance.now()-startTime)
   const rect=[a.left-b.left,a.top-b.top,a.width,a.height].join('/')
   if(lastRect!==rect)Object.assign(layer.style,{position:'absolute',left:(a.left-b.left)+'px',top:(a.top-b.top)+'px',
     width:a.width+'px',height:a.height+'px',pointerEvents:'none'})
