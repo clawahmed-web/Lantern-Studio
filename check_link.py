@@ -131,7 +131,12 @@ def exercise(p, server, assets):
                str(peer.server_address[1])]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding='utf-8') as jvm:
+        interrupted = []
+        blocked = False
         def wire(packet):
+            if blocked and packet['request']['action'] != 'close':
+                interrupted.append(packet['request']['action'])
+                return {'error':'network'}
             jvm.stdin.write(packet['ip']+' '+packet['pin']+' '+json.dumps(packet['request'])+'\n')
             jvm.stdin.flush()
             return json.loads(jvm.stdout.readline())
@@ -171,12 +176,37 @@ def exercise(p, server, assets):
         assert wire(dict(ip=IP,pin='0'*64,request=attempt)) == {'error':'identity'}
         phone.wait_for_selector('#pairCueAction')
         assert phone.text_content('#pairCue') == note and not phone.locator('#pairCue em').count()
+        blocked = True
+        phone.click('#pairCueAction')
+        phone.wait_for_selector('#pairRetry')
+        assert phone.is_disabled('#pairCueAction') and meeting.cue==note
+        p.click('#pairHide')
+        assert p.is_visible('#pairRestore') and p.is_hidden('#pairPanel')
+        p.click('#phoneHelp summary')
+        assert p.evaluate("document.querySelector('#phoneHelp').open")
+        with meeting.lock:
+            meeting.phone_seen -= 7
+        p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('بانتظار')")
+        phone.wait_for_function('localPair.link.attempt>=2')
+        assert interrupted[:2] == ['read','status']
+        blocked = False
+        phone.click('#pairRetry')
+        phone.wait_for_selector('#pairCueAction:enabled')
+        p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('متصلان')")
+        p.click('#pairRestore')
+        assert p.is_visible('#pairEnd') and not p.locator('#pairRestore').count()
+        assert meeting.cue == note and phone.text_content('#pairCue') == note
         phone.click('#pairCueAction')
         for page in (p,phone):
             page.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('تم تأكيد')")
         assert meeting.cue is None and p.is_enabled('#pairCue')
         assert not phone.text_content('#pairCue')
+        blocked = True
+        phone.wait_for_selector('#pairRetry')
+        calls = len(interrupted)
         phone.click('#pairEnd')
+        phone.wait_for_timeout(1400)
+        assert len(interrupted)==calls and not phone.locator('#pairRetry').count()
         p.wait_for_selector('#pairEnd', state='detached')
         assert meeting.closed and not meeting.paired
         assert p.is_enabled('#pairScope')
