@@ -28,12 +28,56 @@ def check_gate(page, host):
     assert page.is_hidden('#pairTools')
     page.click('#pairSwitch')
     assert page.evaluate("localPair.panel.scrollWidth<=localPair.panel.clientWidth")
+    for invalid in ('127.0.0.1','172.32.1.3','10.0.0.300','192.168.0.01','example.net','10.2.3.4:80'):
+        page.fill('#pairIP',invalid)
+        assert page.get_attribute('#pairIP','aria-invalid')=='true'
+    for valid in ('192.168.77.5','172.16.0.1','172.31.254.1','10.1.2.3'):
+        page.fill('#pairIP',valid)
+        assert page.evaluate('localPair.address')==valid
     # Further checks with an enabled session.
     page.click('#pairClose')
     assert page.evaluate('!localPair.panel && !localPair.session')
     assert not page.locator('#pairPanel').count()
 
+def check_interfaces():
+    from pair_studio import local_server
+    import threading
+    from http.client import HTTPConnection
+    calls = []
+    def rows():
+        calls.append(True)
+        return [('self','127.0.0.1'),('public','203.0.113.10'),('link','169.254.1.8'),
+                ('Wi-Fi','192.168.77.5'),('duplicate','192.168.77.5'),('Ethernet','10.2.3.4')]
+    with local_server(rows=rows) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = HTTPConnection(server.authority, timeout=3)
+            for method,path in [('GET','/private/test'),('GET','/pair/addresses'),('POST','/pair/addresses')]:
+                conn.request(method,path,headers={'Origin':'https://elsewhere.invalid','X-Lantern-Pair':'interfaces'})
+                assert conn.getresponse().status in (403,404)
+                conn.close()
+            assert not calls
+            with editor() as (p,_):
+                p.context.set_offline(False)
+                p.goto('http://'+server.authority+'/')
+                p.evaluate('openTab(4)')
+                p.click('#openPair')
+                p.click('#pairSwitch')
+                assert not calls
+                p.click('#pairRefresh')
+                p.select_option('#pairInterfaces','192.168.77.5')
+                assert len(calls)==1 and p.locator('#pairInterfaces option').count()==3
+                assert p.input_value('#pairIP')=='192.168.77.5'
+                p.click('#pairClose')
+                assert p.evaluate("!localPair.address")
+                assert 'local-pair' not in player(p)
+        finally:
+            server.shutdown()
+            thread.join()
+
 def run(apk):
+    check_interfaces()
     studio = Path('Studio.html').read_text()
     assert studio == embed(studio)
     assets = packaged(apk)

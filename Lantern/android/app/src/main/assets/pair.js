@@ -60,6 +60,73 @@ class LanternPair {
   update()
   for (const event of ['online','offline']) window.addEventListener(event, update, {signal})
   tools.append(info)
+  this.network(tools, signal)
+ }
+ static privateIP(value) {
+  const parts = value.split('.')
+  if (parts.length !== 4 || !parts.every(x => /^(0|[1-9]\d{0,2})$/.test(x) && Number(x) <= 255)) return false
+  const [a,b] = parts.map(Number)
+  return a === 10 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31
+ }
+ network(tools, signal) {
+  const box = document.createElement('div')
+  box.innerHTML = '<label for="pairIP">عنوان الكمبيوتر على الشبكة المحلية</label>' +
+   '<input id="pairIP" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="15" placeholder="192.168.x.x">' +
+   '<p id="pairIPNote" role="status"></p>'
+  tools.append(box)
+  const input = this.node('pairIP')
+  const note = this.node('pairIPNote')
+  const validate = () => {
+   const value = input.value.trim()
+   const valid = LanternPair.privateIP(value)
+   input.setAttribute('aria-invalid', String(!!value && !valid))
+   this.address = valid ? value : ''
+   note.textContent = valid ? 'عنوان محلي صالح • لم يتم الاتصال بعد' : value ?
+    'اكتب عنوان IPv4 محليًا فقط، من غير رابط أو رقم منفذ.' : 'هتلاقي العنوان في خصائص الشبكة على الكمبيوتر عند IPv4.'
+  }
+  signal.addEventListener('abort', () => { this.address = '' }, {once:true})
+  input.oninput = validate
+  validate()
+  if (!this.host) return
+  const desktop = Boolean(document.querySelector('meta[name="local-pair"]')) &&
+    location.protocol === 'http:' && location.hostname === '127.0.0.1'
+  const hint = document.createElement('p')
+  if (!desktop) {
+   hint.textContent = 'لعرض قائمة شبكات الجهاز، شغّل pair_studio.py على الكمبيوتر وافتح عنوان المحرّر الذي يظهر لك.'
+   box.append(hint)
+   return
+  }
+  const refresh = document.createElement('button')
+  refresh.textContent = 'عرض عناوين هذا الكمبيوتر'
+  refresh.id = 'pairRefresh'
+  const list = document.createElement('select')
+  list.id = 'pairInterfaces'
+  list.setAttribute('aria-label','واجهة الشبكة المحلية')
+  list.hidden = true
+  list.onchange = () => { input.value = list.value; validate() }
+  input.addEventListener('input', () => { list.value = '' })
+  refresh.onclick = async () => {
+   refresh.disabled = true
+   list.hidden = true
+   hint.textContent = 'جارٍ قراءة عناوين الجهاز…'
+   try {
+    const response = await fetch('/pair/addresses', {method:'POST',signal,redirect:'error',mode:'same-origin',
+     headers:{'X-Lantern-Pair':'interfaces'},cache:'no-store',credentials:'omit'})
+    if (!response.ok) throw Error()
+    const rows = await response.json()
+    if (signal.aborted) return
+    list.replaceChildren(new Option('اختر شبكة الكمبيوتر',''))
+    for (const row of rows) {
+     if (typeof row.ip === 'string' && LanternPair.privateIP(row.ip))
+      list.add(new Option(row.name + ' • ' + row.ip, row.ip))
+    }
+    list.hidden = list.length < 2
+    hint.textContent = list.hidden ? 'لم نجد عنوانًا محليًا. تقدر تكتبه يدويًا.' : 'اختر نفس الشبكة المتصل بها الهاتف.'
+   } catch {
+    if (!signal.aborted) hint.textContent = 'تعذّرت قراءة القائمة. اكتب العنوان يدويًا.'
+   } finally { refresh.disabled = false }
+  }
+  box.append(refresh, list, hint)
  }
  close() {
   if (!this.panel) return false
@@ -84,6 +151,9 @@ LanternPair.css = [
  '#pairPanel #pairSwitch[aria-pressed=false]{color:#1c2332;background:#ffcd80;border-color:transparent}',
  '#pairPanel #pairState{color:#98ecdc;text-align:center;font-weight:600}',
  '#pairPanel #pairTools{border-top:1px solid #45637c;font-size:.93rem;padding-top:6px}',
+ '#pairPanel :is(input,select){display:block;box-sizing:border-box;width:100%;border:1px solid #52718d;background:#0b1929;color:#fff;min-height:48px;margin:8px 0;padding:10px;border-radius:10px;font:1rem system-ui}',
+ '#pairPanel [aria-invalid=true]{border-color:#fcab87}',
+ '#pairPanel label{color:#ffda96}',
  '#pairPanel :focus-visible{outline:3px solid #8ef1d1;outline-offset:2px}',
  '#pairPanel [hidden]{display:none!important}',
  '@media print{#pairPanel{display:none!important}}'
