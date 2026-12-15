@@ -4828,6 +4828,7 @@ function dialoguePanel(p,s){
  el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
  const names=el('datalist',box);names.id='suggestedNames'
  for(const {name} of speakers(project.scriptDraft))el('option',names).value=name
+ el('small',box,speechGuide[1][1])
  const lines=s.lines||[]
  function save(){stop();scheduleSave()}
  lines.forEach((l,i)=>{
@@ -4839,6 +4840,11 @@ function dialoguePanel(p,s){
    input.value=l[key]
    input.oninput=()=>{l[key]=input.value;save()}
   }
+  const language=el('select',el('label',row,'لغة نطق الجملة'))
+  language.className='lineLanguage'
+  for(const [title,id] of [['لغة الراوي',''],['العربية','ar'],['English','en']])language.add(new Option(title,id))
+  language.value=l.lang||''
+  language.onchange=()=>{if(language.value)l.lang=language.value;else delete l.lang;save()}
   const tr=el('input',el('label',row,'الترجمة • اختيارية'))
   tr.className='translation';tr.dir='auto';tr.value=l.translation||''
   tr.oninput=()=>{l.translation=tr.value;save()}
@@ -4870,7 +4876,8 @@ function voicesFor(s){
 }
 /*author*/
 const speechGuide=[
- ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.']
+ ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],
+ ['حوار بلغتين','أضف سطرًا بالعربية وآخر بالإنجليزية. حدّد لغة كل جملة بجوار نصها. «لغة الراوي» تتبع إعداد المشهد. عند إنشاء تسجيل جديد من المحرّر المحلي تُحدَّث توقيتات السطور الناطقة وفق الصوت الناتج. الترجمة تبقى للقراءة.']
 ]
 function localVoice(p,s){
  const token=document.querySelector('meta[name="local-narration"]')?.content
@@ -4889,13 +4896,12 @@ function localVoice(p,s){
  }
  function script(){
   const lines=(s.lines||[]).filter(l=>l.text.trim())
-  if(s.voiceLang==='en')return []
-  return lines.length?lines.map(l=>l.text.trim()):[s.text.trim()].filter(Boolean)
+  return (lines.length?lines:[{text:s.text}]).filter(l=>l.text.trim()).map(l=>({lang:l.lang||s.voiceLang||'ar',text:l.text.trim()}))
  }
  create.onclick=async()=>{
   const lines=script()
-  if(!lines.length||lines.length>120||lines.join('').length>1800){
-   label.textContent='اكتب نصًا عربيًا حتى ١٨٠٠ حرف و١٢٠ سطرًا.';return
+  if(!lines.length||lines.length>120||lines.reduce((n,l)=>n+l.text.length,0)>1800){
+   label.textContent='اكتب نصًا حتى ١٨٠٠ حرف و١٢٠ سطرًا.';return
   }
   create.disabled=true;label.textContent='جارٍ تجهيز التسجيل على جهازك…'
   const controller=new AbortController()
@@ -4905,6 +4911,7 @@ function localVoice(p,s){
    const res=await fetch('/speech',{method:'POST',body:data,signal:controller.signal,
     redirect:'error',headers:{'Content-Type':'application/json','X-Lantern':token}})
    if(!res.ok||res.headers.get('Content-Type')!=='audio/wav')throw Error()
+   const times=JSON.parse(res.headers.get('X-Cue-Times')||'[]')
    const blob=await res.blob()
    if(!blob.size||blob.size>20000000)throw Error()
    const src=await new Promise((resolve,reject)=>{
@@ -4914,7 +4921,9 @@ function localVoice(p,s){
    if(current()!==s||s.sound||!box.isConnected||data!==JSON.stringify(script())){
     label.textContent='تغيّر المشهد أو النص. أعد المحاولة.';return
    }
+   if(!Array.isArray(times)||times.length!==lines.length||times.some(t=>!inRange(t,0,duration)))throw Error()
    stop();s.sound=src;s.soundName='Lantern-Voice.wav';s.soundSeconds=duration
+   ;(s.lines||[]).filter(l=>l.text.trim()).forEach((l,i)=>l.at=times[i])
    delete s.clipFrom;delete s.clipTo
    persist();render();$('msg').textContent='تم إنشاء التسجيل • اضغط استمع'
   }catch{
@@ -4974,16 +4983,40 @@ linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
-const s=current(),matches=voicesFor(s)
-const voice=matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]
-if(!voice)return $('msg').textContent='لا يوجد صوت متاح للغة المختارة على الجهاز'
-const original=(s.lines||[]).filter(l=>l.text.trim()).map(l=>[l.speaker.trim(),l.text.trim()].filter(Boolean).join(' — ')).join(String.fromCharCode(10))
-const u=new SpeechSynthesisUtterance(original||s.text)
-u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
-u.onstart=()=>{if(session===soundSession)musicLevel(true)}
-u.onend=()=>{if(session===soundSession)musicLevel(false)}
-u.onerror=e=>{u.onend();if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذرت قراءة النص'}
-speechSynthesis.speak(u)}
+const s=current(),lines=(s.lines||[]).filter(l=>l.text.trim())
+const queue=(lines.length?lines:[{text:s.text,speaker:''}]).map(l=>{
+ const lang=l.lang||s.voiceLang||'ar'
+ const matches=voicesFor({voiceLang:lang})
+ return {line:l,lang,voice:matches.find(v=>v.voiceURI===s.voiceURI)||matches[0]}
+})
+const missing=queue.findIndex(item=>!item.voice)
+if(missing!==-1){
+ musicLevel(false)
+ $('msg').textContent='لا يوجد صوت متاح للسطر '+(missing+1)+' • '+(queue[missing].lang==='en'?'English':'العربية')
+ return
+}
+function read(i){
+ if(session!==soundSession||s!==current())return
+ const {line,lang,voice}=queue[i]
+ const text=line.lang?line.text.trim():[line.speaker.trim(),line.text.trim()].filter(Boolean).join(' — ')
+ const u=new SpeechSynthesisUtterance(text)
+ u.lang=voice.lang;u.voice=voice;u.volume=(s.voiceVolume??100)/100
+ u.onstart=()=>{if(session===soundSession){musicLevel(true);$('dialog').textContent=caption(s,line)}}
+ function done(){musicLevel(false);$('dialog').textContent=dialogueText(s)}
+ u.onend=()=>{
+  if(session!==soundSession||s!==current())return
+  if(i+1<queue.length)read(i+1)
+  else done()
+ }
+ u.onerror=e=>{
+  if(session!==soundSession)return
+  done()
+  if(!['canceled','interrupted'].includes(e.error))$('msg').textContent='تعذّرت قراءة السطر '+(i+1)
+ }
+ speechSynthesis.speak(u)
+}
+read(0)
+}
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
@@ -8528,7 +8561,7 @@ function validSound(s){
   allowed(s.voiceLang,['ar','en'])&&[s.voiceURI,s.soundName].every(v=>v==null||typeof v==='string')&&
   flags(s,['syncAudio','lips'])&&[s.voiceVolume,s.musicVolume,s.duck,s.lipWidth,s.lipX,s.lipY].every(optionalPercent)&&
   (s.lines==null||Array.isArray(s.lines)&&s.lines.every(l=>typeof l?.speaker==='string'&&typeof l.text==='string'&&
-   (l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
+   allowed(l.lang,['ar','en'])&&(l.translation==null||typeof l.translation==='string')&&(l.at==null||Number.isFinite(l.at)&&l.at>=0)))
 }
 function validDecisions(s,count){
  if(!Array.isArray(s.choices))return false
