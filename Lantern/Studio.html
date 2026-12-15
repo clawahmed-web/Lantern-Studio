@@ -72,6 +72,7 @@ body.play main{max-width:none;padding:0}
 .glyphRow button span{font-size:30px;color:#93efdc}
 .glyphRow small{margin-top:0;font-size:12px;color:#ebfff9}
 #puzzleLine,.puzzleCode{background:#0a1323;text-align:center;color:#ffdb98;font-size:clamp(19px,5vw,28px);border-radius:12px;padding:8px;margin:12px 0}
+#stationStatus{color:#97f7df;font-weight:700;margin-bottom:4px}
 #puzzleMeter{color:#a7efde;background:#103238;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums}
 #puzzleMeter[data-left="0"]{color:#ffd0b9;background:#512f2a}
 #puzzleFeedback{color:#b8d2e4;font-size:14px;min-height:3em}
@@ -8462,6 +8463,51 @@ read(0)
 const symbolNames=['شمس','قمر','نجمة','مرساة']
 const glyphs=['☀','☾','✦','⚓']
 // Progress is scoped to one playthrough. A slot is stable within a saved project revision.
+// A station is a snapshot at scene entry. Rendering, opening a puzzle and picking
+// up an object do not advance it. Never retain references to the mutable sets.
+let gameStation=null
+function markStation(){
+ if(!playing||!current().gameCheckpoint)return
+ const awards=[]
+ project.scenes.forEach((scene,i)=>scene.choices.forEach((choice,j)=>{
+  if(claimed.has(choice))awards.push([i,j])
+ }))
+ gameStation={at:idx,score:total,key:hasKey,items:[...bag],picked:[...takenLoot],
+  awards,misses:[...puzzleMisses]}
+}
+function validStation(point){
+ if(!point||!Number.isInteger(point.at)||!project.scenes[point.at]?.gameCheckpoint||
+   !Number.isFinite(point.score)||typeof point.key!=='boolean'||!readMisses(point.misses))return false
+ for(const entries of [point.items,point.picked]){
+  if(!Array.isArray(entries)||entries.some(name=>typeof name!=='string'||name.length>40))return false
+ }
+ const available=new Set(project.scenes.flatMap(scene=>(scene.pickups||[]).map(item=>item.name)))
+ if(point.picked.some(name=>!available.has(name)))return false
+ return Array.isArray(point.awards)&&point.awards.every(pair=>{
+  if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isInteger))return false
+  const [i,j]=pair,scene=project.scenes[i]
+  return !!scene?.choices[j]&&scene.once?.[j]===true
+ })
+}
+function returnToStation(){
+ const point=gameStation
+ if(!playing||!validStation(point))return false
+ idx=point.at
+ total=point.score
+ bag=new Set(point.items)
+ hasKey=point.key
+ takenLoot.clear()
+ for(const name of point.picked)takenLoot.add(name)
+ claimed=new Set(point.awards.map(([i,j])=>project.scenes[i].choices[j]))
+ setMisses(readMisses(point.misses))
+ render()
+ const note=el('div',$('dialog'),'انتهت المحاولات. رجعت إلى نقطة العودة • '+current().name)
+ note.id='stationStatus'
+ note.setAttribute('role','status')
+ $('dialog').prepend(note)
+ $('dialog').scrollTop=0
+ return true
+}
 const puzzleMisses=new Map()
 function puzzleSlot(scene,option){return scene+'/'+option}
 function taskAt(slot){
@@ -8534,6 +8580,7 @@ function openPuzzle(s,index,task,accept){
   if(task.limit){
    meter.textContent='المحاولات المتبقية • '+remaining().toLocaleString('ar-EG')+' من '+task.limit.toLocaleString('ar-EG')
    meter.dataset.left=remaining()
+   if(playing&&gameStation)meter.textContent+=' • العودة إلى '+project.scenes[gameStation.at].name
   }
   for(const b of rows.children)b.disabled=empty
   back.disabled=empty||!answer
@@ -8567,6 +8614,7 @@ function openPuzzle(s,index,task,accept){
   if(!remaining()||answer.length!==task.goal.length||!box.isConnected)return
   if(answer===task.goal)return finish(true)
   misses++
+  if(!remaining()&&returnToStation())return
   if(playing){
    puzzleMisses.set(slot,misses)
    window.dispatchEvent(new Event('lantern-progress'))
@@ -8681,7 +8729,7 @@ function harborGame(){
   zones:[{x:72,y:49,w:21,h:28,cross:true}]})
  const guard=scene(['حارس الكهف','قال الحارس «أرني ما يدلّك على الشمال لأفتح لك درب السفينة».',0,
   [['أُريه البوصلة',5,2],['أرجع إلى الميناء',0,0]]])
- Object.assign(guard,{world:'cave',param:70,x:42,y:75,size:40,
+ Object.assign(guard,{gameCheckpoint:true,world:'cave',param:70,x:42,y:75,size:40,
   tools:[{mode:'need',name:'بوصلة',reveal:true}],winFx:['bell'],once:[true],
   puzzles:[{goal:'142',limit:4,prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
  const end=scene(['ضوء تحت الماء','تحرّكت إبرة البوصلة نحو القاع. هناك وجدت نور سفينة الليل تضيء طريق السمك الصغير إلى بيته.',2])
@@ -8919,13 +8967,23 @@ const gameGuide=[
  ["جمع الأدوات", "افتح «أدوات يجمعها اللاعب» من «اللعب في المشهد». أضف بوصلة واسحبها للممر. اكتب بوصلة في اسم الأداة عند قرار الحارس واختَر «اشتراط واستهلاك». اقترب من البوصلة أو اضغطها ثم جرّب القرار. لا تعود الأداة المستهلكة قبل جولة جديدة."],
  ["لغز قبل القرار", "من إعدادات القرار افتح «لغز قبل تنفيذ القرار» واضغط «إضافة لغز رموز». اكتب دليلًا والحل ١٤٢ لتطلب الشمس ثم المرساة ثم القمر من اليسار. جرّب العكس ولاحظ ثبات الرصيد ثم أدخل الحل واضغط «تحقّق»."],
  ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."],
- ["محاولات التحدّي", "من «لغز قبل تنفيذ القرار» اختَر عدد المحاولات. جرّب إجابة خاطئة ثم أغلِق اللوحة وافتحها مجددًا. ينقص العدد عند تأكيد ترتيب خاطئ مكتمل فقط. عند النفاد جرّب طريقًا آخر أو ابدأ جولة جديدة. تظل الألغاز القديمة مفتوحة المحاولات."]
+ ["محاولات التحدّي", "من «لغز قبل تنفيذ القرار» اختَر عدد المحاولات. جرّب إجابة خاطئة ثم أغلِق اللوحة وافتحها مجددًا. ينقص العدد عند تأكيد ترتيب خاطئ مكتمل فقط. عند النفاد جرّب طريقًا آخر أو ابدأ جولة جديدة. تظل الألغاز القديمة مفتوحة المحاولات."],
+ ["نقطة العودة", "في «اللعب في المشهد» علّم مشهدًا قبل اللغز كنقطة عودة. تُحفظ الحقيبة والمفتاح والرصيد عند دخوله بنجاح. لو انتهت المحاولات ترجع تلقائيًا لآخر محطة، وتقدر تجمع الأدوات اللي كانت بعد المحطة مرة تانية. «البداية» تمسح تقدم الجولة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
  panel.id='gamePanel'
- panel.open=!!s.walkSpeed||!!s.pickups?.length
+ panel.open=!!s.walkSpeed||!!s.pickups?.length||!!s.gameCheckpoint
  el('summary',panel,'اللعب في المشهد')
+ const station=el('input',el('label',panel,'حفظ نقطة عودة عند دخول هذا المشهد'))
+ station.id='gameCheckpoint'
+ station.type='checkbox'
+ station.checked=!!s.gameCheckpoint
+ station.onchange=()=>{
+  if(station.checked)s.gameCheckpoint=true
+  else delete s.gameCheckpoint
+  persist()
+ }
  const speed=el('select',el('label',panel,'تحريك الشخصية الأساسية'))
  speed.id='walkSpeed'
  for(const [key,label] of [[0,'بدون حركة'],[12,'مشي هادئ'],[24,'مشي عادي'],[40,'جري']])speed.add(new Option(label,key))
@@ -8958,7 +9016,15 @@ function gamePanel(p,s){
 }
 /*/author*/
 let bag=new Set(),hasKey=false,claimed=new Set()
-function start(resetTrace=true){puzzleMisses.clear();takenLoot.clear();if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
+function start(resetTrace=true){
+ gameStation=null
+ puzzleMisses.clear()
+ takenLoot.clear()
+ if(resetTrace)rehearsal.length=0
+ bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0
+ markStation()
+ render()
+}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'
@@ -11438,6 +11504,7 @@ function chooseScene(s,choice,solved=false){
   if(keyMode==='give')hasKey=true
   if(keyMode==='drop'||(keyMode==='use'&&success))hasKey=false
   idx=success?to:alt
+  if(success)markStation()
   logChoice(s,choice,success?'نجاح':'الرصيد غير كافٍ',idx,initial)
   render();effect(success)
  }
@@ -11522,7 +11589,7 @@ function saveFile(){if(stage3&&spatial(current()))current().camera=stage3.snapsh
 let resumeEdit=null
 /*author*/
 function openTab(i){tab=i;if(i!==1&&brush){brush="";draw()}edit();panel(true)}
-function previewHere(){resumeEdit={idx,total,hasKey,claimed,bag};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=new Set(resumeEdit.bag);claimed=new Set(resumeEdit.claimed);render()}
+function previewHere(){resumeEdit={idx,total,hasKey,claimed,bag};play(true);idx=resumeEdit.idx;total=resumeEdit.total;hasKey=resumeEdit.hasKey;bag=new Set(resumeEdit.bag);claimed=new Set(resumeEdit.claimed);gameStation=null;markStation();render()}
 function setMode(v){
  document.body.dataset.mode=v;$('mode').value=v
  try{if(!fixed&&!practice)localStorage.setItem('lanternMode',v)}catch{}
@@ -12691,7 +12758,7 @@ function validateProject(x){
  x.scenes.forEach((s,i)=>{
   const fail=label=>{throw new RangeError('راجع '+label+' في المشهد '+(i+1)+'. لم يتم استبدال المشروع.')}
   if(typeof s.name!=='string'||typeof s.text!=='string'||![0,1,2].includes(s.motion)||
-   !flags(s,['hide','roomGuide','returnEnding','circuit']))fail('خصائص المشهد')
+   !flags(s,['hide','roomGuide','returnEnding','circuit','gameCheckpoint']))fail('خصائص المشهد')
   if(s.castScale!=null&&!inRange(s.castScale,70,150))fail('حجم الشخصيات')
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
   if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
