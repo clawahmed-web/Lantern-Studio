@@ -4954,6 +4954,9 @@ function voicesFor(s){
  return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang).sort((a,b)=>Number(b.localService===true)-Number(a.localService===true))
 }
 /*author*/
+const phoneGuide=[
+ ['المكتبة على هاتفك','افتح فانوس في وضع الطيران. ستجد اسم الحكاية وعدد المشاهد ومقدمة المشهد الأول. هذه النسخة ترافق محرّر الكمبيوتر، وكل حكاية ملف مستقل.']
+]
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],
  ['حوار بلغتين','أضف سطرًا بالعربية وآخر بالإنجليزية. حدّد لغة كل جملة بجوار نصها. «لغة الراوي» تتبع إعداد المشهد. عند إنشاء تسجيل جديد من المحرّر المحلي تُحدَّث توقيتات السطور الناطقة وفق الصوت الناتج. الترجمة تبقى للقراءة.'],
@@ -7100,6 +7103,9 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ const phone=el('details',p);phone.id='phoneHelp'
+ el('summary',phone,'فانوس على أندرويد')
+ for(const [label,step] of phoneGuide){el('b',phone,label);el('p',phone,step)}
  reviewPanel(p)
  offlinePanel(p)
  recoveryPanel(p)

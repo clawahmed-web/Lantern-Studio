@@ -1,0 +1,29 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+val readerAssets = layout.buildDirectory.dir("generated/readerAssets")
+val syncStory by tasks.registering(Sync::class) {
+    val story = rootProject.file("../Story.html")
+    from(story)
+    into(readerAssets)
+    doFirst { check(story.isFile) }
+}
+android {
+    namespace = "studio.lantern.reader"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "studio.lantern.reader"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 145
+        versionName = "0.145"
+    }
+    sourceSets.getByName("main").assets.srcDir(readerAssets)
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = "1.8" }
+}
+tasks.named("preBuild").configure { dependsOn(syncStory) }
