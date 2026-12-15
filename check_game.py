@@ -144,6 +144,46 @@ def test_portal():
     print('PASS portals • entry, re-entry, locked route, reward, save, export',flush=True)
 
 
+def test_pickups():
+    with editor() as (p,_):
+        p.evaluate("""()=>{
+            project.scenes=[scene(['A','',0,[['open',2,1]]]),scene(['B','',0,[['back',0,0]]])]
+            render()
+        }""")
+        enable(p)
+        p.click('#lootPanel summary')
+        p.fill('#lootName','بوصلة')
+        p.select_option('#lootIcon','compass')
+        p.click('#addLoot')
+        p.locator('[data-loot-axis="0y"]').fill('88')
+        p.fill('#lootName','بوصلة')
+        p.click('#addLoot')
+        assert p.locator('.loot').count()==1
+        p.fill('.toolName','بوصلة')
+        p.select_option('.toolAction','use')
+        accept_saved(p)
+        assert p.evaluate("current().pickups[0].y===88")
+        def verify(p):
+            pick=p.locator('#actions button').first
+            pick.click()
+            assert p.evaluate('idx===0&&!bag.size')
+            p.keyboard.down('ArrowRight')
+            p.wait_for_function("bag.has('بوصلة')")
+            p.keyboard.up('ArrowRight')
+            assert p.evaluate('bag.size===1&&takenLoot.size===1') and not p.locator('.loot').count()
+            pick.click()
+            assert p.evaluate('idx===1&&total===2&&!bag.size')
+            pick.click()
+            assert p.evaluate('idx===0&&!bag.size') and not p.locator('.loot').count()
+            p.evaluate('start()')
+            assert p.evaluate('!takenLoot.size')
+            p.click('.loot')
+            assert p.evaluate("bag.has('بوصلة')&&bag.size===1")
+        play_both(p,verify)
+    print('PASS loot • walk, collect by click, consume, no duplicate, reset, export',flush=True)
+
+
 if __name__=='__main__':
     test_movement()
     test_portal()
+    test_pickups()

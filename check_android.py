@@ -226,6 +226,18 @@ def run(apk):
         p.wait_for_timeout(1400)
         assert frame.evaluate('idx===1 && total===2')
         p.click('#exit')
+        loot = json.loads(saved)
+        loot['scenes'][0].update(walkSpeed=24,pickups=[dict(name='بوصلة',icon='compass',x=.72,y=.52)])
+        pick('items.json',json.dumps(loot).encode())
+        frame = play()
+        frame.click('.loot')
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.picked?.length===1")
+        restart()
+        frame = play()
+        assert frame.evaluate("bag.has('بوصلة')&&takenLoot.size===1&&!document.querySelector('.loot')")
+        frame.click('#bar button[onclick="start()"]')
+        assert frame.locator('.loot').count()==1
+        p.click('#exit')
         # Restore score, inventory and actual choice identities, including old files.
         quest = json.loads(saved)
         quest['scenes'][0].update(once=[True], keyModes=['give'],

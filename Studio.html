@@ -66,7 +66,11 @@ body.play main{max-width:none;padding:0}
 .gameMode.controls #gamePad{display:none}
 #gamePanel{border:1px solid #396059;border-radius:14px;background:#112c30;padding:12px;margin-bottom:12px}
 #gamePanel summary{color:#a4f4df;cursor:pointer;font-weight:700}
-#gameHelp{margin-top:10px;font-size:14px}
+#gameHelp,#lootPanel{margin-top:12px;font-size:14px}
+#lootPanel>div{padding:10px;border-radius:10px;background:#101f2b;margin-top:10px}
+#sky button.loot{position:absolute;z-index:3;transform:translate(-50%,-50%);border-radius:50%;width:48px;height:48px;min-height:0;padding:0;border:2px solid #ffe7a0;box-shadow:0 2px 12px #ffd88980;background:radial-gradient(#5e4127,#281f26);font-size:23px;line-height:1;touch-action:none}
+body:not(.play) #sky .loot{cursor:move}
+#sky .loot:focus-visible,#sky .loot:hover{outline:3px solid #74f7d9;outline-offset:2px}
 @media (orientation:portrait){
  #gamePad{display:flex;left:50%;transform:translateX(-50%);top:max(76px,calc(50dvh - 27vw - 60px));gap:8px}
 }
@@ -4295,6 +4299,7 @@ function mapGeometry(data,reading){
    scale(actor)
    for(const key of actor.keys??[])scale(key)
   }
+  for(const item of scene.pickups??[])scale(item,['x','y'])
   for(const zone of scene.zones??[])if(zone!=null)scale(zone,['x','y','w','h'])
   for(const layer of scene.layers??[])scale(layer)
  }
@@ -8434,6 +8439,114 @@ function read(i){
 }
 read(0)
 }
+const lootIcons={key:'🔑',compass:'🧭',star:'⭐',gem:'💎',book:'📕'}
+const takenLoot=new Set()
+function validLoot(list){
+ if(list==null)return true
+ return Array.isArray(list)&&list.length<=24&&list.every(item=>
+  typeof item?.name==='string'&&item.name.length<=40&&item.name.trim()===item.name&&!!item.name&&
+  typeof item.icon==='string'&&Object.hasOwn(lootIcons,item.icon)&&inRange(item.x,0,100)&&inRange(item.y,0,100))&&
+  new Set(list.map(item=>item.name)).size===list.length
+}
+function showBag(){
+ $('bag').hidden=!bag.size
+ $('bag').textContent='حقيبة • '+bag.size
+ $('bag').title=[...bag].join('، ')
+}
+function takeLoot(s,item){
+ if(!playing||s!==current()||pendingScene||takenLoot.has(item.name))return
+ takenLoot.add(item.name)
+ bag.add(item.name)
+ showBag()
+ $('sky').querySelector('[data-loot="'+s.pickups.indexOf(item)+'"]')?.remove()
+ $('points').textContent='جمعت '+item.name+' • ✦ '+total
+ ringDecision('click')
+ window.dispatchEvent(new Event('lantern-collected'))
+}
+function touchLoot(s,point){
+ if(!point||!s.pickups)return
+ for(const item of s.pickups){
+  if(Math.hypot((item.x-point.x)*1.875,item.y-point.y)<=6)takeLoot(s,item)
+ }
+}
+function drawLoot(s){
+ for(const [i,item] of (s.pickups||[]).entries()){
+  if(playing&&takenLoot.has(item.name))continue
+  const button=el('button',$('sky'),lootIcons[item.icon])
+  button.className='loot'
+  button.dataset.loot=i
+  button.title=item.name
+  button.setAttribute('aria-label','التقاط '+item.name)
+  button.style.left=item.x+'%'
+  button.style.top=item.y+'%'
+  if(playing){
+   button.onclick=()=>takeLoot(s,item)
+   continue
+  }
+  button.setAttribute('aria-label','اسحب '+item.name)
+  button.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return
+   button.setPointerCapture(e.pointerId)
+  }
+  button.onpointermove=e=>{
+   if(!button.hasPointerCapture(e.pointerId))return
+   const bounds=$('sky').getBoundingClientRect()
+   item.x=Math.round(Math.max(5,Math.min(95,100*(e.clientX-bounds.left)/bounds.width)))
+   item.y=Math.round(Math.max(10,Math.min(90,100*(e.clientY-bounds.top)/bounds.height)))
+   button.style.left=item.x+'%'
+   button.style.top=item.y+'%'
+   for(const axis of ['x','y']){
+    const slider=$('editor').querySelector('[data-loot-axis="'+i+axis+'"]')
+    if(slider)slider.value=item[axis]
+   }
+  }
+  button.onlostpointercapture=()=>persist()
+ }
+}
+/*author*/
+function lootPanel(panel,s){
+ const menu=el('details',panel)
+ menu.id='lootPanel'
+ menu.open=!!s.pickups?.length
+ el('summary',menu,'أدوات يجمعها اللاعب')
+ const name=el('input',el('label',menu,'اسم الأداة في الحقيبة'))
+ name.id='lootName'
+ name.placeholder='بوصلة'
+ name.maxLength=40
+ const icon=el('select',el('label',menu,'العلامة'))
+ icon.id='lootIcon'
+ for(const [key,label] of Object.entries({key:'مفتاح',compass:'بوصلة',gem:'بلّورة',star:'نجمة',book:'كتاب'})){
+  icon.add(new Option(lootIcons[key]+' '+label,key))
+ }
+ const add=el('button',menu,'ضع الأداة في المشهد')
+ add.id='addLoot'
+ const hint=el('small',menu,'الاسم نفسه يشير لأداة واحدة خلال الجولة حتى بعد استخدامها. اسحب الأداة أو اضبط موضعها أدناه.')
+ hint.setAttribute('role','status')
+ add.onclick=()=>{
+  const value=name.value.trim(),items=s.pickups||[]
+  if(items.length>=24){hint.textContent='الحد ٢٤ أداة في المشهد.';return}
+  if(!value||items.some(a=>a.name===value)){
+   hint.textContent='اختَر اسمًا للأداة غير مكرر في المشهد.'
+   name.focus()
+   return
+  }
+  items.push({name:value,icon:icon.value,x:50+(items.length%4)*10,y:70-Math.floor(items.length/4)*9})
+  s.pickups=items
+  persist();render()
+ }
+ for(const [i,item] of (s.pickups||[]).entries()){
+  const row=el('div',menu)
+  el('b',row,lootIcons[item.icon]+' '+item.name)
+  for(const axis of ['x','y']){
+   const slider=el('input',el('label',row,axis==='x'?'من اليسار ٪':'من الأعلى ٪'))
+   Object.assign(slider,{type:'range',min:axis==='x'?5:10,max:axis==='x'?95:90,value:item[axis]})
+   slider.dataset.lootAxis=i+axis
+   slider.oninput=()=>{item[axis]=+slider.value;scheduleSave();draw()}
+  }
+  el('button',row,'حذف '+item.name).onclick=()=>{s.pickups.splice(i,1);persist();render()}
+ }
+}
+/*/author*/
 // One controller per active scene. Coordinates are transient and never written to the project.
 let controller=null
 const gameKeys={ArrowLeft:0,ArrowUp:1,ArrowDown:2,ArrowRight:3,KeyA:0,KeyW:1,KeyS:2,KeyD:3}
@@ -8484,6 +8597,7 @@ function playMovement(s){
   body.y+=y*(space ? .65/1.6 : sky.clientWidth/Math.max(1,sky.clientHeight))
   paint()
   const to=screenPoint()
+  touchLoot(s,to)
   const entered=(s.zones||[]).findIndex(z=>z?.cross&&!insideZone(z,from)&&insideZone(z,to))
   if(entered>=0)chooseScene(s,s.choices[entered])
  }
@@ -8558,12 +8672,13 @@ function playMovement(s){
 /*author*/
 const gameGuide=[
  ['حركة اللاعب','من «القرارات» افتح «اللعب في المشهد». حدّد سرعة الشخصية الأساسية واسحبها لمكان البداية في المحرّر. شغّل المعاينة واستخدم الأسهم أو WASD أو اضغط مطولًا على أزرار الاتجاه. في المسرح تتحرك على الأرض. «البداية» تعيد الجولة و«بدون حركة» تلغي التحكم.'],
- ["بوابة عند العبور", "فعّل سرعة اللعب، أضف قرارًا وحدّد وجهته. أضف له «منطقة تفاعل» واختر «عند دخول اللاعب». اسحبها أمام الباب. أدخل قدم الشخصية في المنطقة لتفعيل القرار بشروطه. لو بدأت داخلها اخرج ثم ادخل. يبقى الضغط على القرار متاحًا."]
+ ["بوابة عند العبور", "فعّل سرعة اللعب، أضف قرارًا وحدّد وجهته. أضف له «منطقة تفاعل» واختر «عند دخول اللاعب». اسحبها أمام الباب. أدخل قدم الشخصية في المنطقة لتفعيل القرار بشروطه. لو بدأت داخلها اخرج ثم ادخل. يبقى الضغط على القرار متاحًا."],
+ ["جمع الأدوات", "افتح «أدوات يجمعها اللاعب» من «اللعب في المشهد». أضف بوصلة واسحبها للممر. اكتب بوصلة في اسم الأداة عند قرار الحارس واختَر «اشتراط واستهلاك». اقترب من البوصلة أو اضغطها ثم جرّب القرار. لا تعود الأداة المستهلكة قبل جولة جديدة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
  panel.id='gamePanel'
- panel.open=!!s.walkSpeed
+ panel.open=!!s.walkSpeed||!!s.pickups?.length
  el('summary',panel,'اللعب في المشهد')
  const speed=el('select',el('label',panel,'تحريك الشخصية الأساسية'))
  speed.id='walkSpeed'
@@ -8581,6 +8696,7 @@ function gamePanel(p,s){
   persist()
   hint()
  }
+ lootPanel(panel,s)
  const help=el('details',panel)
  help.id='gameHelp'
  el('summary',help,'تدريب على اللعب')
@@ -8591,7 +8707,7 @@ function gamePanel(p,s){
 }
 /*/author*/
 let bag=new Set(),hasKey=false,claimed=new Set()
-function start(resetTrace=true){if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
+function start(resetTrace=true){takenLoot.clear();if(resetTrace)rehearsal.length=0;bag=new Set();claimed=new Set();hasKey=false;idx=0;total=0;render()}
 function cleanView(on=!document.body.classList.contains('clean')){
  document.body.classList.toggle('clean',on)
  $('clean').textContent=on?'إظهار الأدوات':'إخفاء'
@@ -8848,7 +8964,7 @@ function draw(){
  $('voiceSettings').hidden=!!project.manualOnly
  cancelAnimationFrame(motionFrame)
 $('director').hidden=true
-$('bag').hidden=!bag.size;$('bag').textContent='حقيبة • '+bag.size
+showBag()
 let s=current();$('title').textContent=project.name+'   /   '+s.name;$('points').textContent=(s.scoreName||'الشرارات')+'  ✦ '+total+(hasKey?' • 🔑':'')
 $('sky').innerHTML=s.bg&&!s.useArt?'':art(s.theme,s.world,s.param)
 if(s.bg&&!s.useArt){let img=el('img',$('sky'));img.id='bg';img.src=s.bg;img.style.objectFit=s.fit===1?'contain':'cover'}
@@ -8871,6 +8987,7 @@ if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مس�
 if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
 showEndings(s)
+drawLoot(s)
 playMovement(s)
 }
 /*author*/
@@ -12311,6 +12428,7 @@ function validateProject(x){
   if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')
+  if(!validLoot(s.pickups))fail('أدوات اللعب')
   if(!allowed(s.walkSpeed,[0,12,24,40]))fail('سرعة اللاعب')
   if(!validDecisions(s,x.scenes.length))fail('القرارات والوجهات')
  })
