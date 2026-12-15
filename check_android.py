@@ -121,6 +121,18 @@ def run(apk):
                 break
             p.wait_for_timeout(100)
         assert frame.evaluate('audio && audio.currentTime>0')
+        p.evaluate('holdReading()')
+        frame.wait_for_selector('#returnToBook[open]')
+        position = frame.evaluate('audio.currentTime')
+        p.wait_for_timeout(350)
+        assert frame.evaluate('audio.paused && audio.currentTime') == position
+        frame.click('#returnToBook button')
+        p.wait_for_timeout(400)
+        assert frame.evaluate('!audio.paused && audio.currentTime') > position
+        frame.click('#timelinePause')
+        p.evaluate('holdReading()')
+        p.wait_for_timeout(100)
+        assert frame.evaluate("audio.paused && !document.querySelector('#returnToBook').open")
         frame.locator('#actions button').first.click()
         assert frame.evaluate("current().sceneId==='owl' && total===1")
         p.click('#exit')
@@ -181,6 +193,18 @@ def run(apk):
              return a.right<=s.right+1 && a.bottom<=s.bottom+1
             }""")
         frame.click('.zone',position={'x':3,'y':3})
+        assert frame.evaluate('idx===1 && total===2')
+        p.click('#exit')
+        timed = json.loads(saved)
+        timed['scenes'][0].update(choiceTime=1,choiceDefault=0)
+        pick('timer.json',json.dumps(timed).encode())
+        frame = play()
+        p.evaluate('holdReading();holdReading()')
+        frame.wait_for_selector('#returnToBook[open]')
+        p.wait_for_timeout(1200)
+        assert frame.evaluate('idx===0 && autoPaused')
+        frame.click('#returnToBook button')
+        p.wait_for_timeout(1400)
         assert frame.evaluate('idx===1 && total===2')
         p.click('#exit')
         # Reader scenarios
