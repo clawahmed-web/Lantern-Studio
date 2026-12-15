@@ -72,6 +72,79 @@ def classroom(p):
     answer(0,6,'قطعتين',2,False)
 
 
+def book(p):
+    picture(p)
+    links=p.locator('#dialog .wordLink')
+    assert links.all_text_contents()==['رُقعةً','المرفأ']
+    # Tap the unmarked word يارا and verify that the page stays put.
+    p.evaluate("""()=>{
+      const node=document.querySelector('#dialog').firstChild
+      const range=document.createRange()
+      const start=node.textContent.indexOf('يارا')
+      range.setStart(node,start)
+      range.setEnd(node,start+4)
+      const rect=range.getBoundingClientRect()
+      document.elementFromPoint(rect.x+2,rect.y+3).click()
+    }""")
+    assert p.evaluate("idx===0&&!$('wordCard')")
+    links.first.click()
+    assert 'قطعة صغيرة' in p.inner_text('#wordCard')
+    p.click('#wordCard button')
+    assert p.evaluate('idx===0&&total===0&&roundTrail.count===0')
+    links.last.press('Enter')
+    assert 'السفن' in p.inner_text('#wordCard')
+    p.locator('#wordCard button').press('Escape')
+    p.wait_for_selector('#wordCard',state='detached')
+    for n,term in [(1,'لشِراع'),(0,'المنارة')]:
+        choose(p,n)
+        picture(p)
+        assert term in links.all_text_contents()
+        links.last.click()
+        p.click('#wordCard button')
+        choose(p)
+        assert p.evaluate('idx===3') and links.all_text_contents()==['رسا']
+        p.evaluate('start()')
+
+
+def test_glossary():
+    with editor() as (p,_):
+        p.evaluate('project=livingBook();idx=0;render();openTab(0)')
+        p.click('#glossaryPanel summary')
+        def add(term,definition):
+            p.fill('#wordTerm',term)
+            p.fill('#wordMeaning',definition)
+            p.click('#wordSave')
+        add('أكثر من كلمة','مرفوض')
+        assert p.evaluate('current().glossary.length')==2
+        add('رُقْعة','تغيير')
+        assert p.evaluate('current().glossary.length')==2
+        add('يارا','<b>بطلة القصة</b>')
+        p.locator('.wordLink').first.click()
+        assert p.inner_text('#wordCard p')=='<b>بطلة القصة</b>' and not p.locator('#wordCard b').count()
+        p.click('#wordCard button')
+        p.get_by_role('button',name='حذف يارا',exact=True).click()
+        assert p.evaluate("""()=>{
+          const bad=structuredClone(project)
+          bad.scenes[0].glossary.push(['رقعة','duplicate'])
+          try{validateProject(bad);return false}catch{return true}
+        }""")
+        saved=download(p,p,'saveFile()')
+        p.evaluate("raw=>{project=readProject(raw);idx=0;render()}",saved.decode())
+        assert p.evaluate("current().glossary.length===2&&current().glossary[0][1]==='تغيير'")
+        p.evaluate("""()=>{
+          current().choices.length=1
+          current().autoSeconds=1
+          play(true)
+        }""")
+        p.locator('.wordLink').first.click()
+        p.wait_for_timeout(1150)
+        assert p.evaluate("idx===0&&$('wordCard').open")
+        assert 'تغيير' in p.inner_text('#wordCard')
+        p.click('#wordCard button')
+        p.wait_for_function('idx===1',timeout=4000)
+    print('PASS glossary • save, update, delete, plain text, validation and timed scenes',flush=True)
+
+
 def download(page,frame,command):
     with page.expect_download() as ready:
         frame.evaluate(command)
@@ -117,7 +190,8 @@ def template(button,name,title,test,apk=None,write=False):
         test(f)
         f.evaluate('play(false)')
         html=download(p,f,'exportStory()')
-        assert b'function museumGame' not in html and b'function classroomGame' not in html
+        for helper in [b'museumGame',b'classroomGame',b'livingBook',b'glossaryPanel']:
+            assert b'function '+helper not in html
         p.click('#exitPractice')
         assert p.evaluate('JSON.stringify(project)')==original
         p.goto('about:blank')
@@ -141,3 +215,5 @@ if __name__=='__main__':
     options=(next((a for a in sys.argv if a.endswith('.apk')),None),'--write' in sys.argv)
     template('museum','Museum','متحف الضوء',museum,*options)
     template('class','Classroom','فصل الكسور',classroom,*options)
+    test_glossary()
+    template('book','Book','رسالة من البحر',book,*options)

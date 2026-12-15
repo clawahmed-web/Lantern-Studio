@@ -137,6 +137,10 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
 .branchLine button{color:#75e4d2;text-align:start}
 .branchLine button[data-path="بديل"]{color:#ffd18a}
+#dialog .wordLink{display:inline;font:inherit;color:#ffda88;border:0;background:transparent;text-decoration:underline dotted;text-underline-offset:.25em;min-height:0;padding:0 2px;overflow-wrap:anywhere}
+#wordCard{max-width:min(90vw,28rem);max-height:80dvh;border:1px solid #a88055;border-radius:18px;padding:22px;background:#19182b;color:#fff;overflow-wrap:anywhere}
+#wordCard::backdrop{background:#0e0d1b99}
+#wordCard h3{color:#ffda88;margin:0}
 #dialog{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 #actions button{unicode-bidi:plaintext}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
 #timelineSeek{flex:1;width:80px;padding:0;accent-color:#ffd18a}
@@ -4672,7 +4676,7 @@ function syncCaption(s,seconds){
  const timed=(s.lines||[]).filter(l=>l.text.trim()&&Number.isFinite(l.at)&&l.at>=0)
  if(!timed.length)return
  const line=timed.filter(l=>l.at<=seconds).sort((a,b)=>b.at-a.at)[0]
- $('dialog').textContent=line?caption(s,line):''
+ writeDialogue(s,line?caption(s,line):'')
 }
 let clipTimer
 let music=null, speakingNow=false, soundSession=0
@@ -4787,8 +4791,65 @@ function stop(){
  speakingNow=false
  clearTimeout(clipTimer)
  if(audio){audio.ontimeupdate=null;audio.onplaying=null;audio.onended=null;audio.pause()}
- if(current())$('dialog').textContent=dialogueText(current())
+ if(current())writeDialogue(current())
 speechEngine()?.cancel()}
+function wordKey(word){
+ return word.normalize('NFC').replace(/[\u0640\u064b-\u0652\u0670]/gu,'').toLowerCase()
+}
+function validGlossary(list){
+ if(list==null)return true
+ if(!Array.isArray(list)||list.length>40)return false
+ const words=new Set()
+ for(const pair of list){
+  if(!Array.isArray(pair)||pair.length!==2)return false
+  const [term,meaning]=pair
+  if(typeof term!=='string'||term.length>50||!/^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*$/u.test(term)||
+   typeof meaning!=='string'||!meaning.trim()||meaning.length>400)return false
+  const key=wordKey(term)
+  if(!key||words.has(key))return false
+  words.add(key)
+ }
+ return true
+}
+function lookUpWord(term,meaning){
+ // Native close events are asynchronous. Allow an immediate second lookup.
+ const old=$('wordCard')
+ if(old?.open)return
+ old?.remove()
+ const stamp=renderId,box=el('dialog',document.body)
+ box.id='wordCard'
+ box.setAttribute('aria-labelledby','wordTitle')
+ el('h3',box,term).id='wordTitle'
+ el('p',box,meaning)
+ el('button',box,'العودة للقراءة').onclick=()=>box.close()
+ clearTimeout(autoTimer)
+ box.onclose=()=>{
+  box.remove()
+  if(playing&&stamp===renderId)scheduleScene()
+ }
+ box.showModal()
+}
+function writeDialogue(s,text=dialogueText(s)){
+ const node=$('dialog')
+ if(!s.glossary?.length){node.textContent=text;return}
+ const glossary=new Map(s.glossary.map(([term,meaning])=>[wordKey(term),meaning]))
+ const body=document.createDocumentFragment()
+ let start=0
+ for(const match of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)){
+  const word=match[0],meaning=glossary.get(wordKey(word))
+  if(!meaning)continue
+  body.append(text.slice(start,match.index))
+  const tag=el('button',body,word)
+  tag.className='wordLink'
+  tag.setAttribute('aria-haspopup','dialog')
+  tag.setAttribute('aria-label','معنى '+word)
+  tag.onclick=()=>lookUpWord(word,meaning)
+  start=match.index+word.length
+ }
+ body.append(text.slice(start))
+ node.replaceChildren(body)
+}
+
 function dialogueText(s){
  const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
@@ -4965,7 +5026,7 @@ function monitor(){
 track.ontimeupdate=monitor
 track.volume=(prefs.voiceVolume??100)/100
 track.onplaying=()=>{musicLevel(true);monitor()}
-track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;writeDialogue(sceneNow)}
 linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
@@ -4991,8 +5052,8 @@ function read(i){
  const {line,lang,voice}=queue[i]
  const text=line.lang?line.text.trim():[line.speaker.trim(),line.text.trim()].filter(Boolean).join(' — ')
  const u=utterance(text,voice,prefs)
- u.onstart=()=>{if(session===soundSession){musicLevel(true);$('dialog').textContent=caption(s,line)}}
- function done(){musicLevel(false);$('dialog').textContent=dialogueText(s)}
+ u.onstart=()=>{if(session===soundSession){musicLevel(true);writeDialogue(s,caption(s,line))}}
+ function done(){musicLevel(false);writeDialogue(s)}
  u.onend=()=>{
   if(session!==soundSession||s!==current())return
   if(i+1<queue.length)read(i+1)
@@ -5799,7 +5860,7 @@ h.onclick=()=>tapHero(s)
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
 h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
 showCast(s);layerView(s,1);showZones(s);showTimeline(s);if(playing&&!hasTimeline(s))runTrack(s);h.onlostpointercapture=()=>{drag=false;persist();inspector()}
-$('dialog').textContent=dialogueText(s)
+writeDialogue(s)
 if(hasTimeline(s)&&!linkedAudio)poseAt(s,s.clipFrom??0,s.clipFrom??0)
 $('actions').replaceChildren()
 for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة').onclick=()=>chooseScene(s,choice)
@@ -6033,8 +6094,9 @@ function scheduleScene(){
  const pause=$('pauseFlow')
  pause.hidden=!enabled
  pause.textContent=autoPaused?'استئناف':'إيقاف مؤقت'
- if(!enabled||autoPaused)return
+ if(!enabled||autoPaused||$('wordCard'))return
  const arm=()=>{
+  if($('wordCard'))return
   if(stamp!==renderId||autoPaused||!playing)return
   clearTimeout(autoTimer)
   const end=performance.now()+1000*(timed?s.choiceTime:s.autoSeconds)
@@ -6194,7 +6256,7 @@ function chooseScene(s,choice,solved=false){
   effect(false)
   logChoice(s,choice,reason,idx,total)
   if(!playing&&tab===4)edit()
-  $('dialog').textContent=dialogueText(s)+' • '+reason
+  writeDialogue(s,dialogueText(s)+' • '+reason)
   return
  }
  const task=s.puzzles?.[decisionIndex]
@@ -6232,6 +6294,7 @@ function chooseScene(s,choice,solved=false){
  transition.finished.finally(()=>{if(pendingScene===transition)pendingScene=null})
 }
 function render(){
+ $('wordCard')?.close()
  renderId++;stop();draw();scheduleScene()
  if(!playing){
   edit();strip();beginHistory()
@@ -6651,6 +6714,7 @@ function validateProject(x){
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
   if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
+  if(!validGlossary(s.glossary))fail('معاني الكلمات')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')
   if(!validLoot(s.pickups))fail('أدوات اللعب')
   if(!allowed(s.walkSpeed,[0,12,24,40]))fail('سرعة اللاعب')
