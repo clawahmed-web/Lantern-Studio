@@ -34,6 +34,32 @@ def check_gate(page, host):
     for valid in ('192.168.77.5','172.16.0.1','172.31.254.1','10.1.2.3'):
         page.fill('#pairIP',valid)
         assert page.evaluate('localPair.address')==valid
+    if host:
+        page.click('#pairMake')
+        token = page.input_value('#pairCode')
+        assert page.evaluate("text=>LanternPair.parse(text).ip==='10.1.2.3'",token)
+        page.click('#pairMake')
+        assert page.input_value('#pairCode')!=token
+        page.click('#pairCancel')
+        assert page.evaluate("!localPair.currentInvite()")
+        page.click('#pairMake')
+        page.fill('#pairIP','10.1.2.4')
+        assert not page.locator('#pairCode').count()
+        page.click('#pairMake')
+    else:
+        for code in ('not a code',page.evaluate("LanternPair.invite('10.2.3.4')")):
+            page.fill('#pairPaste',code)
+            page.click('#pairRead')
+            assert page.evaluate('!localPair.currentInvite()')
+        page.fill('#pairIP','')
+        page.fill('#pairPaste',page.evaluate("LanternPair.invite('10.1.2.3')"))
+        page.click('#pairRead')
+        assert page.input_value('#pairIP')=='10.1.2.3'
+    assert page.evaluate("!!localPair.currentInvite()")
+    page.evaluate("window.originalNow=Date.now;Date.now=()=>originalNow()+121000;void 0")
+    page.wait_for_selector('#pairTime',state='detached')
+    assert page.evaluate('!localPair.currentInvite()')
+    page.evaluate("Date.now=originalNow;void 0")
     # Further checks with an enabled session.
     page.click('#pairClose')
     assert page.evaluate('!localPair.panel && !localPair.session')
