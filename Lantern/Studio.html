@@ -8460,9 +8460,74 @@ const symbol=qrcode(0,'M'); symbol.addData(text); symbol.make(); return symbol
 }
 // END LOCAL PAIR
 const localPair = new LanternPair('host')
+const appReserved=new Set('abstract actual as assert boolean break byte case catch char class const continue default do double else enum extends false final finally float for fun goto if implements import in instanceof int interface is long native new null object package private protected public return short static strictfp super switch synchronized this throw throws transient true try typealias typeof val var void volatile when while'.split(' '))
+function applicationIdIssue(value){
+ if(typeof value!=='string'||!value)return 'اكتب معرّفًا ثابتًا لهذا التطبيق.'
+ if(value.length>223)return 'حدّ المعرّف 223 حرفًا.'
+ if(value==='studio.lantern.reader')return 'المعرّف محجوز لقارئ فانوس.'
+ const parts=value.split('.')
+ if(parts.length<2)return 'استخدم جزأين على الأقل بينهما نقطة.'
+ for(const [i,part] of parts.entries()){
+  const prefix='الجزء رقم '+(i+1)+' '
+  if(!part)return prefix+'فارغ. راجع النقاط.'
+  if(appReserved.has(part))return prefix+'كلمة محجوزة.'
+  if(!/^[a-z][a-z0-9_]*$/.test(part))return prefix+'يبدأ بحرف إنجليزي صغير ويقبل حروفًا صغيرة وأرقامًا وشرطة سفلية فقط.'
+ }
+ return ''
+}
+function validAppSettings(data){
+ return data&&typeof data==='object'&&!Array.isArray(data)&&
+  Object.keys(data).every(k=>k==='applicationId')&&!applicationIdIssue(data.applicationId)
+}
+function appRecipe(settings){
+ return {format:'LanternAndroid/1',...settings}
+}
+function appMakerPanel(parent){
+ const panel=el('details',parent);panel.id='appMaker'
+ el('summary',panel,'تطبيق مستقل للقصة')
+ el('p',panel,'اختَر معرّفًا فريدًا لكل تطبيق واحتفظ به في كل تحديث.')
+ const id=el('input',el('label',panel,'معرّف التطبيق'))
+ id.id='appId';id.dir='ltr';id.placeholder='org.example.story'
+ id.autocapitalize='none';id.spellcheck=false;id.autocomplete='off'
+ id.setAttribute('aria-describedby','appMessage')
+ const message=el('p',panel);message.id='appMessage';message.setAttribute('role','status')
+ const apply=el('button',panel,'حفظ الإعدادات');apply.id='appApply'
+ const revert=el('button',panel,'إلغاء التعديل');revert.id='appRevert'
+ const save=el('button',panel,'تنزيل إعدادات التطبيق');save.id='appSave'
+ el('small',panel,'احفظ مشروعك أيضًا. استخدم ملف LanternApp.json في أمر تجهيز القالب على الكمبيوتر.')
+ const settings=()=>({applicationId:id.value})
+ function refresh(){
+  const error=applicationIdIssue(id.value)
+  const changed=id.value!==(project.androidExport?.applicationId||'')
+  id.setAttribute('aria-invalid',String(!!error))
+  apply.disabled=!!error||!changed
+  revert.disabled=!changed
+  save.disabled=!!error||changed
+  message.textContent=error||(changed?'المعرّف صالح. احفظ الإعدادات لتطبيقه.':'الإعدادات محفوظة في المشروع.')
+ }
+ revert.onclick=()=>{
+  id.value=project.androidExport?.applicationId||''
+  refresh()
+ }
+ apply.onclick=()=>{
+  const next=settings()
+  if(!validAppSettings(next))return
+  if(project.androidExport&&project.androidExport.applicationId!==next.applicationId&&
+    !confirm('تغيير المعرّف يجعل القصة تطبيقًا جديدًا على الهاتف. هل تريد تغييره؟'))return
+  project.androidExport=next
+  persist();refresh()
+ }
+ id.oninput=refresh
+ save.onclick=()=>{
+  if(save.disabled||!validAppSettings(project.androidExport))return
+  download('LanternApp.json',JSON.stringify(appRecipe(project.androidExport)),'application/json')
+ }
+ revert.onclick()
+}
 const androidBuildGuide=[
  ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.'],
- ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.']
+ ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.'],
+ ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)
@@ -11897,7 +11962,7 @@ if(tab===4){
   pairButton.setAttribute('aria-haspopup','dialog')
   pairButton.onclick=()=>localPair.open()
  }
- if(!practice)buildToolsPanel(p)
+ if(!practice){appMakerPanel(p);buildToolsPanel(p)}
  const phone=el('details',p);phone.id='phoneHelp'
  el('summary',phone,'فانوس على أندرويد')
  for(const [label,step] of phoneGuide){el('b',phone,label);el('p',phone,step)}
@@ -13758,7 +13823,7 @@ function audienceSource(html){
 function exportStory(){
  const report=auditStory(project.scenes)
  if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- const data=encodeProject({...project,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
+ const data=encodeProject({...project,androidExport:undefined,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
  for(const s of data.scenes)for(const item of [s,...s.cast??[]]){delete item.cutSource;if(!item.rigging?.show)delete item.rigging}
  download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
 }
@@ -13827,6 +13892,7 @@ function validateProject(x){
  if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly','gameResults']))throw Error()
 /*author*/
  for(const s of x.scenes)for(const item of [s,...s.cast??[]])if(item.cutSource!=null&&!mediaValue(item.cutSource,'image'))throw new RangeError('راجع أصل الصورة المفرغة.')
+ if(x.androidExport!=null&&!validAppSettings(x.androidExport))throw new RangeError('راجع إعدادات تطبيق أندرويد.')
  if(!validBoard(x.scriptBoard))throw new RangeError('راجع اختيارات مسودات السيناريو.')
  if(x.scriptDraft!=null&&(typeof x.scriptDraft!=='string'||x.scriptDraft.length>200000))throw new RangeError('راجع نص السيناريو.')
  if(x.brief!=null&&(
