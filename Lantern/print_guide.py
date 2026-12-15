@@ -120,7 +120,7 @@ def build(course,guide):
     احتفظ بملف <bdi dir="ltr">JSON</bdi> لمواصلة التعديل، واستخدم «تصدير القصة <bdi dir="ltr">HTML</bdi>» من قسم التسليم لإعداد نسخة العرض.</div>'''))
     for k in range(0,len(guide),4):
         notes=''.join(f'<div class="start"><strong>{num(i+1)} ‏ {txt(label)}</strong><p>{txt(step)}</p></div>' for i,(label,step) in enumerate(guide[k:k+4],k))
-        pages.append(page(15+k//4,f'<hgroup><h2>{"من النص إلى العرض" if k<8 else "الصورة والحركة" if k<12 else "الحركة والصوت"}</h2><p>ملحق تطبيقي • جرّب في نسخة تدريب من مشروعك.</p></hgroup>{notes}',cls='cover'))
+        pages.append(page(15+k//4,f'<hgroup><h2>{"من النص إلى العرض" if k<8 else "الصورة والحركة" if k<12 else "الحركة والصوت" if k<20 else "فانوس على أندرويد"}</h2><p>ملحق تطبيقي • جرّب في نسخة تدريب من مشروعك.</p></hgroup>{notes}',cls='cover'))
     return '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فانوس • دليل المبدع</title><style>'+css+'</style><body>'+''.join(pages)+'</body></html>'
 
 def generate(p,course,guide):
@@ -154,5 +154,5 @@ if __name__=='__main__':
         p=b.new_page()
         p.set_content(Path('Studio.html').read_text(encoding='utf-8'))
         data=p.evaluate('course.map(({section,title,steps,goal,tip})=>({section,title,steps,goal,tip}))')
-        generate(p,data,p.evaluate("[...scriptGuide,...cutHelp,...poseGuide,...speechGuide]"))
+        generate(p,data,p.evaluate("[...scriptGuide,...cutHelp,...poseGuide,...speechGuide,...phoneGuide]"))
         b.close()

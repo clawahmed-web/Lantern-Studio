@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+body{margin:0;background:#0b1524;color:#f6f3e9;font:16px/1.7 system-ui,sans-serif}
+main{margin:auto;width:min(100%,540px);padding:0 20px 32px}
+header,summary{display:flex;align-items:center;justify-content:space-between}
+header{padding:22px 0}header b{font-size:1.5rem}header b span,small,summary{color:#ffce83}
+.offline{font-size:.85rem;color:#99e4d2}.offline:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin-inline-end:7px}
+section{background:#132339;border:1px solid #314059;overflow:hidden;border-radius:22px}
+svg{display:block;width:100%}
+article{padding:20px 22px 12px;overflow-wrap:anywhere}
+h1{font-size:1.65rem;line-height:1.45;margin:4px 0}
+#count{color:#9dc2dc;font-size:.9rem}
+#intro{color:#d3dce9;margin:12px 0;white-space:pre-wrap}
+#status{color:#fbc88a;margin:12px 0;overflow-wrap:anywhere}
+details{margin-top:19px;border-top:1px solid #314059}
+summary{padding:14px 0;cursor:pointer}
+summary:after{content:"+";font-size:1.25rem}details[open] summary:after{content:"−"}
+#guide p{margin:4px 0 18px;color:#c4d7ec}
