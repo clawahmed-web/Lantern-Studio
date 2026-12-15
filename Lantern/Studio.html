@@ -5124,6 +5124,155 @@ function openNarrator(again=speak){
 }
 /*author*/
 // BEGIN LOCAL PAIR
+// The host talks only to its own loopback editor. The reader uses a private native port.
+class LanternLink {
+ static pending = new Map()
+ static next = 0
+ static token() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
+ }
+ static async desktop(request) {
+  const response=await fetch('/pair/session',{method:'POST',mode:'same-origin',credentials:'omit',
+   redirect:'error',keepalive:request.action==='close',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-Lantern-Pair':'session'},body:JSON.stringify(request)})
+  if(!response.ok)throw Error()
+  return response.json()
+ }
+ static mobile(ip,pin,request) {
+  if(!this.port)return Promise.resolve({error:'unsupported'})
+  return new Promise((resolve,reject)=>{
+   const id=++this.next
+   const timer=setTimeout(()=>{this.pending.delete(id);reject(Error())},9000)
+   this.pending.set(id,result=>{clearTimeout(timer);resolve(result)})
+   this.port.postMessage(JSON.stringify({id,ip,pin,request}))
+  })
+ }
+ static async start(ui) {
+  const session=ui.session
+  const ip=ui.address
+  if(!session||!ip||ui.starting)return
+  ui.clearInvite()
+  const token=this.token()
+  ui.starting=token
+  ui.node('pairNotice').textContent='جارٍ تجهيز دعوة على العنوان المختار…'
+  try {
+   const result=await this.desktop({action:'start',token,ip})
+   if(session.signal.aborted||ui.address!==ip||ui.starting!==token){
+    if(result.invitation)this.desktop({action:'close',token}).catch(()=>{})
+    return
+   }
+   if(result.error==='dependency'){
+    ui.node('pairNotice').textContent='ثبّت مكتبة cryptography مع بايثون على الكمبيوتر ثم أعد المحاولة.'
+    return
+   }
+   if(!result.invitation||!ui.accept(result.invitation))throw Error()
+   const link=ui.link=new LanternLink(ui,token)
+   link.poll()
+  } catch {
+   if(!session.signal.aborted)ui.node('pairNotice').textContent='تعذّر فتح الدعوة. راجع عنوان الكمبيوتر وتأكد أن مفيش جلسة أخرى مفتوحة.'
+  } finally {
+   if(ui.starting===token)ui.starting=null
+  }
+ }
+ constructor(ui,token) {
+  this.ui=ui
+  this.token=token
+  this.invite=ui.currentInvite()
+  this.version=0
+  this.state='waiting'
+  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+   const node=ui.node(id)
+   if(node)node.disabled=true
+  }
+ }
+ request(action,extra={}) {
+  const request={action,token:this.token,...extra}
+  return this.ui.host?LanternLink.desktop(request):LanternLink.mobile(this.invite.ip,this.invite.pin,request)
+ }
+ close() {
+  if(this.closed)return
+  this.closed=true
+  clearTimeout(this.timer)
+  this.request('close').catch(()=>{})
+  const ui=this.ui
+  if(ui.panel){
+   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+    const node=ui.node(id)
+    if(node)node.disabled=false
+   }
+   ui.node('pairState').textContent='وضع الربط مفعّل • لا يوجد اتصال بعد'
+  }
+ }
+ async poll(action='status',payload={}) {
+  if(this.closed)return
+  clearTimeout(this.timer)
+  const turn=++this.version
+  let result
+  try {result=await this.request(action,payload)}
+  catch {result={error:'network'}}
+  if(this.closed||turn!==this.version)return
+  const ui=this.ui
+  if(result.error||result.state==='closed'){
+   const message={unsupported:'افتح الدعوة في تطبيق فانوس المحدّث على أندرويد.',
+    identity:'تعذّر التحقق من هوية الكمبيوتر. أُوقف الاتصال.',
+    network:'تعذّر الوصول للكمبيوتر. راجع الشبكة وافتح دعوة جديدة.'}
+   ui.clearInvite(message[result.error]||'انتهت الجلسة أو رُفض الطلب. أنشئ دعوة جديدة.')
+   return
+  }
+  if(result.state==='compare')this.compare(result)
+  if(result.state==='paired'&&this.state!=='paired')this.ready(result)
+  this.timer=setTimeout(()=>this.poll(),1200)
+ }
+ compare(result) {
+  const ui=this.ui
+  if(this.state!=='compare'){
+   this.state='compare'
+   const card=ui.node('pairCard')
+   const countdown=ui.node('pairTime')
+   card.replaceChildren(countdown)
+   const digits=document.createElement('b')
+   digits.id='pairDigits'
+   digits.dir='ltr'
+   digits.textContent=result.code
+   card.append(digits)
+   this.button(card,'pairApprove','الرمز متطابق',()=>{
+    ui.node('pairApprove').disabled=true
+    this.poll('confirm',{code:result.code})
+   })
+   this.button(card,'pairReject','مختلف • إلغاء',()=>ui.clearInvite('تم رفض الاقتران.'))
+   card.scrollIntoView({block:'nearest'})
+  }
+  ui.node('pairState').textContent='بانتظار تأكيد الطرفين'
+  ui.node('pairNotice').textContent=result.approved?'تم تأكيدك. انتظر موافقة الجهاز الآخر.':'قارن الأرقام الستة على الجهازين. لو مختلفة، اضغط إلغاء.'
+  ui.node('pairApprove').disabled=result.approved
+ }
+ button(card,id,label,handler) {
+  const b=document.createElement('button')
+  b.type='button';b.id=id;b.textContent=label;b.onclick=handler;card.append(b)
+  return b
+ }
+ ready(result) {
+  const ui=this.ui
+  this.state='paired'
+  clearInterval(ui.countdown)
+  ui.node('pairState').textContent='تم تأكيد الجهازين'
+  ui.node('pairNotice').textContent='تم الاقتران. لم يُنقل مشروع أو ملف.'
+  const card=ui.node('pairCard')
+  card.replaceChildren()
+  this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
+ }
+}
+
+window.addEventListener('message',event=>{
+ if(event.source||event.data!=='lantern-link'||event.ports.length!==1)return
+ LanternLink.port?.close()
+ LanternLink.port=event.ports[0]
+ LanternLink.port.onmessage=event=>{
+  const {id,result}=JSON.parse(event.data)
+  const callback=LanternLink.pending.get(id)
+  if(callback){LanternLink.pending.delete(id);callback(result)}
+ }
+})
 // The phone and editor use the same local, temporary pairing panel.
 // Only the fixed markup is HTML. Never insert an invitation or an address into HTML.
 class LanternPair {
@@ -5266,7 +5415,12 @@ class LanternPair {
   return 'F1:' + ip + ':' + (Math.floor(Date.now()/1000)+120) + ':' + id
  }
  static parse(text) {
-  if (typeof text !== 'string' || text.length > 100) return null
+  if (typeof text !== 'string' || text.length > 150) return null
+  const live = /^F2:([0-9.]{7,15}):([0-9]{10}):([a-f0-9]{32}):([a-f0-9]{64})$/.exec(text.trim())
+  if (live) {
+   const base = this.parse('F1:'+live.slice(1,4).join(':'))
+   return base ? {...base,pin:live[4],text:live[0]} : null
+  }
   const match = /^F1:([0-9.]{7,15}):([0-9]{10}):([a-f0-9]{32})$/.exec(text.trim())
   if (!match || !this.privateIP(match[1])) return null
   const expires = Number(match[2])*1000
@@ -5383,6 +5537,9 @@ class LanternPair {
   return invitation
  }
  clearInvite(message = '') {
+  this.starting=null
+  this.link?.close()
+  this.link=null
   clearInterval(this.countdown)
   this.invitation = null
   this.node('pairCard')?.replaceChildren()
@@ -5392,14 +5549,17 @@ class LanternPair {
  invitationControls(tools, signal) {
   const controls = document.createElement('div')
   controls.innerHTML = (this.host ? '<button type="button" id="pairMake">إنشاء دعوة لدقيقتين</button>' :
-   '<label for="pairPaste">دعوة الكمبيوتر</label><textarea id="pairPaste" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" dir="ltr" rows="3" placeholder="F1:…"></textarea>' +
+   '<label for="pairPaste">دعوة الكمبيوتر</label><textarea id="pairPaste" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="150" dir="ltr" rows="3" placeholder="F1:…"></textarea>' +
    '<button type="button" id="pairRead">مراجعة الدعوة</button>') +
    '<p id="pairNotice" role="status"></p><div id="pairCard"></div>'
   tools.append(controls)
   if (this.host) {
    const make = this.node('pairMake')
    make.disabled = !this.address
+   const live = !!this.node('pairRefresh')
+   if(live)make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
    make.onclick = () => {
+    if(live)return LanternLink.start(this)
     if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))
    }
   } else {
@@ -5472,6 +5632,19 @@ class LanternPair {
    }
    card.append(copy)
   }
+  if (!this.host && item.pin) {
+   const connect = document.createElement('button')
+   connect.id='pairConnect'
+   connect.textContent='طلب الاقتران مع '+item.ip
+   connect.onclick=()=>{
+    if(this.currentInvite()!==item||this.link)return
+    connect.disabled=true
+    const link=this.link=new LanternLink(this,LanternLink.token())
+    link.poll('join',{invite:item.id})
+   }
+   card.append(connect)
+  }
+  if(!item.pin)status.textContent='دعوة تدريبية فقط. للاتصال افتح المحرّر من pair_studio.py على الكمبيوتر.'
   const cancel = document.createElement('button')
   cancel.type = 'button'
   cancel.id = 'pairCancel'
@@ -5515,6 +5688,9 @@ LanternPair.css = [
  '#pairPanel #pairVideo{display:block;width:100%;max-height:38dvh;object-fit:contain;background:#060c15;border-radius:12px;margin:8px 0}',
  '#pairPanel #pairScan{background:#10423e;color:#b7f6e1;border-color:#42877e}',
  '#pairPanel #pairQR{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}',
+ '#pairPanel #pairDigits{display:block;text-align:center;color:#ffda96;font:700 2rem monospace;letter-spacing:.15em;margin:12px auto 20px}',
+ '#pairPanel #pairApprove{background:#13473e;color:#aff8e1}',
+ '#pairPanel #pairReject{color:#ffbea9}',
  '#pairPanel #pairTime{text-align:center;color:#ffda96;font-variant-numeric:tabular-nums;margin-bottom:8px}',
  '#pairPanel #pairCard button{margin-bottom:8px}',
  '#pairPanel textarea{resize:vertical;font:15px/1.5 monospace;overflow-wrap:anywhere}',
@@ -7871,7 +8047,8 @@ const phoneGuide=[
  ["دعوة مدتها دقيقتان", "على الكمبيوتر حدّد العنوان ثم اضغط «إنشاء دعوة لدقيقتين». انسخ النص إلى «دعوة الكمبيوتر» في الهاتف واضغط «مراجعة الدعوة». راجع العنوان ولا تشارك النص مع أي شخص. تغيير العنوان أو إلغاء الدعوة يبطلها عند المضيف. مراجعة الصيغة وحدها لا تمنح صلاحية."],
  ["رمز الدعوة", "مع إنشاء الدعوة يظهر رمز QR على الكمبيوتر. قرّب الهاتف حتى تظهر الحواف البيضاء كاملة. الرمز يحمل العنوان ووقت الانتهاء ومعرّفًا عشوائيًا. لا يعرض اسم مشروعك أو أي محتوى. عند الإلغاء يختفي الرمز."],
  ["مسح الدعوة على الهاتف", "اضغط «مسح رمز QR بالكاميرا» ثم وافق على الكاميرا لو حابب. قرّبها من الدعوة الظاهرة على الكمبيوتر. هتتقفل الكاميرا بعد القراءة. لو رفضت الإذن أو الكاميرا مش موجودة، الصق نص الدعوة في الحقل واضغط «مراجعة الدعوة»."],
- ["غيّر صوت الحكاية", "اضغط «الصوت واللهجة» بجوار «استمع». اختَر صوت الجهاز بدل التسجيل، ثم اللغة واللهجة واسم الصوت. جرّب «اسمع عيّنة»، واضبط السرعة والطبقة والمستوى. اللهجات تعتمد على الأصوات المثبّتة، واختيار اللغة يغيّر النطق فقط. في المحرّر تقدر تطبّق الإعدادات على كل المشاهد."]
+ ["غيّر صوت الحكاية", "اضغط «الصوت واللهجة» بجوار «استمع». اختَر صوت الجهاز بدل التسجيل، ثم اللغة واللهجة واسم الصوت. جرّب «اسمع عيّنة»، واضبط السرعة والطبقة والمستوى. اللهجات تعتمد على الأصوات المثبّتة، واختيار اللغة يغيّر النطق فقط. في المحرّر تقدر تطبّق الإعدادات على كل المشاهد."],
+ ["تأكيد الجهازين", "على الكمبيوتر ثبّت مكتبة cryptography ببايثون وشغّل pair_studio.py وافتح رابط المحرّر المحلي. في «ربط الأجهزة» اختر عنوان الشبكة وافتح دعوة. على الهاتف امسح الرمز واضغط اتصال. قارن الأرقام الستة على الشاشتين ووافق عليهما خلال دقيقتين. لو مختلفة اضغط إلغاء. الدعوة لجهاز واحد فقط."]
 ]
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],

@@ -140,7 +140,12 @@ class LanternPair {
   return 'F1:' + ip + ':' + (Math.floor(Date.now()/1000)+120) + ':' + id
  }
  static parse(text) {
-  if (typeof text !== 'string' || text.length > 100) return null
+  if (typeof text !== 'string' || text.length > 150) return null
+  const live = /^F2:([0-9.]{7,15}):([0-9]{10}):([a-f0-9]{32}):([a-f0-9]{64})$/.exec(text.trim())
+  if (live) {
+   const base = this.parse('F1:'+live.slice(1,4).join(':'))
+   return base ? {...base,pin:live[4],text:live[0]} : null
+  }
   const match = /^F1:([0-9.]{7,15}):([0-9]{10}):([a-f0-9]{32})$/.exec(text.trim())
   if (!match || !this.privateIP(match[1])) return null
   const expires = Number(match[2])*1000
@@ -257,6 +262,9 @@ class LanternPair {
   return invitation
  }
  clearInvite(message = '') {
+  this.starting=null
+  this.link?.close()
+  this.link=null
   clearInterval(this.countdown)
   this.invitation = null
   this.node('pairCard')?.replaceChildren()
@@ -266,14 +274,17 @@ class LanternPair {
  invitationControls(tools, signal) {
   const controls = document.createElement('div')
   controls.innerHTML = (this.host ? '<button type="button" id="pairMake">إنشاء دعوة لدقيقتين</button>' :
-   '<label for="pairPaste">دعوة الكمبيوتر</label><textarea id="pairPaste" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" dir="ltr" rows="3" placeholder="F1:…"></textarea>' +
+   '<label for="pairPaste">دعوة الكمبيوتر</label><textarea id="pairPaste" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="150" dir="ltr" rows="3" placeholder="F1:…"></textarea>' +
    '<button type="button" id="pairRead">مراجعة الدعوة</button>') +
    '<p id="pairNotice" role="status"></p><div id="pairCard"></div>'
   tools.append(controls)
   if (this.host) {
    const make = this.node('pairMake')
    make.disabled = !this.address
+   const live = !!this.node('pairRefresh')
+   if(live)make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
    make.onclick = () => {
+    if(live)return LanternLink.start(this)
     if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))
    }
   } else {
@@ -346,6 +357,19 @@ class LanternPair {
    }
    card.append(copy)
   }
+  if (!this.host && item.pin) {
+   const connect = document.createElement('button')
+   connect.id='pairConnect'
+   connect.textContent='طلب الاقتران مع '+item.ip
+   connect.onclick=()=>{
+    if(this.currentInvite()!==item||this.link)return
+    connect.disabled=true
+    const link=this.link=new LanternLink(this,LanternLink.token())
+    link.poll('join',{invite:item.id})
+   }
+   card.append(connect)
+  }
+  if(!item.pin)status.textContent='دعوة تدريبية فقط. للاتصال افتح المحرّر من pair_studio.py على الكمبيوتر.'
   const cancel = document.createElement('button')
   cancel.type = 'button'
   cancel.id = 'pairCancel'
@@ -389,6 +413,9 @@ LanternPair.css = [
  '#pairPanel #pairVideo{display:block;width:100%;max-height:38dvh;object-fit:contain;background:#060c15;border-radius:12px;margin:8px 0}',
  '#pairPanel #pairScan{background:#10423e;color:#b7f6e1;border-color:#42877e}',
  '#pairPanel #pairQR{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}',
+ '#pairPanel #pairDigits{display:block;text-align:center;color:#ffda96;font:700 2rem monospace;letter-spacing:.15em;margin:12px auto 20px}',
+ '#pairPanel #pairApprove{background:#13473e;color:#aff8e1}',
+ '#pairPanel #pairReject{color:#ffbea9}',
  '#pairPanel #pairTime{text-align:center;color:#ffda96;font-variant-numeric:tabular-nums;margin-bottom:8px}',
  '#pairPanel #pairCard button{margin-bottom:8px}',
  '#pairPanel textarea{resize:vertical;font:15px/1.5 monospace;overflow-wrap:anywhere}',

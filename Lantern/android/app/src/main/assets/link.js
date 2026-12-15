@@ -1,0 +1,149 @@
+// The host talks only to its own loopback editor. The reader uses a private native port.
+class LanternLink {
+ static pending = new Map()
+ static next = 0
+ static token() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
+ }
+ static async desktop(request) {
+  const response=await fetch('/pair/session',{method:'POST',mode:'same-origin',credentials:'omit',
+   redirect:'error',keepalive:request.action==='close',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-Lantern-Pair':'session'},body:JSON.stringify(request)})
+  if(!response.ok)throw Error()
+  return response.json()
+ }
+ static mobile(ip,pin,request) {
+  if(!this.port)return Promise.resolve({error:'unsupported'})
+  return new Promise((resolve,reject)=>{
+   const id=++this.next
+   const timer=setTimeout(()=>{this.pending.delete(id);reject(Error())},9000)
+   this.pending.set(id,result=>{clearTimeout(timer);resolve(result)})
+   this.port.postMessage(JSON.stringify({id,ip,pin,request}))
+  })
+ }
+ static async start(ui) {
+  const session=ui.session
+  const ip=ui.address
+  if(!session||!ip||ui.starting)return
+  ui.clearInvite()
+  const token=this.token()
+  ui.starting=token
+  ui.node('pairNotice').textContent='جارٍ تجهيز دعوة على العنوان المختار…'
+  try {
+   const result=await this.desktop({action:'start',token,ip})
+   if(session.signal.aborted||ui.address!==ip||ui.starting!==token){
+    if(result.invitation)this.desktop({action:'close',token}).catch(()=>{})
+    return
+   }
+   if(result.error==='dependency'){
+    ui.node('pairNotice').textContent='ثبّت مكتبة cryptography مع بايثون على الكمبيوتر ثم أعد المحاولة.'
+    return
+   }
+   if(!result.invitation||!ui.accept(result.invitation))throw Error()
+   const link=ui.link=new LanternLink(ui,token)
+   link.poll()
+  } catch {
+   if(!session.signal.aborted)ui.node('pairNotice').textContent='تعذّر فتح الدعوة. راجع عنوان الكمبيوتر وتأكد أن مفيش جلسة أخرى مفتوحة.'
+  } finally {
+   if(ui.starting===token)ui.starting=null
+  }
+ }
+ constructor(ui,token) {
+  this.ui=ui
+  this.token=token
+  this.invite=ui.currentInvite()
+  this.version=0
+  this.state='waiting'
+  for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+   const node=ui.node(id)
+   if(node)node.disabled=true
+  }
+ }
+ request(action,extra={}) {
+  const request={action,token:this.token,...extra}
+  return this.ui.host?LanternLink.desktop(request):LanternLink.mobile(this.invite.ip,this.invite.pin,request)
+ }
+ close() {
+  if(this.closed)return
+  this.closed=true
+  clearTimeout(this.timer)
+  this.request('close').catch(()=>{})
+  const ui=this.ui
+  if(ui.panel){
+   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh']){
+    const node=ui.node(id)
+    if(node)node.disabled=false
+   }
+   ui.node('pairState').textContent='وضع الربط مفعّل • لا يوجد اتصال بعد'
+  }
+ }
+ async poll(action='status',payload={}) {
+  if(this.closed)return
+  clearTimeout(this.timer)
+  const turn=++this.version
+  let result
+  try {result=await this.request(action,payload)}
+  catch {result={error:'network'}}
+  if(this.closed||turn!==this.version)return
+  const ui=this.ui
+  if(result.error||result.state==='closed'){
+   const message={unsupported:'افتح الدعوة في تطبيق فانوس المحدّث على أندرويد.',
+    identity:'تعذّر التحقق من هوية الكمبيوتر. أُوقف الاتصال.',
+    network:'تعذّر الوصول للكمبيوتر. راجع الشبكة وافتح دعوة جديدة.'}
+   ui.clearInvite(message[result.error]||'انتهت الجلسة أو رُفض الطلب. أنشئ دعوة جديدة.')
+   return
+  }
+  if(result.state==='compare')this.compare(result)
+  if(result.state==='paired'&&this.state!=='paired')this.ready(result)
+  this.timer=setTimeout(()=>this.poll(),1200)
+ }
+ compare(result) {
+  const ui=this.ui
+  if(this.state!=='compare'){
+   this.state='compare'
+   const card=ui.node('pairCard')
+   const countdown=ui.node('pairTime')
+   card.replaceChildren(countdown)
+   const digits=document.createElement('b')
+   digits.id='pairDigits'
+   digits.dir='ltr'
+   digits.textContent=result.code
+   card.append(digits)
+   this.button(card,'pairApprove','الرمز متطابق',()=>{
+    ui.node('pairApprove').disabled=true
+    this.poll('confirm',{code:result.code})
+   })
+   this.button(card,'pairReject','مختلف • إلغاء',()=>ui.clearInvite('تم رفض الاقتران.'))
+   card.scrollIntoView({block:'nearest'})
+  }
+  ui.node('pairState').textContent='بانتظار تأكيد الطرفين'
+  ui.node('pairNotice').textContent=result.approved?'تم تأكيدك. انتظر موافقة الجهاز الآخر.':'قارن الأرقام الستة على الجهازين. لو مختلفة، اضغط إلغاء.'
+  ui.node('pairApprove').disabled=result.approved
+ }
+ button(card,id,label,handler) {
+  const b=document.createElement('button')
+  b.type='button';b.id=id;b.textContent=label;b.onclick=handler;card.append(b)
+  return b
+ }
+ ready(result) {
+  const ui=this.ui
+  this.state='paired'
+  clearInterval(ui.countdown)
+  ui.node('pairState').textContent='تم تأكيد الجهازين'
+  ui.node('pairNotice').textContent='تم الاقتران. لم يُنقل مشروع أو ملف.'
+  const card=ui.node('pairCard')
+  card.replaceChildren()
+  this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
+ }
+}
+
+window.addEventListener('message',event=>{
+ if(event.source||event.data!=='lantern-link'||event.ports.length!==1)return
+ LanternLink.port?.close()
+ LanternLink.port=event.ports[0]
+ LanternLink.port.onmessage=event=>{
+  const {id,result}=JSON.parse(event.data)
+  const callback=LanternLink.pending.get(id)
+  if(callback){LanternLink.pending.delete(id);callback(result)}
+ }
+})

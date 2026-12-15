@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
+from pairing.session import Pairing, Refused
 import json
 import socket
 import subprocess
@@ -65,7 +66,39 @@ class Editor(BaseHTTPRequestHandler):
         mark = b'<!--author--><meta name="local-pair" content="1"><!--/author-->'
         self.send_bytes(code.replace(b'<style>',mark+b'<style>',1),'text/html; charset=utf-8')
 
+    def pair(self):
+        if (self.headers.get('Host') != self.server.authority or
+            self.headers.get('Origin') != 'http://'+self.server.authority or
+            self.headers.get('X-Lantern-Pair') != 'session' or
+            self.headers.get_content_type() != 'application/json' or
+            self.headers.get('Transfer-Encoding') is not None):
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get('Content-Length','0'))
+            if not 0 < size <= 8192:
+                raise Refused()
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data,dict):
+                raise Refused()
+            if data.get('action')=='start':
+                ip = data.get('ip')
+                if not isinstance(ip,str) or not private_addresses([('',ip)]):
+                    raise Refused()
+                # bind() only succeeds on an address assigned to this computer.
+                reply = self.server.pairing.start(ip,data.get('token'))
+            else:
+                reply = self.server.pairing.dispatch(data)
+        except ImportError:
+            reply = {'error':'dependency'}
+        except OSError:
+            reply = {'error':'unavailable'}
+        except (Refused,ValueError,TypeError,RecursionError):
+            reply = {'error':'refused'}
+        self.send_bytes(json.dumps(reply).encode(),'application/json')
+
     def do_POST(self):
+        if self.path == '/pair/session':
+            return self.pair()
         if (self.headers.get('Host') != self.server.authority or
             self.headers.get('Origin') != 'http://'+self.server.authority or
             self.headers.get('X-Lantern-Pair') != 'interfaces' or
@@ -82,9 +115,13 @@ def local_server(port=0, rows=local_rows):
     server = ThreadingHTTPServer(('127.0.0.1',port),Editor)
     server.authority = '127.0.0.1:'+str(server.server_port)
     server.rows = rows
+    server.pairing = Pairing()
     return server
 
 if __name__=='__main__':
     with local_server(3215) as server:
         print('http://'+server.authority+'/',flush=True)
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            server.pairing.stop()
