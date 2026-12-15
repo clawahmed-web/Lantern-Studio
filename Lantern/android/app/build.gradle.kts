@@ -18,8 +18,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Reserve two digits for revisions between planned patches.
-        versionCode = 22400
-        versionName = "0.224"
+        versionCode = 22500
+        versionName = "0.225"
     }
     sourceSets.getByName("main").assets.srcDir(readerAssets)
     compileOptions {

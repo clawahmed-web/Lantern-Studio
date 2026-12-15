@@ -154,5 +154,5 @@ if __name__=='__main__':
         p=b.new_page()
         p.set_content(Path('Studio.html').read_text(encoding='utf-8'))
         data=p.evaluate('course.map(({section,title,steps,goal,tip})=>({section,title,steps,goal,tip}))')
-        generate(p,data,p.evaluate("[...scriptGuide,...cutHelp,...poseGuide,...speechGuide,...phoneGuide,...gameGuide]"))
+        generate(p,data,p.evaluate("[...scriptGuide,...cutHelp,...poseGuide,...speechGuide,...phoneGuide,...gameGuide,...androidBuildGuide]"))
         b.close()

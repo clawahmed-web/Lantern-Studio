@@ -8460,6 +8460,65 @@ const symbol=qrcode(0,'M'); symbol.addData(text); symbol.make(); return symbol
 }
 // END LOCAL PAIR
 const localPair = new LanternPair('host')
+const androidBuildGuide=[
+ ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.']
+]
+function buildToolsPanel(parent){
+ const panel=el('details',parent)
+ panel.id='buildTools'
+ el('summary',panel,'أدوات بناء التطبيق')
+ for(const [title,body] of androidBuildGuide){el('b',panel,title);el('p',panel,body)}
+ el('small',panel,'الفحص اختياري ولا يثبّت برامج. يمكنك حفظ القصة وتصدير HTML حتى لو غابت كل الأدوات.')
+ const select=el('label',panel,'تقرير الفحص على الكمبيوتر')
+ const file=el('input',select);file.type='file';file.id='toolsFile';file.accept='.json'
+ file.style.maxWidth='100%'
+ const result=el('div',panel)
+ result.id='toolsResult';result.setAttribute('role','status')
+ const checks=[
+  ['java','Java','17','اضبط JAVA_HOME على مجلد JDK 17.'],
+  ['javac','javac','17','ثبّت حزمة التطوير JDK 17 مع المترجم.'],
+  ['gradle','Gradle','8.9','أضف Gradle 8.9 إلى PATH أو اضبط GRADLE_HOME.'],
+  ['platform','Android SDK','35','ثبّت Android SDK Platform 35 واضبط ANDROID_HOME.'],
+  ['tools','Build Tools','35.0.0','ثبّت Android SDK Build Tools 35.0.0 من SDK Manager.']
+ ]
+ let revision=0
+ file.onchange=async()=>{
+  const input=file.files[0]
+  if(!input)return
+  file.value=''
+  const id=++revision
+  result.dataset.state='loading'
+  result.textContent='جارٍ قراءة التقرير…'
+  try{
+   if(input.size>8192)throw Error()
+   const report=JSON.parse(await input.text())
+   if(id!==revision)return
+   const values=report?.versions
+   if(report?.format!=='LanternTools/1'||!values||!checks.every(([key])=>
+     values[key]===null||typeof values[key]==='string'&&/^\d{1,4}(\.\d{1,4}){0,4}$/.test(values[key])))throw Error()
+   result.replaceChildren()
+   const headline=el('b',result)
+   const list=el('ul',result)
+   list.style.cssText='padding-inline-start:1.3em;overflow-wrap:anywhere'
+   let missing=0
+   for(const [key,label,need,fix] of checks){
+    const actual=values[key],ok=need==='17'?actual?.split('.')[0]==='17':actual===need
+    const row=el('li',list)
+    row.dataset.ok=String(ok)
+    el('bdi',row,label+' '+(actual||'')).dir='ltr'
+    el('span',row,ok?' • مطابق':(actual?' • إصدار مختلف. ':' • تعذّر التحقق. ')+fix)
+    if(!ok)missing++
+   }
+   headline.textContent=missing?'عدد المكوّنات التي تحتاج مراجعة • '+missing:'الأدوات الخمس مطابقة في التقرير. لم يجرِ بناء التطبيق بعد.'
+   result.dataset.state=missing?'missing':'match'
+  }catch{
+   if(id!==revision)return
+   result.dataset.state='invalid'
+   result.textContent='تعذّرت قراءة التقرير. اختَر ملف android-tools بصيغة JSON من مجلد private.'
+  }
+ }
+}
+
 const phoneGuide=[
  ['المكتبة على هاتفك','افتح فانوس في وضع الطيران. ستجد اسم الحكاية وعدد المشاهد ومقدمة المشهد الأول. هذه النسخة ترافق محرّر الكمبيوتر، وكل حكاية ملف مستقل.'],
  ["انقل مشروعك من الكمبيوتر", "من «حفظ ملف» اختر JSON أو من «التسليم» احفظ حزمة lantern. انقل الملف إلى الهاتف ثم اضغط «افتح مشروعًا» واختره من الملفات. الإلغاء أو تلف الحزمة يترك الحكاية الحالية مفتوحة."],
@@ -11837,6 +11896,7 @@ if(tab===4){
   pairButton.setAttribute('aria-haspopup','dialog')
   pairButton.onclick=()=>localPair.open()
  }
+ if(!practice)buildToolsPanel(p)
  const phone=el('details',p);phone.id='phoneHelp'
  el('summary',phone,'فانوس على أندرويد')
  for(const [label,step] of phoneGuide){el('b',phone,label);el('p',phone,step)}
