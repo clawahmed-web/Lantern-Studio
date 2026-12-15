@@ -326,7 +326,18 @@ window.makeStage=()=>{
   c.shade.material.opacity=.9/(1+a.lift)
   paint()
  }
- return {canvas,setQuality,drawCount:()=>draws,frame,snapshot,recall,actors,scaleCast,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
+ // Match the screen-relative decision rectangles to the actor's projected feet.
+ function foot(id){
+  const actor=cast.get(id)
+  if(!actor)return null
+  cam.updateMatrixWorld()
+  const point=actor.group.position.clone()
+  point.y=actor.card.position.y-actor.card.scale.y/2
+  point.project(cam)
+  if(point.z< -1||point.z>1)return null
+  return {x:50*(point.x+1),y:50*(1-point.y)}
+ }
+ return {canvas,setQuality,drawCount:()=>draws,foot,frame,snapshot,recall,actors,scaleCast,lighting,furniture,change,choose(id){select(cast.get(id)||props.find(p=>p.id===id))},listen(fn){listener=fn},preset,step,show(src,light,close,showProps,spot,world,amount,custom){
   props=[]
   if(activePlace)activePlace.root.visible=false
   activePlace=null
