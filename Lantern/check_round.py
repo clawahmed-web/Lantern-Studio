@@ -171,7 +171,53 @@ def test_hints():
     print('PASS hints • delayed text, extra clue, cancel and reset in both players',flush=True)
 
 
-def test_phone(apk,raw,station):
+def scoring(p):
+    choose(p)
+    solve(p,'111')
+    assert p.evaluate('total===0&&!claimed.size')
+    solve(p)
+    assert p.evaluate('idx===0&&total===5&&claimed.size===1')
+    choose(p)
+    assert 'من قبل' in p.inner_text('#puzzleReward')
+    solve(p)
+    assert p.evaluate('total===5&&claimed.size===1')
+    choose(p,1)
+    assert 'من قبل' not in p.inner_text('#puzzleReward')
+    solve(p)
+    assert p.evaluate('total===12&&claimed.size===2')
+    for _ in range(2):
+        choose(p,2)
+        solve(p)
+    assert p.evaluate('total===8&&claimed.size===2')
+    for _ in range(2):
+        choose(p,3)
+    assert p.evaluate('total===14&&claimed.size===2')
+    p.evaluate('start()')
+    choose(p)
+    solve(p)
+    assert p.evaluate('total===5&&claimed.size===1')
+
+
+def test_rewards():
+    with editor() as (p,_):
+        p.evaluate("""()=>{
+          project.scenes=[scene(['تحديات','',0,[['أ',5,0],['ب',7,0],['تكلفة',-2,0],['عادي',3,0]]])]
+          current().puzzles=Array.from({length:3},()=>({goal:'142',prompt:'نفس الحل'}))
+          current().gameCheckpoint=true
+          current().walkSpeed=24
+          idx=0;render();openTab(3)
+        }""")
+        assert p.locator('.rewardOnce').first.is_checked()
+        assert p.locator('.rewardOnce').first.is_disabled()
+        assert p.locator('.rewardOnce').last.is_enabled()
+        accept_saved(p)
+        data=p.evaluate('JSON.stringify(encodeProject(project))')
+        play_both(p,scoring)
+    print('PASS scoring • identical puzzles, replay, normal choices, costs, new round, export',flush=True)
+    return data
+
+
+def test_phone(apk,raw,station,rewards):
     assets=packaged(apk)
     with editor() as (p,_):
         p.set_viewport_size({'width':360,'height':740})
@@ -230,12 +276,24 @@ def test_phone(apk,raw,station):
         assert 'تذكّر الشمس' in frame.inner_text('#puzzleHints') and left(frame)==1
         solve(frame)
         assert frame.evaluate('idx===3&&total===15')
-    print('PASS APK assets • attempts, station and cumulative hint history survive restart',flush=True)
+        p.click('#exit')
+        load(rewards)
+        frame=launch()
+        choose(frame)
+        solve(frame)
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.total===5")
+        frame=restart()
+        assert frame.evaluate('total===5&&claimed.size===1&&validStation(gameStation)')
+        choose(frame)
+        solve(frame)
+        assert frame.evaluate('total===5')
+    print('PASS APK assets • attempts, station, hints and puzzle awards survive restart',flush=True)
 
 
 if __name__=='__main__':
     raw=test_limits()
     station=test_station()
     test_hints()
+    rewards=test_rewards()
     if len(sys.argv)>1:
-        test_phone(sys.argv[1],raw,station)
+        test_phone(sys.argv[1],raw,station,rewards)

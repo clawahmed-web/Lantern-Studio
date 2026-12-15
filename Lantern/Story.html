@@ -77,6 +77,7 @@ body.play main{max-width:none;padding:0}
 .glyphRow small{margin-top:0;font-size:12px;color:#ebfff9}
 #puzzleLine,.puzzleCode{background:#0a1323;text-align:center;color:#ffdb98;font-size:clamp(19px,5vw,28px);border-radius:12px;padding:8px;margin:12px 0}
 #stationStatus{color:#97f7df;font-weight:700;margin-bottom:4px}
+#puzzleReward{font-size:14px;color:#ffe1a6}
 #puzzleMeter{color:#a7efde;background:#103238;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums}
 #puzzleMeter[data-left="0"]{color:#ffd0b9;background:#512f2a}
 #puzzleFeedback{color:#b8d2e4;font-size:14px;min-height:3em}
@@ -4992,6 +4993,9 @@ const glyphs=['☀','☾','✦','⚓']
 // Progress is scoped to one playthrough. A slot is stable within a saved project revision.
 // A station is a snapshot at scene entry. Rendering, opening a puzzle and picking
 // up an object do not advance it. Never retain references to the mutable sets.
+function singleReward(scene,index){
+ return scene.once?.[index]===true||!!scene.puzzles?.[index]
+}
 let gameStation=null
 function markStation(){
  if(!playing||!current().gameCheckpoint)return
@@ -5013,7 +5017,7 @@ function validStation(point){
  return Array.isArray(point.awards)&&point.awards.every(pair=>{
   if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isInteger))return false
   const [i,j]=pair,scene=project.scenes[i]
-  return !!scene?.choices[j]&&scene.once?.[j]===true
+  return !!scene?.choices[j]&&singleReward(scene,j)
  })
 }
 function returnToStation(){
@@ -5077,6 +5081,10 @@ function openPuzzle(s,index,task,accept){
  const stamp=renderId
  const choice=s.choices[index]
  const title=el('h2',box,choice[0]||'رتّب الرموز')
+ if(choice[1]>0){
+  const reward=el('p',box,claimed.has(choice)?'حصلت على المكافأة من قبل • إعادة للتدريب':'مكافأة أول حل • '+choice[1].toLocaleString('ar-EG')+' ✦')
+  reward.id='puzzleReward'
+ }
  title.id='puzzleHeading'
  el('p',box,task.prompt||'ما ترتيب الرموز الصحيح؟')
  const slot=puzzleSlot(idx,index)
@@ -6091,7 +6099,7 @@ function chooseScene(s,choice,solved=false){
   const [,delta,to,min,alt]=choice
   const initial=total
   if(locked){logChoice(s,choice,'بديل لغياب المتطلب',alt,total);idx=alt;render();effect(false);return}
-  const once=delta>0&&s.once?.[s.choices.indexOf(choice)]===true
+  const once=delta>0&&singleReward(s,decisionIndex)
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
   const success=min==null||total>=min
