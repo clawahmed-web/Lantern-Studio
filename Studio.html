@@ -8461,7 +8461,8 @@ const symbol=qrcode(0,'M'); symbol.addData(text); symbol.make(); return symbol
 // END LOCAL PAIR
 const localPair = new LanternPair('host')
 const androidBuildGuide=[
- ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.']
+ ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.'],
+ ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)
