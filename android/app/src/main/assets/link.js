@@ -80,7 +80,7 @@ class LanternLink {
   if(this.closed)return
   this.closed=true
   clearTimeout(this.timer)
-  this.request('close').catch(()=>{})
+  if(!this.invalidIdentity)this.request('close').catch(()=>{})
   const ui=this.ui
   if(ui.panel){
    for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
@@ -100,6 +100,7 @@ class LanternLink {
   if(this.closed||turn!==this.version)return
   const ui=this.ui
   if(result.error||result.state==='closed'){
+   this.invalidIdentity=result.error==='identity'
    const message={unsupported:'افتح الدعوة في تطبيق فانوس المحدّث على أندرويد.',
     identity:'تعذّر التحقق من هوية الكمبيوتر. أُوقف الاتصال.',
     network:'تعذّر الوصول للكمبيوتر. راجع الشبكة وافتح دعوة جديدة.'}
@@ -107,7 +108,10 @@ class LanternLink {
    return
   }
   if(result.state==='compare')this.compare(result)
-  if(result.state==='paired'&&this.state!=='paired')this.ready(result)
+  if(result.state==='paired'){
+   if(this.state!=='paired')this.ready(result)
+   this.updateCue(result)
+  }
   this.timer=setTimeout(()=>this.poll(),1200)
  }
  compare(result) {
@@ -165,15 +169,67 @@ class LanternLink {
   })
   card.append(summary)
  }
+ cuePanel(card) {
+  const ui=this.ui
+  const label=document.createElement('label')
+  label.textContent='ملاحظة المخرج'
+  const cue=document.createElement(ui.host?'textarea':'p')
+  cue.id='pairCue'
+  cue.dir='auto'
+  cue.style.whiteSpace='pre-wrap'
+  if(ui.host){
+   cue.rows=2
+   cue.maxLength=240
+   cue.autocomplete='off'
+   cue.spellcheck=false
+   cue.placeholder='رسالة قصيرة للهاتف فقط'
+   label.htmlFor=cue.id
+  }
+  const status=document.createElement('p')
+  status.id='pairReceipt'
+  status.setAttribute('role','status')
+  card.append(label,cue,status)
+  const send=this.button(card,'pairCueAction',ui.host?'إرسال الملاحظة':'تأكيد القراءة',()=>{
+   if(send.disabled||this.closed)return
+   send.disabled=true
+   if(ui.host){
+    cue.disabled=true
+    status.textContent='جارٍ الإرسال…'
+    this.poll('cue',{sequence:this.sequence+1,text:cue.value.trim()})
+   }else this.poll('read',{sequence:this.sequence})
+  })
+  cue.oninput=()=>{send.disabled=cue.disabled||!cue.value.trim()}
+ }
+ updateCue({sequence,unread,cue}) {
+  if(this.sequence===sequence&&this.unread===unread)return
+  this.sequence=sequence
+  this.unread=unread
+  const ui=this.ui
+  const box=ui.node('pairCue')
+  const button=ui.node('pairCueAction')
+  if(ui.host){
+   if(sequence&&unread)box.value=''
+   box.disabled=unread
+   button.disabled=unread||!box.value.trim()
+  }else{
+   box.textContent=unread?cue:''
+   button.hidden=!unread
+   button.disabled=!unread
+  }
+  ui.node('pairReceipt').textContent=!sequence?
+    (ui.host?'حتى ٢٤٠ حرفًا. لن تُرسل القصة.':'في انتظار ملاحظة من الكمبيوتر.') :
+    unread?(ui.host?'بانتظار تأكيد القراءة من الهاتف.':'اقرأ الملاحظة، ثم أكّد لمسحها.'):'تم تأكيد القراءة.'
+ }
  ready(result) {
   const ui=this.ui
   this.state='paired'
   clearInterval(ui.countdown)
   ui.node('pairState').textContent='تم تأكيد الجهازين'
-  ui.node('pairNotice').textContent='تم الاقتران. لم يُنقل مشروع أو ملف.'
+  ui.node('pairNotice').textContent='اتصال مشفّر • الملاحظات مؤقتة ولا تُحفظ في المشروع.'
   const card=ui.node('pairCard')
   card.replaceChildren()
   this.describe(card,result.scope)
+  this.cuePanel(card)
   if(!ui.host)this.audit(card)
   this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
  }

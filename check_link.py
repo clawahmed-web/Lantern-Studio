@@ -38,6 +38,7 @@ def policy():
     m.request('phone', dict(token=guest, action='join', invite=invite))
     denied(m, 'phone', token='c'*64, action='join', invite=invite)
     assert not m.paired
+    denied(m, 'computer', token=owner, action='cue', sequence=1, text='before consent')
     denied(m, 'phone', token=guest, action='confirm', code='wrong')
     assert m.closed
     denied(m, 'computer', token=owner, action='status')
@@ -61,7 +62,20 @@ def permissions():
         for operation in ('view','control','media','edit','delete'):
             answer = phone('check', scope='control', operation=operation)
             assert answer['allowed'] == (operation in ('view',scope))
+        def cue(seq,text):
+            return dict(token=m.owner,action='cue',sequence=seq,text=text)
+        denied(m,'computer', **cue(1,'x'*241))
+        denied(m,'computer', **cue(1,' '))
+        denied(m,'phone',token='b'*64,action='cue',sequence=1,text='wrong side')
+        m.request('computer',cue(1,'test'))
+        denied(m,'computer',**cue(2,'overwrite'))
+        phone('read',sequence=1)
+        denied(m,'computer',**cue(1,'duplicate'))
+        m.request('computer',cue(2,'next'))
+        denied(m,'phone',token='b'*64,action='read',sequence=1)
+        assert m.cue=='next'
         phone('close')
+        assert m.cue is None
         assert not m.allows('view')
     m = Meeting('a'*64)
     m.request('phone',dict(token='b'*64,action='join',invite=m.invite))
@@ -147,6 +161,21 @@ def exercise(p, server, assets):
         phone.click('#pairCheck')
         phone.wait_for_function("document.querySelector('#pairLimits').textContent.includes('التحكّم ✕')")
         assert 'إرسال الوسائط ✓' in phone.inner_text('#pairLimits')
+        assert p.is_disabled('#pairCueAction') and phone.is_hidden('#pairCueAction')
+        note = "خُد خطوة لليمين 🎭\n<em>ستارة</em>"
+        p.fill('#pairCue',note)
+        p.click('#pairCueAction')
+        p.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('بانتظار')")
+        assert p.is_disabled('#pairCue')
+        attempt = dict(action='status',token=meeting.guest)
+        assert wire(dict(ip=IP,pin='0'*64,request=attempt)) == {'error':'identity'}
+        phone.wait_for_selector('#pairCueAction')
+        assert phone.text_content('#pairCue') == note and not phone.locator('#pairCue em').count()
+        phone.click('#pairCueAction')
+        for page in (p,phone):
+            page.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('تم تأكيد')")
+        assert meeting.cue is None and p.is_enabled('#pairCue')
+        assert not phone.text_content('#pairCue')
         phone.click('#pairEnd')
         p.wait_for_selector('#pairEnd', state='detached')
         assert meeting.closed and not meeting.paired
@@ -155,7 +184,7 @@ def exercise(p, server, assets):
     p.click('#pairClose')
     assert before == p.evaluate('JSON.stringify(project)')
     html = player(p)
-    assert all(x not in html for x in ('LanternLink', 'pair/session', 'local-pair', text, peer.pin))
+    assert all(x not in html for x in ('LanternLink', 'pair/session', 'local-pair', text, peer.pin, note))
     p.locator('#actions button').first.click()
     assert p.evaluate('idx===1 && total===2')
 

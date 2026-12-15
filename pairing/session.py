@@ -53,6 +53,8 @@ class Meeting:
         if not isinstance(scope,str) or scope not in GRANTS:
             raise Refused()
         self.scope = scope
+        self.sequence = 0
+        self.cue = None
         self.owner = owner
         self.invite = secrets.token_hex(16)
         self.guest = None
@@ -76,6 +78,7 @@ class Meeting:
         self.closed = True
         self.invite = self.guest = self.code = None
         self.accepted.clear()
+        self.cue = None
 
     def request(self, role, data):
         with self.lock:
@@ -104,6 +107,21 @@ class Meeting:
                     self.close()
                     raise Refused()
                 self.accepted.add(role)
+            elif action in ('cue','read'):
+                if not self.allows('view') or type(data.get('sequence')) is not int:
+                    raise Refused()
+                if action == 'cue':
+                    value = data.get('text')
+                    if (role != 'computer' or self.cue is not None or data['sequence'] != self.sequence+1
+                            or not isinstance(value,str) or not 0 < len(value) <= 240 or not value.strip()
+                            or any(ord(c)<32 and c!='\n' or 0xd800<=ord(c)<=0xdfff for c in value)):
+                        raise Refused()
+                    self.sequence += 1
+                    self.cue = value
+                elif role == 'phone' and data['sequence'] == self.sequence and self.sequence:
+                    self.cue = None
+                else:
+                    raise Refused()
             elif action == 'check':
                 if not self.paired or role != 'phone':
                     raise Refused()
@@ -113,7 +131,11 @@ class Meeting:
             if self.guest is None:
                 return {'state':'waiting'}
             if self.paired:
-                return {'state':'paired','scope':self.scope}
+                status = {'state':'paired','scope':self.scope,'sequence':self.sequence,
+                          'unread':self.cue is not None}
+                if role == 'phone' and self.cue is not None:
+                    status['cue'] = self.cue
+                return status
             return {'state':'compare', 'code':self.code, 'approved':role in self.accepted,'scope':self.scope}
 
     def allows(self, operation):
@@ -170,6 +192,8 @@ class LocalPeer(ThreadingTCPServer):
             while not self.meeting.expired():
                 self.handle_request()
         finally:
+            with self.meeting.lock:
+                self.meeting.close()
             self.server_close()
 
 
