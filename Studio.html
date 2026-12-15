@@ -160,6 +160,7 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 /* Keep the stage and action buttons still when autosave status changes. */
 body:not(.play) header #msg{flex:0 0 min(265px,100%);block-size:3.4em;overflow:auto;align-content:center}
 /*author*/
+#manualOnly[aria-pressed=true]{color:#91ffdb;background:#113938;border-color:#67bfb1}
 #jointCanvas{display:block;touch-action:none;cursor:crosshair;max-width:100%;background:repeating-conic-gradient(#383549 0 25%,#302e41 0 50%) 0 0/26px 26px}
 #jointSheet,#maskSheet{background:#1c1b24;color:#f5edf4;padding:0;width:min(1100px,96vw);border:1px solid #58455d;border-radius:18px;overflow:auto;max-height:94dvh}
 #jointSheet::backdrop,#maskSheet::backdrop{background:#070610d9}
@@ -253,7 +254,7 @@ body.wideStage{overflow:hidden}
 .wideStage.controls #director:not([hidden]){display:block;position:fixed;z-index:13;bottom:75px;right:10px;width:min(390px,calc(100vw - 20px));max-height:calc(95dvh - 72px);overflow:auto;background:#15141bf0;border:1px solid #78664e}
 @media(orientation:portrait){.wideStage #wideDock{bottom:8dvh}#wideDock button{font-size:13px;padding:6px}}
 </style>
-<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><!--author--><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json,.lantern"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button><!--/author--></header>
+<header><strong>✦ فانوس</strong><span id="msg" role="status"></span><!--author--><button class="edit" id="manualOnly" type="button" aria-pressed="false">الوضع اليدوي</button><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json,.lantern"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button><!--/author--></header>
 <main><!--author--><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
 <!--/author--><section><!--author--><div class="row edit" id="quick"><button onclick="openTab(0)">＋ إضافة</button><button onclick="openTab(1)">تحريك</button><button onclick="openTab(3)">تفاعل</button><button onclick="previewHere()">▶ معاينة من هنا</button><button onclick="openTab(4)">تصدير</button><button id="undoEdit" disabled title="Ctrl+Z">↶ تراجع</button><button id="redoEdit" disabled title="Ctrl+Y">↷ إعادة</button></div><!--/author--><div class="row" id="bar"><!--author--><button hidden id="wideToggle" onclick="wideView(true)">⛶ وسّع المسرح</button><!--/author--><button hidden id="pauseFlow" onclick="autoPaused=!autoPaused;scheduleScene()"></button><button hidden id="bag" onclick="alert([...bag].join('، '))"></button><b id="title"></b><span class="score" id="points"></span><button onclick="speak()">♪ استمع</button><button id="mixStop" onclick="stop()" hidden>إيقاف</button><button onclick="start()">↻ البداية</button>
 <div hidden id="timeline"><button id="timelinePause" disabled>إيقاف مؤقت</button><input type="range" dir="ltr" aria-label="موضع التسجيل بالثواني" id="timelineSeek" step="0.01"><output dir="ltr" id="timelineClock"></output></div></div>
@@ -4904,7 +4905,7 @@ function dialoguePanel(p,s){
  el('small',box,'عند ضبط التوقيت تظهر السطور المؤقتة فقط أثناء التسجيل. اكتب الترجمة بنفسك، والراوي يقرأ النص الأصلي.')
  el('small',box,'السطور المكتوبة تظهر بالترتيب بدل النص الأصلي. التسجيل الصوتي له الأولوية عند الاستماع.')
  const names=el('datalist',box);names.id='suggestedNames'
- for(const {name} of speakers(project.scriptDraft))el('option',names).value=name
+ if(!project.manualOnly)for(const {name} of speakers(project.scriptDraft))el('option',names).value=name
  el('small',box,speechGuide[1][1])
  const lines=s.lines||[]
  function save(){stop();scheduleSave()}
@@ -4948,6 +4949,7 @@ function dialoguePanel(p,s){
 }
 /*/author*/
 function voicesFor(s){
+ if(project.manualOnly)return []
  const lang=s.voiceLang==='en'?'en':'ar'
  return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang).sort((a,b)=>Number(b.localService===true)-Number(a.localService===true))
 }
@@ -4956,7 +4958,8 @@ const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],
  ['حوار بلغتين','أضف سطرًا بالعربية وآخر بالإنجليزية. حدّد لغة كل جملة بجوار نصها. «لغة الراوي» تتبع إعداد المشهد. عند إنشاء تسجيل جديد من المحرّر المحلي تُحدَّث توقيتات السطور الناطقة وفق الصوت الناتج. الترجمة تبقى للقراءة.'],
  ['جدول الفم','أنشئ تسجيلًا محليًا أو أضف ملفًا. فعّل تحريك الفم على الصورة الأساسية المسطّحة. افتح «جدول الفم» لتجربة وضع أو إضافة توقيت يدوي. تُحوّل رموز النطق المتاحة من المحرّك إلى أوضاع تقريبية. وقت الصمت يغلق الفم حتى لو طلب الجدول فتحه.'],
- ['مراجعة النتيجة','من «التسليم» افتح «مراجعة المفاصل والنطق». اختر الحد واضغط على سطر لفتح المفصل أو وضع الفم في توقيته. الدرجات استرشادية من اتساق حدود الصورة أو دقة التحويل الصوتي، وليست نسب نجاح مقاسة. الصفر يعني نقطة مفقودة بين الإطارات. بعد التصحيح ارجع للتسليم وأعد الفحص.']
+ ['مراجعة النتيجة','من «التسليم» افتح «مراجعة المفاصل والنطق». اختر الحد واضغط على سطر لفتح المفصل أو وضع الفم في توقيته. الدرجات استرشادية من اتساق حدود الصورة أو دقة التحويل الصوتي، وليست نسب نجاح مقاسة. الصفر يعني نقطة مفقودة بين الإطارات. بعد التصحيح ارجع للتسليم وأعد الفحص.'],
+ ['يدوي فقط','فعّل «الوضع اليدوي» في الشريط العلوي. يتوقف النطق الآلي وتقدير المفاصل واقتراحات النص. أي طلب تسجيل جارٍ يُلغى في المحرّر. اكتب الحوار بنفسك وأضف تسجيلًا أو حدّد المفاصل يدويًا. يحتفظ المشروع والعرض بالاختيار، وتستطيع إعادة الأدوات بالضغط مجددًا.']
 ]
 function localVoice(p,s){
  const token=document.querySelector('meta[name="local-narration"]')?.content
@@ -4978,12 +4981,14 @@ function localVoice(p,s){
   return (lines.length?lines:[{text:s.text}]).filter(l=>l.text.trim()).map(l=>({lang:l.lang||s.voiceLang||'ar',text:l.text.trim()}))
  }
  create.onclick=async()=>{
+  if(project.manualOnly||!box.isConnected)return
   const lines=script()
   if(!lines.length||lines.length>120||lines.reduce((n,l)=>n+l.text.length,0)>1800){
    label.textContent='اكتب نصًا حتى ١٨٠٠ حرف و١٢٠ سطرًا.';return
   }
   create.disabled=true;label.textContent='جارٍ تجهيز التسجيل على جهازك…'
-  const controller=new AbortController()
+  narrationRequest?.abort()
+  const controller=narrationRequest=new AbortController()
   const limit=setTimeout(()=>controller.abort(),30000)
   try{
    const data=JSON.stringify(lines)
@@ -4994,7 +4999,7 @@ function localVoice(p,s){
    if(typeof wav!=='string'||!wav.length||wav.length>24000000||!Array.isArray(units))throw Error()
    const src='data:audio/wav;base64,'+wav
    const duration=await audioDuration(src)
-   if(current()!==s||s.sound||!box.isConnected||data!==JSON.stringify(script())){
+   if(controller.signal.aborted||project.manualOnly||current()!==s||s.sound||!box.isConnected||data!==JSON.stringify(script())){
     label.textContent='تغيّر المشهد أو النص. أعد المحاولة.';return
    }
    if(!Array.isArray(times)||times.length!==lines.length||times.some(t=>!inRange(t,0,duration)))throw Error()
@@ -5006,10 +5011,14 @@ function localVoice(p,s){
    persist();render();$('msg').textContent='تم إنشاء التسجيل • اضغط استمع'
   }catch{
    label.textContent='تعذّر إنشاء التسجيل. شغّل المحرّك على الجهاز أو اختر صوت النظام.'
-  }finally{clearTimeout(limit);create.disabled=false}
+  }finally{
+   if(narrationRequest===controller)narrationRequest=null
+   clearTimeout(limit);create.disabled=false
+  }
  }
 }
 function voicePanel(p,s){
+ if(project.manualOnly){el('small',p,speechGuide[4][1]);return}
  localVoice(p,s)
  const lang=el('select',el('label',p,'لغة الراوي عند غياب التسجيل'))
  lang.id='voiceLang'
@@ -5060,6 +5069,10 @@ track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.on
 linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
+if(project.manualOnly){
+ $('msg').textContent='الوضع اليدوي • أضف تسجيلًا لسماع الحوار'
+ return
+}
 if(!window.speechSynthesis)return $('msg').textContent='الصوت غير متاح'
 const s=current(),lines=(s.lines||[]).filter(l=>l.text.trim())
 const queue=(lines.length?lines:[{text:s.text,speaker:''}]).map(l=>{
@@ -6807,12 +6820,14 @@ function scriptPanel(p){
  source.placeholder='نور: أين ضوء المنارة؟\nسليم: هناك!'
  source.value=project.scriptDraft||''
  const scan=el('button',box,'استخرج أسماء المتحدثين')
- scan.id='scanSpeakers'
+ scan.id='scanSpeakers';scan.disabled=!!project.manualOnly
  const split=el('button',box,'قسّم إلى مشاهد')
  split.id='splitDraft';split.className='gold'
  const notice=el('small',box)
  notice.id='splitNotice';notice.setAttribute('role','status')
- split.onclick=()=>draftWorkspace(source,notice)
+ split.disabled=!!project.manualOnly
+ if(project.manualOnly)notice.textContent=speechGuide[4][1]
+ split.onclick=()=>{if(!project.manualOnly)draftWorkspace(source,notice)}
  const list=el('div',box)
  list.id='speakerList'
  list.setAttribute('aria-live','polite')
@@ -6823,6 +6838,7 @@ function scriptPanel(p){
   scheduleSave()
  }
  scan.onclick=()=>{
+  if(project.manualOnly)return
   list.replaceChildren()
   const found=speakers(source.value)
   if(!found.length){el('p',list,'لم أجد أسماء. جرّب سطرًا مثل «نور: اتبعني».');return}
@@ -6863,7 +6879,7 @@ function briefPanel(p,add){
   }
  }
  const view=el('button',box,'اعرض الملخّص')
- view.id='previewBrief'
+ view.id='previewBrief';view.disabled=!!project.manualOnly
  const preview=el('p',box)
  preview.id='briefResult'
  preview.setAttribute('aria-live','polite')
@@ -6891,7 +6907,23 @@ function briefPanel(p,add){
   $('msg').textContent='أُضيف مشهد مستقل. اربطه بقرار من مشهد سابق إذا أردت عرضه.'
  }
 }
+let narrationRequest=null
+function updateManualButton(){
+ const button=$('manualOnly')
+ button.setAttribute('aria-pressed',String(project.manualOnly===true))
+ button.textContent=project.manualOnly?'✓ يدوي فقط':'الوضع اليدوي'
+ button.title=speechGuide[4][1]
+}
+$('manualOnly').onclick=()=>{
+ narrationRequest?.abort()
+ narrationRequest=null
+ stop()
+ project.manualOnly=!project.manualOnly
+ persist();render()
+ $('msg').textContent=project.manualOnly?'يدوي فقط • النص والتسجيلات والتصدير متاحة':'تمت إتاحة أدوات المساعدة'
+}
 function edit(){
+ updateManualButton()
  if(tab!==2&&!lipMeter)$('lipOverlay')?.remove()
  document.body.toggleAttribute('data-zones',tab===3)
 $('panelName').textContent=lessons[tab][0]
@@ -7250,6 +7282,7 @@ function audioAudit(p){
     if(!s.sound){
      const voices=voicesFor(s)
      if(!dialogueText(s).trim())notes.push('لا تسجيل ولا نص للراوي.')
+     else if(project.manualOnly)notes.push('الوضع اليدوي • النص متاح، ولا يوجد تسجيل لهذا المشهد.')
      else if(!voices.length)notes.push('لا تسجيل ولا صوت جهاز مطابق للغة حاليًا.')
      else notes.push('بدون تسجيل. سيقرأ النص صوت الجهاز'+(s.voiceURI&&!voices.some(v=>v.voiceURI===s.voiceURI)?' البديل':'')+'.')
     }
@@ -8115,7 +8148,7 @@ function jointSheet(owner,img,initialFrame=0,joint=0){
  canvas.style.width='min(100%,'+(60*ratio)+'dvh)'
  const g=canvas.getContext('2d',{willReadFrequently:true})
  const controls=el('div',area);controls.className='cutTools'
- const measure=el('button',controls,'تقدير من الشفافية');measure.id='jointEstimate'
+ const measure=el('button',controls,'تقدير من الشفافية');measure.id='jointEstimate';measure.disabled=!!project.manualOnly
  const choose=el('select',el('label',controls,'المفصل'));choose.id='jointPick'
  jointNames.forEach((label,i)=>choose.add(new Option(label,i)))
  const status=el('p',controls);status.role='status';status.id='jointStatus'
@@ -8218,6 +8251,7 @@ function jointSheet(owner,img,initialFrame=0,joint=0){
   rig=snap.rig;cursor=snap.cursor;update()
  }
  measure.onclick=()=>{
+  if(project.manualOnly)return
   g.clearRect(0,0,w,h);g.drawImage(img,0,0,w,h)
   const result=outlineJoints(g.getImageData(0,0,w,h).data,w,h)
   remember()
@@ -8737,7 +8771,7 @@ function validDecisions(s,count){
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
 function validateProject(x){
- if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings']))throw Error()
+ if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly']))throw Error()
 /*author*/
  for(const s of x.scenes)for(const item of [s,...s.cast??[]])if(item.cutSource!=null&&!mediaValue(item.cutSource,'image'))throw new RangeError('راجع أصل الصورة المفرغة.')
  if(!validBoard(x.scriptBoard))throw new RangeError('راجع اختيارات مسودات السيناريو.')
