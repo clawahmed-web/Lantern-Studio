@@ -15,3 +15,6 @@ details{margin-top:19px;border-top:1px solid #314059}
 summary{padding:14px 0;cursor:pointer}
 summary:after{content:"+";font-size:1.25rem}details[open] summary:after{content:"−"}
 #guide p{margin:4px 0 18px;color:#c4d7ec}
+button{display:block;border:none;width:100%;min-height:52px;margin-top:14px;background:#ffcd80;color:#202130;font:700 1rem/1.6 system-ui;border-radius:14px;padding:10px 16px;cursor:pointer}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #8ef1d1;outline-offset:3px}
