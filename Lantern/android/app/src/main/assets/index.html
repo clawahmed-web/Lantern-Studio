@@ -37,8 +37,10 @@
    <h1 id="title" dir="auto">جارٍ فتح الحكاية…</h1>
    <div id="count"></div>
    <p id="intro" dir="auto"></p>
+   <button id="play" type="button" disabled>ابدأ الحكاية</button>
   </article>
  </section>
+ <button type="button" id="chime" disabled>جرّب «آخر رنّة» • ١٠ قرارات</button>
  <input hidden type="file" id="file" accept=".json,.lantern,application/json,application/octet-stream">
  <button type="button" id="open" disabled>افتح مشروعًا من الهاتف</button>
  <p id="status" role="status"></p>
@@ -48,5 +50,8 @@
  </details>
  <details id="help"><summary>دليل القارئ</summary><div id="guide"></div></details>
 </main>
+<div id="theater" hidden>
+ <nav><button id="exit" type="button">› المكتبة</button><b id="now"></b></nav>
+</div>
 <script src="reader.js"></script>
 </html>

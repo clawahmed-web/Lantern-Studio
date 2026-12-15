@@ -5,9 +5,10 @@ plugins {
 val readerAssets = layout.buildDirectory.dir("generated/readerAssets")
 val syncStory by tasks.registering(Sync::class) {
     val story = rootProject.file("../Story.html")
-    from(story)
+    val chime = rootProject.file("../LastChime/LastChime.lantern")
+    from(story, chime)
     into(readerAssets)
-    doFirst { check(story.isFile) }
+    doFirst { check(story.isFile && chime.isFile) }
 }
 android {
     namespace = "studio.lantern.reader"
@@ -16,8 +17,8 @@ android {
         applicationId = "studio.lantern.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 147
-        versionName = "0.147"
+        versionCode = 148
+        versionName = "0.148"
     }
     sourceSets.getByName("main").assets.srcDir(readerAssets)
     compileOptions {

@@ -18,3 +18,10 @@ summary:after{content:"+";font-size:1.25rem}details[open] summary:after{content:
 button{display:block;border:none;width:100%;min-height:52px;margin-top:14px;background:#ffcd80;color:#202130;font:700 1rem/1.6 system-ui;border-radius:14px;padding:10px 16px;cursor:pointer}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #8ef1d1;outline-offset:3px}
+#chime,#open{background:#192d44;color:#f5f8ff;border:1px solid #33516a}
+#chime{color:#ffce83}
+#theater:not([hidden]){position:fixed;inset:0;display:flex;flex-direction:column}
+nav{display:flex;align-items:center;gap:12px;padding:2px 12px;background:#102034}
+nav button{background:none;color:#ffce83;width:auto;min-height:48px;margin:0;padding:7px;flex:none}
+nav b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#theater iframe{width:100%;flex:1;min-height:0;border:0}
