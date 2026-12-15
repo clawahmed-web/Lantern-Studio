@@ -62,6 +62,10 @@ body.play main{max-width:none;padding:0}
 #actions>[hidden],#sky .zone[hidden]{display:none!important}
 #replyNotice{padding:4px 10px;color:#b1eede;font-size:14px}
 #harborDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
+#gamePuzzle #puzzleHints{display:block;margin:8px 0 14px;padding:6px 12px;background:#173638;border-radius:12px;border:1px solid #396a62;font-size:14px;overflow-wrap:anywhere}
+#gamePuzzle #puzzleHints[hidden]{display:none}
+#gamePuzzle #puzzleHints p{margin:4px 0;color:#e2fffa;background:none;border:0;padding:2px}
+#puzzleHints b{color:#88f0d6}
 #gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
 #gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
 #gamePuzzle h2{color:#ffe1a6}
@@ -5032,19 +5036,21 @@ function returnToStation(){
  return true
 }
 const puzzleMisses=new Map()
+// Hints reflect all wrong submissions this round, including earlier attempts at a station.
+const puzzleHistory=new Map()
 function puzzleSlot(scene,option){return scene+'/'+option}
 function taskAt(slot){
  if(typeof slot!=='string'||!/^(0|[1-9][0-9]*)\/(0|[1-9][0-9]*)$/.test(slot))return
  const [i,j]=slot.split('/')
  return project.scenes[i]?.puzzles?.[j]
 }
-function readMisses(entries){
+function readMisses(entries,cumulative=false){
  if(!Array.isArray(entries))return null
  const map=new Map()
  for(const pair of entries){
   if(!Array.isArray(pair)||pair.length!==2)return null
   const [slot,count]=pair,task=taskAt(slot)
-  if(!task||map.has(slot)||!Number.isSafeInteger(count)||count<1||task.limit&&count>task.limit)return null
+  if(!task||map.has(slot)||!Number.isSafeInteger(count)||count<1||!cumulative&&task.limit&&count>task.limit)return null
   map.set(slot,count)
  }
  return map
@@ -5054,7 +5060,8 @@ function setMisses(map){
  for(const [slot,count] of map)puzzleMisses.set(slot,count)
 }
 function validPuzzle(task){
- return (task.limit==null||Number.isInteger(task.limit)&&inRange(task.limit,1,9))&&
+ return [task.hint2,task.hint3].every(value=>value==null||typeof value==='string'&&value.length<=160)&&
+  (task.limit==null||Number.isInteger(task.limit)&&inRange(task.limit,1,9))&&
   typeof task.prompt==='string'&&task.prompt.length<=180&&
   typeof task.goal==='string'&&/^[1-4]{2,8}$/.test(task.goal)
 }
@@ -5075,6 +5082,7 @@ function openPuzzle(s,index,task,accept){
  const slot=puzzleSlot(idx,index)
  let misses=playing?puzzleMisses.get(slot)||0:0
  const remaining=()=>task.limit?Math.max(0,task.limit-misses):Infinity
+ let history=playing?puzzleHistory.get(slot)||0:0
  const meter=el('p',box)
  meter.id='puzzleMeter'
  meter.setAttribute('role','status')
@@ -5088,6 +5096,21 @@ function openPuzzle(s,index,task,accept){
  const feedback=el('p',box)
  feedback.id='puzzleFeedback'
  feedback.setAttribute('role','status')
+ const hints=el('div',box)
+ hints.id='puzzleHints'
+ hints.setAttribute('aria-live','polite')
+ function updateHints(){
+  hints.replaceChildren()
+  for(const n of [2,3]){
+   const text=task['hint'+n]?.trim()
+   if(history<n||!text)continue
+   const message=el('p',hints)
+   el('b',message,n===2?'تلميح • ':'تلميح إضافي • ')
+   el('span',message,text)
+  }
+  hints.hidden=!hints.childElementCount
+ }
+ updateHints()
  const controls=el('div',box)
  controls.className='row'
  const back=el('button',controls,'تراجع')
@@ -5137,6 +5160,9 @@ function openPuzzle(s,index,task,accept){
   if(!remaining()||answer.length!==task.goal.length||!box.isConnected)return
   if(answer===task.goal)return finish(true)
   misses++
+  history++
+  if(playing)puzzleHistory.set(slot,history)
+  updateHints()
   if(!remaining()&&returnToStation())return
   if(playing){
    puzzleMisses.set(slot,misses)
@@ -5379,6 +5405,7 @@ function playMovement(s){
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){
  gameStation=null
+ puzzleHistory.clear()
  puzzleMisses.clear()
  takenLoot.clear()
  if(resetTrace)rehearsal.length=0
