@@ -8576,7 +8576,9 @@ function appMakerPanel(parent){
  const message=el('p',panel);message.id='appMessage';message.setAttribute('role','status')
  const apply=el('button',panel,'حفظ الإعدادات');apply.id='appApply'
  const revert=el('button',panel,'إلغاء التعديل');revert.id='appRevert'
- const save=el('button',panel,'تنزيل إعدادات التطبيق');save.id='appSave'
+ const full=el('button',panel,'تنزيل القصة للتطبيق');full.id='appStory'
+ el('small',panel,'يشمل كل الفروع وصورها وتسجيلاتها. احتفظ بملف LanternStory.json محليًا.')
+ const save=el('button',panel,'تنزيل الإعدادات فقط');save.id='appSave'
  el('small',panel,'احفظ مشروعك أيضًا. استخدم ملف LanternApp.json في أمر تجهيز القالب على الكمبيوتر.')
  const settings=()=>({applicationId:id.value,...brand.values()})
  function refresh(){
@@ -8587,7 +8589,7 @@ function appMakerPanel(parent){
   id.setAttribute('aria-invalid',String(!!issue))
   apply.disabled=!!error||!changed
   revert.disabled=!changed&&!brand.issue()
-  save.disabled=!!error||changed
+  full.disabled=save.disabled=!!error||changed
   message.textContent=error||(changed?'المعرّف صالح. احفظ الإعدادات لتطبيقه.':'الإعدادات محفوظة في المشروع.')
  }
  revert.onclick=()=>{
@@ -8603,6 +8605,18 @@ function appMakerPanel(parent){
   persist();refresh()
  }
  id.oninput=refresh
+ full.onclick=()=>{
+  if(full.disabled||!validAppSettings(project.androidExport))return
+  try{
+   const story=audienceProject()
+   decodeProject(structuredClone(story))
+   const output={...appRecipe(project.androidExport),story}
+   download('LanternStory.json',JSON.stringify(output),'application/json')
+   message.textContent='تم تجهيز '+story.scenes.length+' مشاهد. استخدم ملف LanternStory.json مع أمر بناء القالب.'
+  }catch(error){
+   message.textContent='تعذّر تجهيز القصة. '+(error instanceof RangeError?error.message:'راجع المشاهد والقرارات.')
+  }
+ }
  save.onclick=()=>{
   if(save.disabled||!validAppSettings(project.androidExport))return
   download('LanternApp.json',JSON.stringify(appRecipe(project.androidExport)),'application/json')
@@ -8613,7 +8627,8 @@ const androidBuildGuide=[
  ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.'],
  ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.'],
  ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.'],
- ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.']
+ ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.'],
+ ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)
@@ -13906,12 +13921,20 @@ function audienceSource(html){
  return html.replace(/\/\*author\*\/[\s\S]*?\/\*\/author\*\//g,'')
             .replace(/<!--author-->[\s\S]*?<!--\/author-->/g,'')
 }
-function exportStory(){
+function audienceProject(){
  const report=auditStory(project.scenes)
- if(report.broken.length){alert(report.broken.join(String.fromCharCode(10)));return}
- const data=encodeProject({...project,androidExport:undefined,places:undefined,brief:undefined,scriptDraft:undefined,scriptBoard:undefined})
+ if(report.broken.length)throw new RangeError(report.broken.join(String.fromCharCode(10)))
+ const {name,scenes,findEndings,manualOnly,gameResults}=project
+ const data=encodeProject({name,scenes,findEndings,manualOnly,gameResults})
  for(const s of data.scenes)for(const item of [s,...s.cast??[]]){delete item.cutSource;if(!item.rigging?.show)delete item.rigging}
- download('Story.html',pageWithData(audienceSource(template),'payload',data),'text/html')
+ return data
+}
+function exportStory(){
+ try{
+  download('Story.html',pageWithData(audienceSource(template),'payload',audienceProject()),'text/html')
+ }catch(error){
+  alert(error instanceof RangeError?error.message:'تعذّر تصدير القصة. راجع وجهات القرارات.')
+ }
 }
 /*/author*/
 // Missing optional controls in legacy projects use the editor defaults.

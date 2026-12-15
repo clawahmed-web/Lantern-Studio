@@ -142,6 +142,59 @@ def check_brand(p):
     return settings
 
 
+def check_story(p):
+    from build_story import payload
+    from copy import deepcopy
+    # Only the second ending has media. The editor's asset library and drafts stay private.
+    p.evaluate("""()=>{
+        project.scenes=[
+           scene(['البدء','اختر طريقك',0,[['يمين',0,1],['يسار',1,2]]]),
+           scene(['الشمس','وصول',0,[]]),
+           scene(['القمر','</script><script>window.injected=true</script> $&',1,[]])
+        ]
+        project.name='القصة الكاملة'
+        Object.assign(project.scenes[2],{hero:avatar,sound:practiceTone(480),cutSource:'data:image/png;base64,DO_NOT_SHIP'})
+        project.places=[{name:'DO_NOT_SHIP',data:{bg:avatar,theme:2}}]
+        project.scriptDraft='DO_NOT_SHIP'
+        project.extra='DO_NOT_SHIP'
+        idx=0;render();openTab(4)
+    }""")
+    p.click('#appMaker summary')
+    with p.expect_download() as got:
+        p.click('#appStory')
+    assert got.value.suggested_filename=='LanternStory.json'
+    cfg=json.loads(Path(got.value.path()).read_text())
+    assert len(cfg['story']['scenes'])==3
+    assert 'DO_NOT_SHIP' not in json.dumps(cfg)
+    assert p.evaluate("project.extra==='DO_NOT_SHIP'&&project.places.length===1")
+    bad=deepcopy(cfg)
+    bad['story']['scenes'][0]['choices'][0][2]='gone'
+    rejected(bad)
+    bad=deepcopy(cfg)
+    bad['story']['scenes'][2]['sound']='https://example.invalid/voice'
+    rejected(bad)
+    rejected(dict(cfg,story='<script>'))
+    with TemporaryDirectory() as temp:
+        with ZipFile(export_template(Path(temp), config=cfg)) as z:
+            names=[n for n in z.namelist() if '/assets/' in n]
+            assert names==['LanternPlayer/app/src/main/assets/Story.html']
+            html=z.read(names[0]).decode()
+    assert 'DO_NOT_SHIP' not in html and APP_ID not in html and 'appMaker' not in html
+    exported=download(p,p,'exportStory()').decode()
+    assert json.loads(payload(html))==cfg['story']==json.loads(payload(exported))
+    for doc in (exported,html):
+        for number in (0,1):
+            p.goto('about:blank')
+            p.set_content(doc)
+            p.locator('#actions button').nth(number).click()
+            assert p.evaluate('idx')==number+1 and p.evaluate('typeof window.injected')=='undefined'
+            if number:
+                assert p.evaluate('current().hero')==cfg['story']['scenes'][2]['hero']
+                assert p.evaluate('current().sound.startsWith("data:audio/")')
+                assert p.evaluate('current().name')=='القمر'
+    print('PASS Android story, second ending media offline, escaped text, excluded drafts and source art')
+
+
 def check():
     for value in INVALID:
         rejected(dict(format=FORMAT,applicationId=value))
@@ -174,6 +227,9 @@ def check():
                 assert p.evaluate('playing&&!!fixed')
                 p.locator('#actions button').nth(index).click()
                 assert p.evaluate('idx!==0')
+    with editor() as (p,_):
+        p.evaluate("project.androidExport={applicationId:'org.example.story_2'}")
+        check_story(p)
     print('PASS app identity, duplicate dots, reserved names, cancel, reopen, .lantern, staged Gradle, two offline choices')
 
 
