@@ -1,5 +1,6 @@
 """Real UI -> portable project, Android recipe, offline story and staged source."""
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -26,6 +27,25 @@ def check_project(p, config):
     raw=download(p,p,'saveFile()').decode()
     bundle=download(p,p,'saveBundle(document.querySelector("#saveBundle"))').decode()
     assert p.evaluate('raw=>readProject(raw).androidExport', raw)==config
+    if config.get("icon") and len(sys.argv)>1 and sys.argv[1].endswith(".apk"):
+        from check_android import HOME, packaged
+        assets=packaged(sys.argv[1])
+        def serve(route):
+            name=route.request.url.removeprefix(HOME)
+            mime={'js':'application/javascript','html':'text/html','css':'text/css','lantern':'application/json'}
+            route.fulfill(body=assets[name],content_type=mime[name.split('.')[-1]]+';charset=utf-8')
+        with p.context.browser.new_context(offline=True, reduced_motion="reduce") as ctx:
+            phone=ctx.new_page()
+            phone.set_default_timeout(15000)
+            phone.route('**/*',serve)
+            phone.goto(HOME+'index.html')
+            with phone.expect_file_chooser() as picked:
+                phone.click('#open')
+            picked.value.set_files(dict(name='Identity.lantern',mimeType='application/json',buffer=bundle.encode()))
+            phone.wait_for_function("document.querySelector('#status').textContent.includes('تم فتح')")
+            phone.click('#play')
+            phone.frame_locator('#theater iframe').locator('#actions button').first.wait_for()
+            print('PASS illustrated bundle in Android reader assets')
     assert p.evaluate('async raw=>(await unpackProject(JSON.parse(raw))).androidExport', bundle)==config
     assert p.evaluate("""raw=>{
         const x=JSON.parse(raw)
@@ -71,6 +91,57 @@ def recipe(p):
     return json.loads(Path(d.value.path()).read_text())
 
 
+def check_brand(p):
+    import io
+    from PIL import Image
+    title = 'قصص & نور 50% "ليلة"'
+    p.fill('#appLabel',title)
+    def upload(content):
+        p.set_input_files('#appIcon',dict(name='local.png',mimeType='image/png',buffer=content))
+    upload(b'broken')
+    p.wait_for_function("document.querySelector('#appMessage').textContent.includes('تعذّر')")
+    assert p.is_disabled('#appSave')
+    for w,h in [(320,160),(100,200)]:
+        icon=Image.new('RGBA',(w,h),(255,140,18,152))
+        img=io.BytesIO()
+        icon.save(img,'PNG')
+        upload(img.getvalue())
+        p.wait_for_function("""()=>[...document.querySelectorAll('#appPreview img')].every(
+          img=>img.complete && img.naturalHeight===512 && !img.hidden)
+          && !document.querySelector('#appApply').disabled""")
+        assert p.locator('#appPreview img').count()==2
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        p.click('#appApply')
+        cfg=recipe(p)
+        assert cfg['label']==title and cfg['applicationId']==APP_ID
+        with TemporaryDirectory() as temp:
+            with ZipFile(export_template(Path(temp),config=cfg)) as z:
+                path='LanternPlayer/app/src/main/'
+                manifest=z.read(path+'AndroidManifest.xml')
+                assert b'@mipmap/lantern_player' in manifest
+                assert b'&amp;' in z.read(path+'res/values/strings.xml')
+                for dpi,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+                    file=path+f'res/mipmap-{dpi}/lantern_player.png'
+                    with Image.open(io.BytesIO(z.read(file))) as result:
+                        assert result.size==(size,size)
+                        alpha=result.getchannel('A')
+                        left,top,right,bottom=alpha.point(lambda x:255 if x>80 else 0).getbbox()
+                        assert abs((right-left)/(bottom-top)-w/h)<0.15
+                        assert abs(left+right-size)<=1 and abs(top+bottom-size)<=1
+                        assert alpha.getpixel((0,0))==0 and alpha.getpixel((size//2,size//2))==152
+    settings=p.evaluate('project.androidExport')
+    p.click('#appDropIcon')
+    assert p.is_disabled('#appSave')
+    p.click('#appRevert')
+    assert p.locator('#appPreview img').first.get_attribute('src')==settings['icon']
+    check_project(p,settings)
+    assert p.input_value('#appLabel')==title
+    rejected(dict(cfg,icon='data:image/png;base64,xxxx'))
+    rejected(dict(cfg,label='x\n\x00'))
+    print('PASS labels, XML, transparent portrait/landscape icons, alpha, 5 densities, reject, cancel, reload')
+    return settings
+
+
 def check():
     for value in INVALID:
         rejected(dict(format=FORMAT,applicationId=value))
@@ -92,7 +163,9 @@ def check():
                 assert f'applicationId = "{APP_ID}"' in script
                 assert 'namespace = "studio.lantern.player"' in script
                 assert all(b'LanternAndroid/' not in z.read(n) for n in z.namelist())
+        brand=check_brand(p)
         exported=download(p,p,'exportStory()').decode()
+        assert brand['icon'] not in exported and brand['label'] not in exported
         for html in [exported,Path('Story.html').read_text()]:
             assert all(key not in html for key in ('androidExport',APP_ID,'appMaker','LanternAndroid/'))
             for index in [0,1]:

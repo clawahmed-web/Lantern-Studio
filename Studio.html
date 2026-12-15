@@ -4449,6 +4449,9 @@ const largeMedia=64*1024
 let saveRevision=0
 function mediaSlots(data){
  const slots=[]
+/*author*/
+ if(data.androidExport?.icon)slots.push([data.androidExport,'icon'])
+/*/author*/
  for(const s of data.scenes){
   for(const field of ['bg','hero','sound','music'])slots.push([s,field])
   for(const a of s.cast??[])slots.push([a,'src'])
@@ -8475,12 +8478,91 @@ function applicationIdIssue(value){
  }
  return ''
 }
+function validAppLabel(value){
+ return typeof value==='string'&&value.length<=60&&!/[\u0000-\u001f\u007f-\u009f\ud800-\udfff\ufffe\uffff]/u.test(value)
+}
 function validAppSettings(data){
  return data&&typeof data==='object'&&!Array.isArray(data)&&
-  Object.keys(data).every(k=>k==='applicationId')&&!applicationIdIssue(data.applicationId)
+  Object.keys(data).every(k=>['applicationId','icon','label'].includes(k))&&!applicationIdIssue(data.applicationId)&&
+  (!Object.hasOwn(data,'label')||validAppLabel(data.label)&&data.label.trim()===data.label&&!!data.label)&&
+  (!Object.hasOwn(data,'icon')||typeof data.icon==='string'&&data.icon.length<=1600000&&
+   /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(data.icon))
 }
 function appRecipe(settings){
  return {format:'LanternAndroid/1',...settings}
+}
+function appBrand(parent,changed){
+ const name=el('input',el('label',parent,'الاسم تحت الأيقونة'))
+ name.id='appLabel';name.maxLength=60;name.placeholder='فانوس'
+ const hint=el('small',parent,'أضف صورة تملك حق استخدامها. PNG أو JPEG أو WebP حتى 8 ميجابايت. تظهر المعاينة على خلفيتين.')
+ const file=el('input',el('label',parent,'صورة الأيقونة'))
+ file.id='appIcon';file.type='file';file.accept='image/png,image/jpeg,image/webp'
+ file.style.maxWidth='100%'
+ const preview=el('div',parent);preview.id='appPreview'
+ preview.style.cssText='display:flex;gap:6px;margin-block:8px;min-width:0'
+ const cards=['#fff4df','#191825'].map((bg,i)=>{
+  const card=el('div',preview)
+  card.style.cssText='flex:1;min-width:0;text-align:center;border-radius:12px;padding:10px 4px;font-size:13px;background:'+bg+';color:'+(i?'#fff':'#251c25')
+  const img=el('img',card);img.alt='';img.width=64;img.height=64;img.hidden=true
+  const label=el('div',card);label.dir='auto'
+  label.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+  return {img,label}
+ })
+ const remove=el('button',parent,'حذف الأيقونة');remove.id='appDropIcon'
+ let icon='',job=0,error='',pending=false
+ function render(){
+  for(const {img,label} of cards){
+   img.hidden=!icon
+   if(icon&&img.getAttribute('src')!==icon)img.src=icon
+   if(!icon)img.removeAttribute('src')
+   label.textContent=name.value.trim()||'فانوس'
+  }
+  remove.disabled=!icon&&!pending
+  changed()
+ }
+ function load(config){
+  job++;pending=false;error=''
+  icon=config?.icon||'';name.value=config?.label||''
+  render()
+ }
+ file.onchange=async()=>{
+  const input=file.files[0]
+  if(!input)return
+  file.value=''
+  const token=++job
+  pending=true;error='';render()
+  let url
+  try{
+   if(input.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(input.type))throw Error()
+   const img=new Image()
+   url=URL.createObjectURL(input);img.src=url
+   await img.decode()
+   const w=img.naturalWidth,h=img.naturalHeight
+   if(!w||!h||w*h>24000000)throw Error()
+   if(token!==job)return
+   const canvas=document.createElement('canvas')
+   canvas.width=canvas.height=512
+   const ctx=canvas.getContext('2d'),scale=416/Math.max(w,h)
+   ctx.imageSmoothingQuality='high'
+   ctx.drawImage(img,(512-w*scale)/2,(512-h*scale)/2,w*scale,h*scale)
+   icon=canvas.toDataURL('image/png')
+  }catch{
+   if(token===job)error='تعذّر فتح الأيقونة. اختَر صورة سليمة أصغر أو ألغِ التعديل.'
+  }finally{
+   if(url)URL.revokeObjectURL(url)
+   if(token===job){pending=false;render()}
+  }
+ }
+ name.oninput=render
+ remove.onclick=()=>{job++;pending=false;error='';icon='';render()}
+ return {load,values(){
+  const label=name.value.trim()
+  return {...(label?{label}:{}),...(icon?{icon}:{})}
+ },issue(){
+  if(pending)return 'جارٍ تجهيز الأيقونة…'
+  if(error)return error
+  return validAppLabel(name.value.trim())?'':'استخدم اسمًا حتى 60 حرفًا من دون رموز تحكّم.'
+ }}
 }
 function appMakerPanel(parent){
  const panel=el('details',parent);panel.id='appMaker'
@@ -8490,24 +8572,27 @@ function appMakerPanel(parent){
  id.id='appId';id.dir='ltr';id.placeholder='org.example.story'
  id.autocapitalize='none';id.spellcheck=false;id.autocomplete='off'
  id.setAttribute('aria-describedby','appMessage')
+ const brand=appBrand(panel,refresh)
  const message=el('p',panel);message.id='appMessage';message.setAttribute('role','status')
  const apply=el('button',panel,'حفظ الإعدادات');apply.id='appApply'
  const revert=el('button',panel,'إلغاء التعديل');revert.id='appRevert'
  const save=el('button',panel,'تنزيل إعدادات التطبيق');save.id='appSave'
  el('small',panel,'احفظ مشروعك أيضًا. استخدم ملف LanternApp.json في أمر تجهيز القالب على الكمبيوتر.')
- const settings=()=>({applicationId:id.value})
+ const settings=()=>({applicationId:id.value,...brand.values()})
  function refresh(){
-  const error=applicationIdIssue(id.value)
-  const changed=id.value!==(project.androidExport?.applicationId||'')
-  id.setAttribute('aria-invalid',String(!!error))
+  const issue=applicationIdIssue(id.value)
+  const error=issue||brand.issue()
+  const original=project.androidExport||{},draft=settings()
+  const changed=['applicationId','icon','label'].some(k=>(draft[k]||'')!==(original[k]||''))
+  id.setAttribute('aria-invalid',String(!!issue))
   apply.disabled=!!error||!changed
-  revert.disabled=!changed
+  revert.disabled=!changed&&!brand.issue()
   save.disabled=!!error||changed
   message.textContent=error||(changed?'المعرّف صالح. احفظ الإعدادات لتطبيقه.':'الإعدادات محفوظة في المشروع.')
  }
  revert.onclick=()=>{
   id.value=project.androidExport?.applicationId||''
-  refresh()
+  brand.load(project.androidExport)
  }
  apply.onclick=()=>{
   const next=settings()
@@ -8527,7 +8612,8 @@ function appMakerPanel(parent){
 const androidBuildGuide=[
  ['تجهيز أدوات أندرويد','من مجلد Lantern على الكمبيوتر شغّل python -B android_tools.py أو استخدم py على ويندوز. من «التسليم» افتح «أدوات بناء التطبيق» واختَر ملف التقرير الجديد من private. صحّح المكوّن المشار إليه ثم أعد الفحص.'],
  ['قالب التطبيق المستقل','شغّل python -B android_template.py من مجلد Lantern لإنتاج ZIP جديد داخل private. فكّه في مجلد مستقل وافتح LanternPlayer في Android Studio. يعرض القالب شاشة انتظار من غير قصص أو مكتبة القارئ.'],
- ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.']
+ ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.'],
+ ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)

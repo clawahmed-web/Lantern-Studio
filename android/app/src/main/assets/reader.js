@@ -99,6 +99,7 @@ async function verifyBook() {
     known.add(path)
    }
    const slots = mediaSlots(project)
+   if (project.androidExport?.icon) slots.push([project.androidExport, 'icon'])
    for (const s of project.scenes) for (const actor of s.cast ?? []) slots.push([actor, 'obj'])
    let size = 0
    for (const [owner, key] of slots) {

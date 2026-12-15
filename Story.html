@@ -4328,6 +4328,7 @@ const largeMedia=64*1024
 let saveRevision=0
 function mediaSlots(data){
  const slots=[]
+
  for(const s of data.scenes){
   for(const field of ['bg','hero','sound','music'])slots.push([s,field])
   for(const a of s.cast??[])slots.push([a,'src'])
