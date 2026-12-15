@@ -9201,6 +9201,54 @@ function streetGame(){
  })
  return {name:'قبل رفع الستار',gameResults:true,scenes}
 }
+function vaultArt(open){
+ const stars=Array.from({length:52},(_,i)=>'<circle cx="'+(i*173%900)+'" cy="'+(5+i*31%234)+'" r="'+(1+i%3*.4)+'" fill="#ffe0a2"/>').join('')
+ const wall=Array.from({length:13},(_,i)=>'<path d="M'+(70*i)+' 0v372" stroke="#604238" stroke-width="4"/>').join('')
+ const hour='<circle r="47" fill="#f1cb85"/><g stroke="#633c35" stroke-width="5">'+
+  Array.from({length:12},(_,i)=>'<path transform="rotate('+30*i+')" d="M0 35V42"/>').join('')+
+  '<path d="M0 -32V0L22 10" fill="none" stroke-linecap="round"/></g><circle r="6" fill="#964f33"/>'
+ const anchor='<g fill="none" stroke="#f9d187" stroke-width="9" stroke-linecap="round"><circle cy="-35" r="12"/><path d="M0 -22V42M-20 -12H20M-41 11Q0 74 41 11M-42 29V9L-23 14M42 29V9L23 14"/></g>'
+ const star='<path d="M0 -52L12 -14L49 -17L22 9L32 44L0 24L-32 44L-22 9L-49 -17L-12 -14Z" fill="#fbd184"/><path d="M0 -28L8 -4H26L12 8L17 26L0 14Z" fill="#d68745"/>'
+ const device=(x,glyph)=>'<g transform="translate('+x+' 174)"><path d="M-72 93V-12A72 72 0 0 1 72 -12V93Z" stroke="#ba7d49" stroke-width="5" fill="#102036"/>'+
+  '<circle r="61" stroke="#ba7d49" stroke-width="3" fill="#174453"/>'+glyph+
+  '<rect x="-83" y="83" width="166" height="75" rx="12" fill="#071b26" stroke="#936540" stroke-width="5"/>'+
+  '<path d="M-89 79H89M-89 165H89" stroke="#d79f63" stroke-width="8" stroke-linecap="round"/></g>'
+ const door='<path d="M649 366V126A95 95 0 0 1 839 126V366Z" stroke="#885135" stroke-width="17" fill="#153553"/>'+
+  '<path d="M654 366V126A90 90 0 0 1 834 126V366" fill="none" stroke="#ecab69" stroke-width="4"/>'
+ const bolts='<g fill="#f4bb6e" stroke="#754733" stroke-width="4">'+[696,744,792].map(x=>
+  '<g transform="translate('+x+' 166)"><path d="M-12 0V-12A12 12 0 0 1 12 -12V0" fill="none" stroke="#eabe7f" stroke-width="6"/><rect x="-19" width="38" height="33" rx="6"/><circle cy="13" r="3"/></g>').join('')+'</g>'
+ const room='<rect width="900" height="480" fill="#382b32"/>'+wall+'<path d="M0 361H900V480H0Z" fill="#241e2a"/><path d="M0 364H900M0 405H900M0 463H900" stroke="#704b3b" stroke-width="4"/>'+door+bolts+
+  '<path d="M0 0H900V480H0Z" fill="url(#light)"/>'+device(118,hour)+device(316,anchor)+device(514,star)
+ const bay='<rect width="900" height="480" fill="#0c374e"/>'+stars+'<circle cx="450" cy="148" r="65" fill="#ffe5a0"/>'+
+  '<path d="M0 266L296 201L510 254L693 167L900 240V480H0Z" fill="#166267"/><path d="M0 264H900V480H0Z" fill="#388890"/>'+
+  '<path d="M390 283H490M428 301H512M386 320H466M416 337H508" stroke="#efc483" stroke-width="6" stroke-linecap="round"/>'+
+  '<path fill="#251d29" fill-rule="evenodd" d="M0 0H900V480H0ZM134 480V250C134 -66 766 -66 766 250V480Z"/>'+
+  '<path d="M119 480V250C119 -91 781 -91 781 250V480" fill="none" stroke="#bb854e" stroke-width="14"/>'
+ return lessonImage('<defs><radialGradient id="light"><stop stop-color="#e28a3f" stop-opacity=".25"/><stop offset="1" stop-color="#090e1d" stop-opacity=".35"/></radialGradient></defs>'+(open?bay:room))
+}
+function escapeGame(){
+ const locks=[
+  ['الساعة','123','الشروق أولًا، يليه الهلال، ثم نجمة المساء.','ابدأ بالشمس.','النجمة آخر رمز.'],
+  ['السفينة','421','ثبتنا المركب، وظهر الهلال، ونمنا لحد الشروق.','المرساة بتثبّت المركب.','الرمز الأوسط هو القمر.'],
+  ['النجمة','312','بين النجمة والهلال شمس. النجمة تيجي قبل الشمس.','الشمس في النص.','ابدأ بالنجمة واختم بالقمر.']
+ ]
+ const room=scene(['غرفة البحّار','الباب مقفول. حلّ ألغاز الساعة والسفينة والنجمة بأي ترتيب، وخد مفتاح من كل لغز. افتح الحقيبة لمراجعة مفاتيحك.',0,
+  [...locks.map(([name])=>[name,1,0]),['الباب',0,2,3,1]]])
+ room.bg=vaultArt(false)
+ room.gameCheckpoint=true
+ room.tools=locks.map(([name])=>({mode:'take',name:'مفتاح '+name}))
+ room.puzzles=locks.map(([,goal,prompt,hint2,hint3])=>({goal,prompt:'رتّب من اليسار. '+prompt,hint2,hint3,limit:4}))
+ room.zones=[4,26,48,74].map(x=>({x,y:54,w:18,h:14}))
+ room.winFx=['bell','bell','bell','bell']
+ room.failFx=['low','low','low','low']
+ const blocked=scene(['الباب لسه مقفول','محتاج مفاتيح الألغاز التلاتة. تكرار اللغز بيفتحه للتدريب بس. راجع الحقيبة وشوف أنهي مفتاح ناقص.',0,[['أرجع للألغاز',0,0]]])
+ blocked.bg=room.bg
+ const outside=scene(['شاطئ القمر','لفّيت المفاتيح التلاتة، وفجأة الهوا المالح ملأ الغرفة. الباب اتفتح على البحر. خرجت قبل إبحار آخر مركب!',0])
+ outside.bg=vaultArt(true)
+ const scenes=[room,blocked,outside]
+ for(const s of scenes)Object.assign(s,{hide:true,motion:0,scoreName:'المفاتيح'})
+ return {name:'مفاتيح البحّار',gameResults:true,scenes}
+}
 function museumGame(){
  const exhibits=[
   ['المنشور','الضوء الأبيض فيه ألوان كتير. كل لون بينكسر بزاوية مختلفة في المنشور، عشان كده بنشوف الطيف.'],
@@ -9475,7 +9523,8 @@ const gameGuide=[
  ["فصل الكسور", "افتح «تجربة فصل الكسور» في اللعب في المشهد. اضغط «عرض القصة» واختَر من السبورة. جرّب «نصف» ثم راجع التلميح وعدّل إجابتك. كل سؤال صحيح بيفتح المثال التالي. لتغيير الدرس بدّل صورة السبورة ونص السؤال، ثم اربط كل إجابة خاطئة بتلميح يرجع لنفس السؤال. شخصية أبلة سلمى مستقلة عن السبورة وتقدر تحرّكها أو تستبدلها."],
  ["الكتاب الحي • رسالة من البحر", "من اللعب في المشهد افتح «تجربة رسالة من البحر» واختر عرض القصة. اضغط «رُقعةً» في النص لقراءة معناها. ارجع واختر مسار يارا. لعمل كتابك، افتح المشهد ثم «معاني الكلمات» تحت النص. اكتب كلمة واحدة ومعناها واحفظها. كرّرها بمعنى جديد لتعديله. اكتب الكلمة بالصيغة اللي في النص، والتشكيل اختياري. الكلمة العادية مش هتغيّر الصفحة."],
  ["المكتبة الافتراضية", "في اللعب في المشهد افتح «تجربة مكتبة الحيّ» واعرض القصة. اختَر رف العلوم أو الرحلات وافتح غلافًا لقراءة مقتطف. ارجع لنفس الرف لتصفّح الكتاب الآخر، أو استعِر كتابًا وشوف اسمه في الحقيبة. في نسختك عدّل اسم الكتاب في قرار الرف وفي بطاقة الكتاب وأداة الاستعارة معًا، ثم احفظ المشروع."],
- ["مغامرة الشارع • قبل رفع الستار", "من اللعب في المشهد افتح «تجربة قبل رفع الستار». الدبوس الأحمر مكانك، واضغط على اسم مكان متصل بيك بطريق. جرّب السوق ثم ارجع للميدان وامشِ من عند الساعة. عشان تعمل خريطتك، اعمل مشهد لكل محطة وحطّ فيه قرارات للأماكن المجاورة بس. لو غيّرت الطريق حدّث صورة الخريطة ومناطق التفاعل في كل محطة."]
+ ["مغامرة الشارع • قبل رفع الستار", "من اللعب في المشهد افتح «تجربة قبل رفع الستار». الدبوس الأحمر مكانك، واضغط على اسم مكان متصل بيك بطريق. جرّب السوق ثم ارجع للميدان وامشِ من عند الساعة. عشان تعمل خريطتك، اعمل مشهد لكل محطة وحطّ فيه قرارات للأماكن المجاورة بس. لو غيّرت الطريق حدّث صورة الخريطة ومناطق التفاعل في كل محطة."],
+ ["غرفة الهروب • مفاتيح البحّار", "في اللعب في المشهد افتح «تجربة مفاتيح البحّار». اختَر الساعة أو السفينة أو النجمة. اقرأ الدليل ورتّب الرموز من اليسار. ليك ٤ محاولات قبل الرجوع لآخر نقطة حفظ. اختبر الباب بمفتاحين ثم بثلاثة. لتغيير الألغاز عدّل الدليل والحل في قرار كل قفل، وخلي شرط فتح الباب مساوي لعدد الألغاز المختلفة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9525,7 +9574,8 @@ function gamePanel(p,s){
    ['class','فصل الكسور',classroomGame],
    ['book','رسالة من البحر',livingBook],
    ['library','مكتبة الحيّ',libraryGame],
-   ['street','قبل رفع الستار',streetGame]
+   ['street','قبل رفع الستار',streetGame],
+   ['escape','مفاتيح البحّار',escapeGame]
   ]){
    const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
    demo.id=id+'Demo'
