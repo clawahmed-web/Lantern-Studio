@@ -5142,11 +5142,15 @@ class LanternLink {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
  }
  static async desktop(request) {
-  const response=await fetch('/pair/session',{method:'POST',mode:'same-origin',credentials:'omit',
+  const abort=new AbortController()
+  const timeout=setTimeout(()=>abort.abort(),7000)
+  try{
+   const response=await fetch('/pair/session',{method:'POST',signal:abort.signal,mode:'same-origin',credentials:'omit',
    redirect:'error',keepalive:request.action==='close',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Lantern-Pair':'session'},body:JSON.stringify(request)})
   if(!response.ok)throw Error()
-  return response.json()
+  return await response.json()
+  }finally{clearTimeout(timeout)}
  }
  static mobile(ip,pin,request) {
   if(!this.port)return Promise.resolve({error:'unsupported'})
@@ -5192,6 +5196,7 @@ class LanternLink {
   this.token=token
   this.invite=ui.currentInvite()
   this.version=0
+  this.attempt=0
   this.state='waiting'
   for(const id of ['pairMake','pairRead','pairScan','pairPaste','pairIP','pairInterfaces','pairRefresh','pairScope']){
    const node=ui.node(id)
@@ -5213,18 +5218,40 @@ class LanternLink {
     const node=ui.node(id)
     if(node)node.disabled=false
    }
+   ui.node('pairRetry')?.remove()
    ui.node('pairState').textContent='وضع الربط مفعّل • لا يوجد اتصال بعد'
+   ui.badge('انتهت الجلسة')
   }
+ }
+ waitForNetwork(join) {
+  const ui=this.ui
+  const seconds=Math.min(30,2**this.attempt++)
+  ui.node('pairState').textContent='الاتصال متوقف مؤقتًا'
+  ui.badge('بانتظار الاتصال')
+  ui.node('pairNotice').textContent='هنحاول تاني بعد '+seconds.toLocaleString('ar-EG')+' ث. تقدر تلغي في أي وقت.'
+  for(const id of ['pairApprove','pairCheck','pairCueAction','pairCue']){
+   const node=ui.node(id)
+   if(node)node.disabled=true
+  }
+  const retry=()=>join?this.poll('join',{invite:this.invite.id}):this.poll()
+  ui.node('pairRetry')?.remove()
+  const button=this.button(ui.node('pairTools'),'pairRetry','حاول الآن',retry)
+  ui.node('pairCard').before(button)
+  this.timer=setTimeout(retry,1000*seconds)
  }
  async poll(action='status',payload={}) {
   if(this.closed)return
   clearTimeout(this.timer)
+  this.ui.node('pairRetry')?.remove()
   const turn=++this.version
   let result
   try {result=await this.request(action,payload)}
   catch {result={error:'network'}}
   if(this.closed||turn!==this.version)return
   const ui=this.ui
+  if(result.error==='network')return this.waitForNetwork(action==='join')
+  const recovering=this.attempt>0
+  this.attempt=0
   if(result.error||result.state==='closed'){
    this.invalidIdentity=result.error==='identity'
    const message={unsupported:'افتح الدعوة في تطبيق فانوس المحدّث على أندرويد.',
@@ -5233,9 +5260,24 @@ class LanternLink {
    ui.clearInvite(message[result.error]||'انتهت الجلسة أو رُفض الطلب. أنشئ دعوة جديدة.')
    return
   }
+  if(recovering&&result.state==='waiting'){
+   ui.node('pairState').textContent='عاد الاتصال • بانتظار الهاتف'
+   ui.node('pairNotice').textContent='شارك الدعوة مع هاتفك فقط.'
+  }
   if(result.state==='compare')this.compare(result)
   if(result.state==='paired'){
    if(this.state!=='paired')this.ready(result)
+   if(recovering||this.away!==Boolean(result.away)){
+    this.away=Boolean(result.away)
+    ui.badge(this.away?'بانتظار الهاتف':'الجهازان متصلان')
+    ui.node('pairState').textContent=this.away?'بانتظار عودة الهاتف':'تم تأكيد الجهازين'
+    ui.node('pairNotice').textContent=this.away?
+     'ممكن تكمّل التعديل. ستظهر الملاحظة على الهاتف عند رجوعه.':'اتصال مشفّر • الملاحظات مؤقتة ولا تُحفظ في المشروع.'
+    if(recovering){
+     if(!ui.host)ui.node('pairCheck').disabled=false
+     this.unread=null
+    }
+   }
    this.updateCue(result)
   }
   this.timer=setTimeout(()=>this.poll(),1200)
@@ -5276,6 +5318,7 @@ class LanternLink {
   card.append(label)
  }
  audit(card) {
+  const ui=this.ui
   const summary=document.createElement('p')
   summary.id='pairLimits'
   summary.setAttribute('role','status')
@@ -5286,12 +5329,17 @@ class LanternLink {
     for(const [op,label] of [['view','المشاهدة'],['control','التحكّم'],['media','إرسال الوسائط']]){
      if(this.closed)return
      const answer=await this.request('check',{operation:op})
+     if(answer.error==='identity'){
+      this.invalidIdentity=true
+      ui.clearInvite('تعذّر التحقق من هوية الكمبيوتر.')
+      return
+     }
      if(typeof answer.allowed!=='boolean')throw Error()
      checked.push(label+(answer.allowed?' ✓':' ✕'))
     }
     summary.textContent=checked.join(' • ')
    }catch{summary.textContent='تعذّر التحقق من الصلاحيات.'}
-   finally{button.disabled=false}
+   finally{button.disabled=this.attempt>0}
   })
   card.append(summary)
  }
@@ -5356,7 +5404,8 @@ class LanternLink {
   card.replaceChildren()
   this.describe(card,result.scope)
   this.cuePanel(card)
-  if(!ui.host)this.audit(card)
+  if(ui.host)this.button(card,'pairHide','متابعة التعديل مع إبقاء الربط',()=>ui.minimize())
+  else this.audit(card)
   this.button(card,'pairEnd','إنهاء الجلسة',()=>ui.clearInvite('انتهت الجلسة.'))
  }
 }
@@ -5378,8 +5427,31 @@ class LanternPair {
   this.role = role
   this.host = role === 'host'
  }
+ badge(message) {
+  this.connection=message
+  if(this.returnButton)this.returnButton.textContent='الربط • '+message
+ }
+ minimize() {
+  if(!this.host||!this.panel?.open||this.returnButton)return
+  const back=this.returnButton=document.createElement('button')
+  back.type='button'
+  back.id='pairRestore'
+  back.style.cssText='position:fixed;bottom:16px;left:16px;max-width:80vw;z-index:9999;min-height:48px;padding:10px 16px;background:#13364b;color:#acf4df;border-radius:20px;border:1px solid #68c8b4'
+  back.onclick=()=>this.open()
+  this.badge(this.connection)
+  document.body.append(back)
+  this.panel.close()
+  back.focus()
+ }
  open() {
   if (this.panel?.open) return
+  if(this.returnButton){
+   this.returnButton.remove()
+   this.returnButton=null
+   this.panel.showModal()
+   this.node('pairState').scrollIntoView({block:'nearest'})
+   return
+  }
   const panel = this.panel = document.createElement('dialog')
   panel.id = 'pairPanel'
   panel.setAttribute('aria-labelledby', 'pairHeading')
@@ -5393,7 +5465,7 @@ class LanternPair {
   this.node('pairSwitch').onclick = () => this.enable(!this.enabled)
   this.node('pairClose').onclick = () => this.close()
   panel.oncancel = e => { e.preventDefault(); this.close() }
-  panel.onclose = () => { if (this.panel === panel) this.close() }
+  panel.onclose = () => { if (this.panel === panel && !this.returnButton && !panel.open) this.close() }
   this.hidden = () => { if (document.hidden) this.enable(false) }
   this.leaving = () => this.close()
   document.addEventListener('visibilitychange', this.hidden)
@@ -5407,6 +5479,7 @@ class LanternPair {
   this.session?.abort()
   this.session = null
   this.enabled = active
+  if(!active)this.badge('الربط مغلق')
   const toggle = this.node('pairSwitch')
   toggle.textContent = active ? 'إيقاف وضع الربط' : 'تفعيل وضع الربط'
   toggle.setAttribute('aria-pressed', String(active))
@@ -5766,6 +5839,8 @@ class LanternPair {
   if (!this.panel) return false
   const panel = this.panel
   this.enable(false)
+  this.returnButton?.remove()
+  this.returnButton=null
   this.panel = null
   document.removeEventListener('visibilitychange', this.hidden)
   window.removeEventListener('pagehide', this.leaving)
@@ -8151,7 +8226,8 @@ const phoneGuide=[
  ["غيّر صوت الحكاية", "اضغط «الصوت واللهجة» بجوار «استمع». اختَر صوت الجهاز بدل التسجيل، ثم اللغة واللهجة واسم الصوت. جرّب «اسمع عيّنة»، واضبط السرعة والطبقة والمستوى. اللهجات تعتمد على الأصوات المثبّتة، واختيار اللغة يغيّر النطق فقط. في المحرّر تقدر تطبّق الإعدادات على كل المشاهد."],
  ["تأكيد الجهازين", "على الكمبيوتر ثبّت مكتبة cryptography ببايثون وشغّل pair_studio.py وافتح رابط المحرّر المحلي. في «ربط الأجهزة» اختر عنوان الشبكة وافتح دعوة. على الهاتف امسح الرمز واضغط اتصال. قارن الأرقام الستة على الشاشتين ووافق عليهما خلال دقيقتين. لو مختلفة اضغط إلغاء. الدعوة لجهاز واحد فقط."],
  ["صلاحية الهاتف", "قبل الدعوة اختَر مشاهدة فقط، أو أضف التحكم بالعرض أو إرسال الوسائط. راجع الصلاحية على الجهازين مع الرمز. بعد الاقتران اضغط «مراجعة صلاحياتي» من الهاتف. تغيير الصلاحية يحتاج دعوة جديدة. الصلاحية وحدها لا تنقل ملفًا ولا تعدّل القصة."],
- ["ملاحظة المخرج", "بعد موافقة الجهازين اكتب على الكمبيوتر ملاحظة قصيرة واضغط «إرسال الملاحظة». يقرأها صاحب الهاتف ويضغط «تأكيد القراءة» لتمسح وتقدر تبعت غيرها. لا يُرسل المشروع. إذا فشل التحقق من الكمبيوتر أوقف الجلسة وابدأ بدعوة جديدة."]
+ ["ملاحظة المخرج", "بعد موافقة الجهازين اكتب على الكمبيوتر ملاحظة قصيرة واضغط «إرسال الملاحظة». يقرأها صاحب الهاتف ويضغط «تأكيد القراءة» لتمسح وتقدر تبعت غيرها. لا يُرسل المشروع. إذا فشل التحقق من الكمبيوتر أوقف الجلسة وابدأ بدعوة جديدة."],
+ ["انقطاع الشبكة", "لو الاتصال انقطع، انتظر أو اضغط «حاول الآن». زر «متابعة التعديل مع إبقاء الربط» يصغّر نافذة الربط إلى زر يوضح حالة الهاتف. اضغطه للرجوع. راجع حالة الملاحظة قبل إعادة إرسالها. «إنهاء الجلسة» يوقف المحاولات."]
 ]
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],

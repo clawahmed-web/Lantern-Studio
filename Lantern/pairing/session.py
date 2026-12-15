@@ -62,7 +62,7 @@ class Meeting:
         self.accepted = set()
         self.lock = Lock()
         self.closed = False
-        self.start = self.seen = time.monotonic()
+        self.start = self.seen = self.phone_seen = time.monotonic()
         self.expires = int(time.time()) + 120
 
     @property
@@ -99,6 +99,8 @@ class Meeting:
             elif role != 'phone' or not same(token, self.guest):
                 raise Refused()
 
+            if role == 'phone':
+                self.phone_seen = time.monotonic()
             if action == 'close':
                 self.close()
                 return {'state':'closed'}
@@ -133,6 +135,8 @@ class Meeting:
             if self.paired:
                 status = {'state':'paired','scope':self.scope,'sequence':self.sequence,
                           'unread':self.cue is not None}
+                if role == 'computer':
+                    status['away'] = time.monotonic()-self.phone_seen > 6
                 if role == 'phone' and self.cue is not None:
                     status['cue'] = self.cue
                 return status

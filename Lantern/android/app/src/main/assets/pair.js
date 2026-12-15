@@ -5,8 +5,31 @@ class LanternPair {
   this.role = role
   this.host = role === 'host'
  }
+ badge(message) {
+  this.connection=message
+  if(this.returnButton)this.returnButton.textContent='الربط • '+message
+ }
+ minimize() {
+  if(!this.host||!this.panel?.open||this.returnButton)return
+  const back=this.returnButton=document.createElement('button')
+  back.type='button'
+  back.id='pairRestore'
+  back.style.cssText='position:fixed;bottom:16px;left:16px;max-width:80vw;z-index:9999;min-height:48px;padding:10px 16px;background:#13364b;color:#acf4df;border-radius:20px;border:1px solid #68c8b4'
+  back.onclick=()=>this.open()
+  this.badge(this.connection)
+  document.body.append(back)
+  this.panel.close()
+  back.focus()
+ }
  open() {
   if (this.panel?.open) return
+  if(this.returnButton){
+   this.returnButton.remove()
+   this.returnButton=null
+   this.panel.showModal()
+   this.node('pairState').scrollIntoView({block:'nearest'})
+   return
+  }
   const panel = this.panel = document.createElement('dialog')
   panel.id = 'pairPanel'
   panel.setAttribute('aria-labelledby', 'pairHeading')
@@ -20,7 +43,7 @@ class LanternPair {
   this.node('pairSwitch').onclick = () => this.enable(!this.enabled)
   this.node('pairClose').onclick = () => this.close()
   panel.oncancel = e => { e.preventDefault(); this.close() }
-  panel.onclose = () => { if (this.panel === panel) this.close() }
+  panel.onclose = () => { if (this.panel === panel && !this.returnButton && !panel.open) this.close() }
   this.hidden = () => { if (document.hidden) this.enable(false) }
   this.leaving = () => this.close()
   document.addEventListener('visibilitychange', this.hidden)
@@ -34,6 +57,7 @@ class LanternPair {
   this.session?.abort()
   this.session = null
   this.enabled = active
+  if(!active)this.badge('الربط مغلق')
   const toggle = this.node('pairSwitch')
   toggle.textContent = active ? 'إيقاف وضع الربط' : 'تفعيل وضع الربط'
   toggle.setAttribute('aria-pressed', String(active))
@@ -393,6 +417,8 @@ class LanternPair {
   if (!this.panel) return false
   const panel = this.panel
   this.enable(false)
+  this.returnButton?.remove()
+  this.returnButton=null
   this.panel = null
   document.removeEventListener('visibilitychange', this.hidden)
   window.removeEventListener('pagehide', this.leaving)
