@@ -48,7 +48,8 @@
   <p>سيعود القارئ إلى حكاية نور. ملفك الأصلي محفوظ في مكانه.</p>
   <button id="forget" type="button">تأكيد الإزالة</button>
  </details>
- <details id="help"><summary>دليل القارئ</summary><div id="guide"></div></details>
+ <button type="button" id="openPair" aria-haspopup="dialog" disabled>ربط الأجهزة</button>
+ <details id="help" ><summary>دليل القارئ</summary><div id="guide"></div></details>
  <button id="aboutOpen" class="edit" type="button" aria-haspopup="dialog" aria-controls="aboutApp" onclick="document.getElementById('aboutApp').showModal()">عن التطبيق</button>
 </main>
 <dialog id="aboutApp" aria-label="عن التطبيق">
@@ -61,6 +62,7 @@
 <div id="theater" hidden>
  <nav><button id="exit" type="button">› المكتبة</button><b id="now"></b></nav>
 </div>
+<script src="pair.js"></script>
 <script>
 if (typeof structuredClone !== 'function' || !Object.hasOwn || !window.crypto || !crypto.subtle ||
     !window.CSS || !CSS.supports('selector(:has(*))')) {
