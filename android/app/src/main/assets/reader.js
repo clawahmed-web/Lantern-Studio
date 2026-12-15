@@ -340,7 +340,7 @@ function audienceBehavior(checkpoint) {
    if (claimed.has(choice)) collected.push([i, j])
   }))
   parent.postMessage({type:'checkpoint', point:{
-   scene:sceneKey(idx), total, key:hasKey, items:[...bag], picked:[...takenLoot], collected, misses:[...puzzleMisses], station:gameStation, errors:[...puzzleHistory]
+   scene:sceneKey(idx), total, key:hasKey, items:[...bag], picked:[...takenLoot], collected, misses:[...puzzleMisses], station:gameStation, errors:[...puzzleHistory], trail:roundTrail
   }}, '*')
  }
  function restorePoint(point) {
@@ -364,6 +364,8 @@ function audienceBehavior(checkpoint) {
   const history=readMisses(point.errors??point.misses??[],true)
   if(!failures||!history||[...failures].some(([slot,n])=>(history.get(slot)||0)<n))return
   if(point.station!=null&&!validStation(point.station))return
+  if(point.trail!=null&&!validTrail(point.trail))return
+  roundTrail=point.trail??newTrail()
   if('station' in point)gameStation=point.station
   puzzleHistory.clear()
   for(const [slot,count] of history)puzzleHistory.set(slot,count)

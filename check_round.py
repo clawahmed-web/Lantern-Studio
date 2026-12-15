@@ -217,6 +217,60 @@ def test_rewards():
     return data
 
 
+def report_path(p):
+    before=p.evaluate('JSON.stringify(project)')
+    p.set_viewport_size({'width':360,'height':740})
+    choose(p,0)
+    choose(p,0)
+    p.click('#roundOpen')
+    assert p.locator('#roundSteps li').count()==2
+    assert p.inner_text('#roundScore')=='٤'
+    assert p.inner_text('#roundCount')=='٢'
+    assert p.inner_text('#roundErrors')=='٠'
+    assert 'طريق طويل' in p.inner_text('#roundSteps')
+    assert p.evaluate("document.querySelector('#roundSheet').scrollWidth<=document.querySelector('#roundSheet').clientWidth")
+    p.keyboard.press('Escape')
+    p.wait_for_selector('#roundSheet',state='detached')
+    assert p.evaluate('idx===2&&total===4')
+    p.click('#roundOpen')
+    p.click('#roundReplay')
+    assert p.evaluate('idx===0&&total===0&&!roundTrail.steps.length')
+    choose(p,1)
+    p.click('#roundOpen')
+    assert p.locator('#roundSteps li').count()==1
+    assert p.inner_text('#roundScore')=='١'
+    assert 'طريق طويل' not in p.inner_text('#roundSteps')
+    assert 'مختصر' in p.inner_text('#roundSteps')
+    assert p.evaluate('JSON.stringify(project)')==before
+    p.click('#roundReplay')
+    assert p.evaluate("""()=>{
+      for(let i=0;i<202;i++)recordStep(0,1,2,1)
+      const ok=validTrail(roundTrail)&&roundTrail.steps.length===200&&roundTrail.count===202
+      start()
+      return ok&&!validTrail({count:1,returns:0,steps:[[0,999,2,1]]})
+    }""")
+    p.set_viewport_size({'width':1240,'height':860})
+
+
+def test_report():
+    with editor() as (p,_):
+        p.evaluate("""()=>{
+          project.scenes=[scene(['البداية','',0,[['طريق طويل',5,1],['مختصر',1,2]]]),
+          scene(['الممر','',0,[['عبور',-1,2]]]),scene(['الوصول'])]
+          idx=0;render()
+        }""")
+        enable(p)
+        p.select_option('#gameResults','off')
+        p.evaluate('play(true)')
+        choose(p,1)
+        assert not p.locator('#roundOpen').count()
+        p.evaluate('play(false);openTab(3)')
+        p.select_option('#gameResults','on')
+        accept_saved(p)
+        play_both(p,report_path)
+    print('PASS report • opt-in, layout, fresh paths, 200-step cap, restart, export',flush=True)
+
+
 def test_phone(apk,raw,station,rewards):
     assets=packaged(apk)
     with editor() as (p,_):
@@ -276,6 +330,16 @@ def test_phone(apk,raw,station,rewards):
         assert 'تذكّر الشمس' in frame.inner_text('#puzzleHints') and left(frame)==1
         solve(frame)
         assert frame.evaluate('idx===3&&total===15')
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.total===15")
+        frame=restart()
+        frame.click('#roundOpen')
+        assert frame.inner_text('#roundScore')=='١٥'
+        assert frame.inner_text('#roundErrors')=='٢'
+        assert frame.locator('#roundSteps li').count()==7
+        assert frame.inner_text('#roundCount')=='٥'
+        assert 'عودة بعد نفاد' in frame.inner_text('#roundSteps')
+        frame.click('#roundReplay')
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.trail?.count===0")
         p.click('#exit')
         load(rewards)
         frame=launch()
@@ -287,7 +351,7 @@ def test_phone(apk,raw,station,rewards):
         choose(frame)
         solve(frame)
         assert frame.evaluate('total===5')
-    print('PASS APK assets • attempts, station, hints and puzzle awards survive restart',flush=True)
+    print('PASS APK assets • attempts, station, hints, awards and round results survive restart',flush=True)
 
 
 if __name__=='__main__':
@@ -295,5 +359,6 @@ if __name__=='__main__':
     station=test_station()
     test_hints()
     rewards=test_rewards()
+    test_report()
     if len(sys.argv)>1:
         test_phone(sys.argv[1],raw,station,rewards)

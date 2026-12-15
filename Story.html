@@ -66,6 +66,26 @@ body.play main{max-width:none;padding:0}
 #gamePuzzle #puzzleHints[hidden]{display:none}
 #gamePuzzle #puzzleHints p{margin:4px 0;color:#e2fffa;background:none;border:0;padding:2px}
 #puzzleHints b{color:#88f0d6}
+#actions #roundOpen,#roundSheet #roundReplay{background:#ffda96;color:#271c0e;font-weight:700;border:0;border-radius:14px;min-height:48px}
+#roundSheet{width:min(460px,94vw);max-height:90dvh;overflow:auto;color:#fff8e8;border:1px solid #567880;background:linear-gradient(156deg,#19434c 0,#122738 165px,#101c2c 100%);border-radius:22px;padding:18px;box-shadow:0 24px 60px #020811b0;overflow-wrap:anywhere;line-height:1.5}
+#roundSheet::backdrop{background:#040e1ac9;backdrop-filter:blur(5px)}
+.roundHeader{display:flex;justify-content:space-between;align-items:center;color:#ffda96;font-weight:bold}
+#roundSheet .roundHeader button{font-size:22px;min-width:48px;min-height:48px;padding:0;border-radius:50%;background:#112938;color:#efffff}
+#roundTitle{margin:0 0 18px;font-size:1.5rem}
+.roundMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:15px;text-align:center}
+.roundMetrics div{background:#0a1828a8;border:1px solid #436173;border-radius:13px;padding:9px 4px}
+.roundMetrics b{font-size:1.6rem;color:#a6f5d9}
+#roundScore{color:#ffda96}
+#roundSheet small{margin:0;color:#bbd7e1;font-size:.85rem}
+#roundSheet p{color:#c9e3ec}
+#roundSteps{padding:0;list-style:none;margin:6px 0 16px}
+#roundSteps li{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #344b60;padding:10px 0}
+#roundSteps li>div{flex:1}
+#roundSteps li>span{border-radius:9px;font-size:1rem;min-width:44px;text-align:center;padding:5px}
+#roundSteps .steady{color:#bbd7e1}
+#roundSteps .earned{background:#143c39;color:#91f2da}
+#roundSteps .spent{background:#4f2e30;color:#ffcab3}
+#roundReplay{width:100%}
 #gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
 #gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
 #gamePuzzle h2{color:#ffe1a6}
@@ -4993,6 +5013,89 @@ const glyphs=['☀','☾','✦','⚓']
 // Progress is scoped to one playthrough. A slot is stable within a saved project revision.
 // A station is a snapshot at scene entry. Rendering, opening a puzzle and picking
 // up an object do not advance it. Never retain references to the mutable sets.
+// Keep the reader's route separate from the editor's rehearsal and from the story.
+function newTrail(){return {count:0,returns:0,steps:[]}}
+let roundTrail=newTrail()
+function showReport(){
+ return project.gameResults??project.scenes.some(s=>s.walkSpeed||s.gameCheckpoint||s.pickups?.length||s.puzzles?.some(Boolean))
+}
+function validTrail(data){
+ if(!data||!Number.isSafeInteger(data.count)||data.count<0||!Number.isSafeInteger(data.returns)||data.returns<0||
+    !Array.isArray(data.steps)||data.steps.length!==Math.min(200,data.count+data.returns))return false
+ return data.steps.every(row=>{
+  if(!Array.isArray(row)||row.length!==4)return false
+  const [from,index,to,change]=row
+  if(![from,index,to].every(Number.isInteger)||!Number.isFinite(change))return false
+  const first=project.scenes[from],last=project.scenes[to]
+  if(!first||!last)return false
+  if(index===-1)return !!last.gameCheckpoint
+  const option=first.choices[index]
+  return !!option&&(option[2]===to||option[4]===to)
+ })
+}
+function recordStep(from,index,to,change){
+ if(!playing||!showReport())return
+ if(index===-1)roundTrail.returns++
+ else roundTrail.count++
+ roundTrail.steps.push([from,index,to,change])
+ if(roundTrail.steps.length>200)roundTrail.steps.shift()
+}
+function endActions(s){
+ const actions=$('actions')
+ if(!playing||!showReport()){
+  el('button',actions,'النهاية • جرّب مسارًا آخر').onclick=start
+  return
+ }
+ const open=el('button',actions,'نتيجة الجولة')
+ open.id='roundOpen'
+ open.onclick=()=>{
+  if($('roundSheet')||current()!==s)return
+  controller?.release()
+  const sheet=el('dialog',document.body)
+  sheet.id='roundSheet'
+  sheet.setAttribute('aria-labelledby','roundTitle')
+  const head=el('div',sheet)
+  head.className='roundHeader'
+  el('span',head,'✦  نتيجة الجولة')
+  const close=el('button',head,'×')
+  close.setAttribute('aria-label','رجوع للمشهد')
+  close.onclick=()=>sheet.close()
+  sheet.onclose=()=>sheet.remove()
+  el('h2',sheet,s.name||'النهاية').id='roundTitle'
+  const metrics=el('div',sheet)
+  metrics.className='roundMetrics'
+  const local=value=>value.toLocaleString('ar-EG')
+  const wrong=[...puzzleHistory.values()].reduce((a,b)=>a+b,0)
+  for(const [id,value,label] of [['roundScore',total,s.scoreName||'الشرارات'],['roundCount',roundTrail.count,'القرارات'],['roundErrors',wrong,'أخطاء الألغاز']]){
+   const metric=el('div',metrics)
+   el('b',metric,local(value)).id=id
+   el('small',metric,label)
+  }
+  if(bag.size)el('p',sheet,'في الحقيبة • '+[...bag].join('، '))
+  const steps=roundTrail.steps
+  const offset=roundTrail.count+roundTrail.returns-steps.length
+  el('h3',sheet,offset?'آخر ٢٠٠ خطوة من مسارك':'مسار قراراتك')
+  if(!steps.length)el('p',sheet,'بدأت في مشهد النهاية.')
+  const list=el('ol',sheet)
+  list.id='roundSteps'
+  list.start=offset+1
+  for(const [from,index,to,change] of steps){
+   const scene=project.scenes[from]
+   const step=el('li',list)
+   const desc=el('div',step)
+   const rewind=index===-1
+   el('b',desc,rewind?'عودة بعد نفاد المحاولات':scene.choices[index][0]||'متابعة')
+   el('small',desc,(scene.name||'مشهد '+local(from+1))+' ← '+(project.scenes[to].name||'مشهد '+local(to+1)))
+   const score=el('span',step,(change>0?'+':'')+local(change))
+   score.dir='ltr'
+   score.className=change<0?'spent':change?'earned':'steady'
+  }
+  const replay=el('button',sheet,'ابدأ جولة جديدة')
+  replay.id='roundReplay'
+  replay.onclick=()=>{sheet.close();start()}
+  sheet.showModal()
+ }
+}
 function singleReward(scene,index){
  return scene.once?.[index]===true||!!scene.puzzles?.[index]
 }
@@ -5023,6 +5126,7 @@ function validStation(point){
 function returnToStation(){
  const point=gameStation
  if(!playing||!validStation(point))return false
+ recordStep(idx,-1,point.at,point.score-total)
  idx=point.at
  total=point.score
  bag=new Set(point.items)
@@ -5412,6 +5516,7 @@ function playMovement(s){
 
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){
+ roundTrail=newTrail()
  gameStation=null
  puzzleHistory.clear()
  puzzleMisses.clear()
@@ -5674,6 +5779,7 @@ return s+'<path fill="#10152b" d="M450 333L519 290 540 161H577L598 290 684 333Z 
 function position(){let s=current();Object.assign($('hero').style,{left:s.x+'%',top:s.y+'%',height:s.size+'%',visibility:s.hide?'hidden':'visible',maxWidth:'95%'})}
 function draw(){
  $('gamePuzzle')?.remove()
+ $('roundSheet')?.remove()
  closeController()
  $('voiceSettings').hidden=!!project.manualOnly
  cancelAnimationFrame(motionFrame)
@@ -5697,7 +5803,7 @@ $('dialog').textContent=dialogueText(s)
 if(hasTimeline(s)&&!linkedAudio)poseAt(s,s.clipFrom??0,s.clipFrom??0)
 $('actions').replaceChildren()
 for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة').onclick=()=>chooseScene(s,choice)
-if(!s.choices.length)el('button',$('actions'),'النهاية • جرّب مسارًا آخر').onclick=start
+if(!s.choices.length)endActions(s)
 if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
 showEndings(s)
@@ -6098,7 +6204,11 @@ function chooseScene(s,choice,solved=false){
   if(before!==renderId)return
   const [,delta,to,min,alt]=choice
   const initial=total
-  if(locked){logChoice(s,choice,'بديل لغياب المتطلب',alt,total);idx=alt;render();effect(false);return}
+  if(locked){
+   recordStep(idx,decisionIndex,alt,0)
+   logChoice(s,choice,'بديل لغياب المتطلب',alt,total)
+   idx=alt;render();effect(false);return
+  }
   const once=delta>0&&singleReward(s,decisionIndex)
   if(!once||!claimed.has(choice))total+=delta
   if(once)claimed.add(choice)
@@ -6109,6 +6219,7 @@ function chooseScene(s,choice,solved=false){
   }
   if(keyMode==='give')hasKey=true
   if(keyMode==='drop'||(keyMode==='use'&&success))hasKey=false
+  recordStep(idx,decisionIndex,success?to:alt,total-initial)
   idx=success?to:alt
   if(success)markStation()
   logChoice(s,choice,success?'نجاح':'الرصيد غير كافٍ',idx,initial)
@@ -6529,7 +6640,7 @@ function validDecisions(s,count){
   [s.once,s.lockedRoute].every(a=>options(a,v=>typeof v==='boolean'))&&options(s.zones,()=>true)&&validZones(s)
 }
 function validateProject(x){
- if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly']))throw Error()
+ if(typeof x.name!=='string'||!Array.isArray(x.scenes)||!x.scenes.length||!flags(x,['findEndings','manualOnly','gameResults']))throw Error()
 
  if(!validPlaces(x.places))throw new RangeError('راجع بيانات الأماكن المحفوظة.')
  x.scenes.forEach((s,i)=>{
