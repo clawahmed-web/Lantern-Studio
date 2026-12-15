@@ -8,7 +8,8 @@ const lessons = [
  ["القراءة بالطول", "ضع الهاتف بالطول. تظهر الجملة تحت صورة المسرح وتحتها القرارات كاملة. اسحب الصفحة لأعلى لقراءة النص الطويل والوصول إلى آخر قرار."],
  ["لفّ الموبايل وأنت بتلعب", "بعد أول قرار في حكاية نور، لفّ الهاتف بالعرض. على الشاشات العريضة يظهر المسرح بجانب لوحة قابلة للتمرير. راقب الرصيد وارجع للطول دون إعادة القرار."],
  ["قرارات باللمس", "المس المنطقة المضيئة في الصورة أو استخدم الزر الكبير لنفس القرار أسفل الحوار. لو تداخلت منطقتان، الأزرار المكتوبة تتيح اختيار كل واحدة على حدة. اسحب شريط التسجيل لمراجعة الحوار."],
- ["ارجع وقت ما تحب", "لو خرجت من التطبيق أثناء الاستماع أو عدّاد القرار، يتوقف العرض. اضغط «استئناف» بعد الرجوع. التسجيل يكمل من موضعه، ونطق الجهاز يبدأ حوار المشهد من أوله، والعدّاد يرجع بمدته الكاملة."]
+ ["ارجع وقت ما تحب", "لو خرجت من التطبيق أثناء الاستماع أو عدّاد القرار، يتوقف العرض. اضغط «استئناف» بعد الرجوع. التسجيل يكمل من موضعه، ونطق الجهاز يبدأ حوار المشهد من أوله، والعدّاد يرجع بمدته الكاملة."],
+ ["كمّل من آخر قرار", "بعد اختيار قرار، ارجع للمكتبة وافتح القصة تاني. هتلاقي المشهد والرصيد والمفاتيح والأدوات زي ما سبتهم. «البداية» تصفّر الجولة. تغيير محتوى المشروع يفتح جولة جديدة. لكل من نور وآخر رنّة ومشروعك نقطة مستقلة."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -168,6 +169,7 @@ $('forget').onclick = async () => {
  busy(true)
  try {
   await library('remove')
+  try { localStorage.removeItem(markKey('project')) } catch {}
   $('remove').hidden = true
   $('remove').open = false
   showBook(original, 'من مكتبة فانوس')
@@ -190,7 +192,7 @@ function holdReading() {
  stage?.contentWindow?.postMessage('pause-reader', '*')
 }
 window.addEventListener('pagehide', holdReading)
-function audienceBehavior() {
+function audienceBehavior(checkpoint) {
  const hold = document.createElement('dialog')
  hold.id = 'returnToBook'
  const note = document.createElement('p')
@@ -246,6 +248,46 @@ function audienceBehavior() {
  const message = document.getElementById('msg')
  message.setAttribute('aria-live', 'polite')
  document.getElementById('bar').append(message)
+ // Only this copy of the audience code knows about the phone's reading position.
+ // Schema 1/2 may allocate fresh scene IDs on every decode.
+ function sceneKey(i) {
+  return fixed.schemaVersion >= 3 ? project.scenes[i].sceneId : 'legacy/' + i
+ }
+ function sendPoint() {
+  const collected = []
+  project.scenes.forEach((scene, i) => scene.choices.forEach((choice, j) => {
+   if (claimed.has(choice)) collected.push([i, j])
+  }))
+  parent.postMessage({type:'checkpoint', point:{
+   scene:sceneKey(idx), total, key:hasKey, items:[...bag], collected
+  }}, '*')
+ }
+ function restorePoint(point) {
+  if (!point) return
+  const i = project.scenes.findIndex((_, n) => sceneKey(n) === point.scene)
+  if (i < 0 || !Number.isFinite(point.total) || typeof point.key !== 'boolean' ||
+      !Array.isArray(point.items) || point.items.some(x => typeof x !== 'string') ||
+      !Array.isArray(point.collected)) return
+  const taken = new Set()
+  for (const pair of point.collected) {
+   if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger)) return
+   const [scene, option] = pair
+   const s = project.scenes[scene]
+   if (!s?.choices[option] || !s.once?.[option]) return
+   taken.add(s.choices[option])
+  }
+  idx = i
+  total = point.total
+  hasKey = point.key
+  bag = new Set(point.items)
+  claimed = taken
+  render()
+  message.textContent = 'رجعنا لآخر قرار محفوظ'
+ }
+ restorePoint(checkpoint)
+ document.getElementById('bag').onclick = () => {
+  message.textContent = 'معك • ' + [...bag].join('، ')
+ }
  function fitZones() {
   for (const button of document.querySelectorAll('#sky .zone')) {
    button.style.setProperty('--original-x', button.style.left)
@@ -255,17 +297,52 @@ function audienceBehavior() {
  fitZones()
  const decisions = document.getElementById('actions')
  new MutationObserver(() => {
+  sendPoint()
+  message.textContent = ''
   fitZones()
   window.scrollTo(0, 0)
   document.querySelector('section').scrollTop = 0
  }).observe(decisions, {childList:true})
 }
-function playBook(data) {
+let reading
+const markKey = slot => 'lantern-point/' + slot
+window.addEventListener('message', event => {
+ if (!stage || event.source !== stage.contentWindow || event.data?.type !== 'checkpoint') return
+ try {
+  localStorage.setItem(markKey(reading.slot), JSON.stringify({
+   revision:reading.revision, point:event.data.point
+  }))
+ } catch {
+  $('now').textContent = 'تعذّر حفظ التقدّم'
+ }
+})
+async function openReading(data, slot) {
+ if (stage) return
+ busy(true)
+ try {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(data)))
+  const revision = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('')
+  reading = {slot, revision}
+  let checkpoint = null
+  try {
+   const previous = JSON.parse(localStorage.getItem(markKey(slot)))
+   if (previous?.revision === revision) checkpoint = previous.point ?? null
+   else localStorage.removeItem(markKey(slot))
+  } catch {
+   $('status').textContent = 'تعذّر استعادة التقدّم'
+  }
+  playBook(data, checkpoint)
+ } finally {
+  busy(false)
+ }
+}
+function playBook(data, checkpoint) {
+ const state = JSON.stringify(checkpoint).replaceAll('<', '\\u003c')
  if (stage) return
  const content = withBook(data)
   .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">')
   .replace('</style>', () => mobileStyle + '</style>')
-  .replace(/<\/html>\s*$/, () => '<script>(' + audienceBehavior.toString() + ')()</script></html>')
+  .replace(/<\/html>\s*$/, () => '<script>(' + audienceBehavior.toString() + ')(' + state + ')</script></html>')
  stage = document.createElement('iframe')
  stage.title = 'عرض الحكاية'
  stage.name = 'audience'
@@ -287,7 +364,7 @@ function leaveStage() {
  return true
 }
 $('exit').onclick = leaveStage
-$('play').onclick = () => playBook(book)
+$('play').onclick = () => openReading(book, book === original ? 'light' : 'project')
 $('chime').onclick = async () => {
  busy(true)
  $('status').textContent = 'جارٍ تجهيز العرض…'
@@ -295,7 +372,7 @@ $('chime').onclick = async () => {
   const response = await fetch('LastChime.lantern')
   const demo = await validate(await response.json())
   $('status').textContent = ''
-  playBook(demo)
+  await openReading(demo, 'chime')
  } catch {
   $('status').textContent = 'تعذّر فتح «آخر رنّة». راجع نسخة التطبيق.'
  } finally {
