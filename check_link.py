@@ -109,7 +109,36 @@ def install_phone(p, assets, wire):
     phone.click('#pairSwitch')
     return phone
 
-def exercise(p, server, assets):
+def revoke_phone(p, phone, meeting, wire, peer, note):
+    device = meeting.device
+    guest = meeting.guest
+    assert device and device in p.text_content('#pairDevice') and device in phone.text_content('#pairDevice')
+    assert not phone.locator('#pairRevoke').count()
+    denied(meeting, 'computer', action='revoke', token=meeting.owner, device='unknown')
+    denied(meeting, 'phone', action='revoke', token=guest, device=device)
+    p.click('#pairRevoke')
+    p.click('#pairRevokeCancel')
+    assert meeting.paired
+    p.fill('#pairCue',note)
+    p.click('#pairCueAction')
+    phone.wait_for_selector('#pairCueAction')
+    assert meeting.cue
+    p.click('#pairRevoke')
+    p.click('#pairRevokeYes')
+    p.wait_for_function("document.querySelector('#pairNotice').textContent.includes('تم سحب')")
+    phone.wait_for_function("document.querySelector('#pairNotice').textContent.includes('سحب الكمبيوتر')")
+    assert meeting.closed and not meeting.paired and not meeting.allows('view')
+    assert meeting.device is meeting.cue is meeting.guest is meeting.owner is None
+    for action in ('status', 'read', 'check', 'join'):
+        query = dict(action=action, token=guest, sequence=1, operation='view')
+        assert wire(dict(ip=IP,pin=peer.pin,request=query)) == {'error':'revoked'}
+    assert not phone.locator('#pairCue,#pairRetry').count()
+    p.click('#pairMake')
+    p.wait_for_selector('#pairCode')
+    assert p.input_value('#pairCode').split(':')[-1] != peer.pin
+    p.click('#pairCancel')
+
+def exercise(p, server, assets, revoke=False):
     p.context.set_offline(False)
     p.goto('http://'+server.authority+'/')
     p.evaluate('openTab(4)')
@@ -163,53 +192,57 @@ def exercise(p, server, assets):
         for page in (p,phone):
             page.wait_for_selector('#pairEnd')
         assert meeting.paired
-        phone.click('#pairCheck')
-        phone.wait_for_function("document.querySelector('#pairLimits').textContent.includes('التحكّم ✕')")
-        assert 'إرسال الوسائط ✓' in phone.inner_text('#pairLimits')
-        assert p.is_disabled('#pairCueAction') and phone.is_hidden('#pairCueAction')
-        note = "خُد خطوة لليمين 🎭\n<em>ستارة</em>"
-        p.fill('#pairCue',note)
-        p.click('#pairCueAction')
-        p.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('بانتظار')")
-        assert p.is_disabled('#pairCue')
-        attempt = dict(action='status',token=meeting.guest)
-        assert wire(dict(ip=IP,pin='0'*64,request=attempt)) == {'error':'identity'}
-        phone.wait_for_selector('#pairCueAction')
-        assert phone.text_content('#pairCue') == note and not phone.locator('#pairCue em').count()
-        blocked = True
-        phone.click('#pairCueAction')
-        phone.wait_for_selector('#pairRetry')
-        assert phone.is_disabled('#pairCueAction') and meeting.cue==note
-        p.click('#pairHide')
-        assert p.is_visible('#pairRestore') and p.is_hidden('#pairPanel')
-        p.click('#phoneHelp summary')
-        assert p.evaluate("document.querySelector('#phoneHelp').open")
-        with meeting.lock:
-            meeting.phone_seen -= 7
-        p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('بانتظار')")
-        phone.wait_for_function('localPair.link.attempt>=2')
-        assert interrupted[:2] == ['read','status']
-        blocked = False
-        phone.click('#pairRetry')
-        phone.wait_for_selector('#pairCueAction:enabled')
-        p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('متصلان')")
-        p.click('#pairRestore')
-        assert p.is_visible('#pairEnd') and not p.locator('#pairRestore').count()
-        assert meeting.cue == note and phone.text_content('#pairCue') == note
-        phone.click('#pairCueAction')
-        for page in (p,phone):
-            page.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('تم تأكيد')")
-        assert meeting.cue is None and p.is_enabled('#pairCue')
-        assert not phone.text_content('#pairCue')
-        blocked = True
-        phone.wait_for_selector('#pairRetry')
-        calls = len(interrupted)
-        phone.click('#pairEnd')
-        phone.wait_for_timeout(1400)
-        assert len(interrupted)==calls and not phone.locator('#pairRetry').count()
-        p.wait_for_selector('#pairEnd', state='detached')
-        assert meeting.closed and not meeting.paired
-        assert p.is_enabled('#pairScope')
+        if revoke:
+            note = 'ملاحظة تجريبية لسحب الصلاحية'
+            revoke_phone(p, phone, meeting, wire, peer, note)
+        else:
+            phone.click('#pairCheck')
+            phone.wait_for_function("document.querySelector('#pairLimits').textContent.includes('التحكّم ✕')")
+            assert 'إرسال الوسائط ✓' in phone.inner_text('#pairLimits')
+            assert p.is_disabled('#pairCueAction') and phone.is_hidden('#pairCueAction')
+            note = "خُد خطوة لليمين 🎭\n<em>ستارة</em>"
+            p.fill('#pairCue',note)
+            p.click('#pairCueAction')
+            p.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('بانتظار')")
+            assert p.is_disabled('#pairCue')
+            attempt = dict(action='status',token=meeting.guest)
+            assert wire(dict(ip=IP,pin='0'*64,request=attempt)) == {'error':'identity'}
+            phone.wait_for_selector('#pairCueAction')
+            assert phone.text_content('#pairCue') == note and not phone.locator('#pairCue em').count()
+            blocked = True
+            phone.click('#pairCueAction')
+            phone.wait_for_selector('#pairRetry')
+            assert phone.is_disabled('#pairCueAction') and meeting.cue==note
+            p.click('#pairHide')
+            assert p.is_visible('#pairRestore') and p.is_hidden('#pairPanel')
+            p.click('#phoneHelp summary')
+            assert p.evaluate("document.querySelector('#phoneHelp').open")
+            with meeting.lock:
+                meeting.phone_seen -= 7
+            p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('بانتظار')")
+            phone.wait_for_function('localPair.link.attempt>=2')
+            assert interrupted[:2] == ['read','status']
+            blocked = False
+            phone.click('#pairRetry')
+            phone.wait_for_selector('#pairCueAction:enabled')
+            p.wait_for_function("document.querySelector('#pairRestore').textContent.includes('متصلان')")
+            p.click('#pairRestore')
+            assert p.is_visible('#pairEnd') and not p.locator('#pairRestore').count()
+            assert meeting.cue == note and phone.text_content('#pairCue') == note
+            phone.click('#pairCueAction')
+            for page in (p,phone):
+                page.wait_for_function("document.querySelector('#pairReceipt').textContent.includes('تم تأكيد')")
+            assert meeting.cue is None and p.is_enabled('#pairCue')
+            assert not phone.text_content('#pairCue')
+            blocked = True
+            phone.wait_for_selector('#pairRetry')
+            calls = len(interrupted)
+            phone.click('#pairEnd')
+            phone.wait_for_timeout(1400)
+            assert len(interrupted)==calls and not phone.locator('#pairRetry').count()
+            p.wait_for_selector('#pairEnd', state='detached')
+            assert meeting.closed and not meeting.paired
+            assert p.is_enabled('#pairScope')
         phone.close()
     p.click('#pairClose')
     assert before == p.evaluate('JSON.stringify(project)')
@@ -228,11 +261,12 @@ def run(apk):
         try:
             with editor() as (p,_):
                 exercise(p, server, assets)
+                exercise(p, server, assets, revoke=True)
         finally:
             server.shutdown()
             server.pairing.stop()
             thread.join()
-    print('PASS link • Kotlin TLS, wrong identity, mutual approval, clean export')
+    print('PASS link • Kotlin TLS, wrong identity, mutual approval, permissions, notes, reconnect, revoke, clean export')
 
 if __name__ == '__main__':
     run(sys.argv[1])

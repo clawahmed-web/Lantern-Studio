@@ -6,6 +6,7 @@ from socketserver import BaseRequestHandler, ThreadingTCPServer
 from tempfile import TemporaryDirectory
 from threading import Lock, Thread, BoundedSemaphore
 import json
+import os
 import re
 import secrets
 import ssl
@@ -53,6 +54,8 @@ class Meeting:
         if not isinstance(scope,str) or scope not in GRANTS:
             raise Refused()
         self.scope = scope
+        self.device = None
+        self.revoked_until = 0
         self.sequence = 0
         self.cue = None
         self.owner = owner
@@ -77,6 +80,7 @@ class Meeting:
     def close(self):
         self.closed = True
         self.invite = self.guest = self.code = None
+        self.device = self.owner = None
         self.accepted.clear()
         self.cue = None
 
@@ -94,6 +98,8 @@ class Meeting:
                 if not same(data.get('invite'), self.invite) or not isinstance(token,str) or not re.fullmatch('[0-9a-f]{64}',token):
                     raise Refused()
                 self.guest = token
+                # Random public handle per invitation, never a permanent device ID.
+                self.device = secrets.token_hex(4).upper()
                 self.invite = None
                 self.code = str(secrets.randbelow(1000000)).zfill(6)
             elif role != 'phone' or not same(token, self.guest):
@@ -101,6 +107,13 @@ class Meeting:
 
             if role == 'phone':
                 self.phone_seen = time.monotonic()
+            if action == 'revoke':
+                if role != 'computer' or not self.paired or not same(data.get('device'), self.device):
+                    raise Refused()
+                # Refuse all subsequent actions. Keep the port briefly for a final refusal.
+                self.revoked_until = time.monotonic()+6
+                self.close()
+                return {'state':'revoked'}
             if action == 'close':
                 self.close()
                 return {'state':'closed'}
@@ -133,7 +146,7 @@ class Meeting:
             if self.guest is None:
                 return {'state':'waiting'}
             if self.paired:
-                status = {'state':'paired','scope':self.scope,'sequence':self.sequence,
+                status = {'state':'paired','device':self.device,'scope':self.scope,'sequence':self.sequence,
                           'unread':self.cue is not None}
                 if role == 'computer':
                     status['away'] = time.monotonic()-self.phone_seen > 6
@@ -161,7 +174,7 @@ class PeerHandler(BaseRequestHandler):
                     try:
                         reply = self.server.meeting.request('phone',json.loads(raw))
                     except (ValueError,Refused,RecursionError):
-                        reply = {'error':'refused'}
+                        reply = {'error':'revoked' if self.server.meeting.revoked_until else 'refused'}
                     body = json.dumps(reply).encode()
                     conn.sendall(struct.pack('!I',len(body))+body)
         except (OSError,struct.error):
@@ -170,7 +183,7 @@ class PeerHandler(BaseRequestHandler):
 
 class LocalPeer(ThreadingTCPServer):
     daemon_threads = True
-    allow_reuse_address = False
+    allow_reuse_address = os.name == 'posix'
 
     def __init__(self, ip, owner, scope):
         self.ctx, self.pin = identity(ip)
@@ -193,7 +206,7 @@ class LocalPeer(ThreadingTCPServer):
 
     def listen(self):
         try:
-            while not self.meeting.expired():
+            while not self.meeting.expired() or time.monotonic() < self.meeting.revoked_until:
                 self.handle_request()
         finally:
             with self.meeting.lock:
@@ -209,6 +222,7 @@ class Pairing:
     def stop(self):
         if self.peer:
             with self.peer.meeting.lock:
+                self.peer.meeting.revoked_until = 0
                 self.peer.meeting.close()
             self.thread.join(1)
             self.peer = None
@@ -231,6 +245,6 @@ class Pairing:
             if not self.peer:
                 raise Refused()
             reply = self.peer.meeting.request('computer',data)
-            if self.peer.meeting.closed:
+            if self.peer.meeting.closed and reply.get('state') != 'revoked':
                 self.stop()
             return reply
