@@ -60,6 +60,10 @@ def check_project(p, config):
 def check_identity(p):
     p.evaluate('openTab(4)')
     p.click('#appMaker summary')
+    p.click('#appPermissions summary')
+    assert 'صفر' in p.inner_text('#appPermissions')
+    assert 'الكاميرا' in p.inner_text('#appPermissions')
+    p.click('#appPermissions summary')
     for width in [1366,360]:
         p.set_viewport_size({'width':width,'height':790})
         for value in INVALID:
@@ -160,6 +164,8 @@ def check_story(p):
         idx=0;render();openTab(4)
     }""")
     p.click('#appMaker summary')
+    p.click('#appPermissions summary')
+    assert 'التسجيلات المضمّنة' in p.inner_text('#appPermissions')
     with p.expect_download() as got:
         p.click('#appStory')
     assert got.value.suggested_filename=='LanternStory.json'
@@ -179,6 +185,7 @@ def check_story(p):
             names=[n for n in z.namelist() if '/assets/' in n]
             assert names==['LanternPlayer/app/src/main/assets/Story.html']
             html=z.read(names[0]).decode()
+    assert 'appPermissions' not in html and 'android_permissions.py' not in html
     assert 'DO_NOT_SHIP' not in html and APP_ID not in html and 'appMaker' not in html
     exported=download(p,p,'exportStory()').decode()
     assert json.loads(payload(html))==cfg['story']==json.loads(payload(exported))
