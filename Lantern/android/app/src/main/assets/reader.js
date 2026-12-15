@@ -9,7 +9,8 @@ const lessons = [
  ["لفّ الموبايل وأنت بتلعب", "بعد أول قرار في حكاية نور، لفّ الهاتف بالعرض. على الشاشات العريضة يظهر المسرح بجانب لوحة قابلة للتمرير. راقب الرصيد وارجع للطول دون إعادة القرار."],
  ["قرارات باللمس", "المس المنطقة المضيئة في الصورة أو استخدم الزر الكبير لنفس القرار أسفل الحوار. لو تداخلت منطقتان، الأزرار المكتوبة تتيح اختيار كل واحدة على حدة. اسحب شريط التسجيل لمراجعة الحوار."],
  ["ارجع وقت ما تحب", "لو خرجت من التطبيق أثناء الاستماع أو عدّاد القرار، يتوقف العرض. اضغط «استئناف» بعد الرجوع. التسجيل يكمل من موضعه، ونطق الجهاز يبدأ حوار المشهد من أوله، والعدّاد يرجع بمدته الكاملة."],
- ["كمّل من آخر قرار", "بعد اختيار قرار، ارجع للمكتبة وافتح القصة تاني. هتلاقي المشهد والرصيد والمفاتيح والأدوات زي ما سبتهم. «البداية» تصفّر الجولة. تغيير محتوى المشروع يفتح جولة جديدة. لكل من نور وآخر رنّة ومشروعك نقطة مستقلة."]
+ ["كمّل من آخر قرار", "بعد اختيار قرار، ارجع للمكتبة وافتح القصة تاني. هتلاقي المشهد والرصيد والمفاتيح والأدوات زي ما سبتهم. «البداية» تصفّر الجولة. تغيير محتوى المشروع يفتح جولة جديدة. لكل من نور وآخر رنّة ومشروعك نقطة مستقلة."],
+ ["لو إصدار الملف مختلف", "الإصدارات ١ و٢ و٣ من المشروع وحزمة lantern بإصدار ١ مدعومة. لو ظهر «إصدار أحدث» حدّث القارئ أولًا. ملف الحفظ التلقائي يحتاج «حفظ ملف» من الكمبيوتر مع الوسائط. الملف المختار يظل كما هو."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -42,18 +43,39 @@ async function boot() {
    const data = await validate(JSON.parse(text))
    showBook(data, 'نسختك على الهاتف')
   }
- } catch {
-  $('status').textContent = 'تعذّر استرداد النسخة. يمكنك اختيار الملف مجددًا.'
+ } catch (error) {
+  $('status').textContent = explain(error) || 'تعذّر استرداد النسخة. يمكنك اختيار الملف مجددًا.'
  }
  busy(false)
 }
 boot().catch(() => { $('status').textContent = 'تعذّر فتح المكتبة. راجع نسخة التطبيق.' })
 
+const problems = new Map([
+ ['future-book', 'المشروع من إصدار أحدث. حدّث فانوس ثم جرّب فتحه مجددًا.'],
+ ['future-bundle', 'الحزمة من إصدار أحدث. حدّث فانوس أو احفظ المشروع بصيغة JSON مدعومة.'],
+ ['bad-version', 'رقم إصدار الملف غير صالح. أعد حفظه من المحرّر.'],
+ ['autosave', 'هذا حفظ تلقائي مرتبط بجهاز آخر. اختر «حفظ ملف» من المحرّر وانقل النسخة الكاملة.']
+])
+function explain(error) {
+ const message = problems.get(error?.message)
+ return message && message + ' لم يتغيّر الملف أو المشروع المحفوظ.'
+}
 // This function runs in a sandbox with the shipped player's validation code.
 // Only the fixed code below is inserted as script. Projects stay JSON.
 async function verifyBook() {
  try {
+  const unsupported = code => parent.postMessage({type:'checked', data:null, code}, '*')
   let data = fixed
+  const bundle = data.format === 'LanternBundle'
+  if (bundle) {
+   if (!Number.isSafeInteger(data.version) || data.version < 1) return unsupported('bad-version')
+   if (data.version > 1) return unsupported('future-bundle')
+  }
+  const candidate = bundle ? data.project : data
+  if (Object.hasOwn(candidate, 'localMedia')) return unsupported('autosave')
+  const schema = Object.hasOwn(candidate, 'schemaVersion') ? candidate.schemaVersion : 1
+  if (!Number.isSafeInteger(schema) || schema < 1) return unsupported('bad-version')
+  if (schema > SCHEMA_VERSION) return unsupported('future-book')
   if (data.format === 'LanternBundle') {
    const {version, project, manifest, files, checksum} = data
    if (version !== 1 || !Array.isArray(manifest) || Array.isArray(files) ||
@@ -95,15 +117,15 @@ function validate(data) {
   const frame = document.createElement('iframe')
   frame.hidden = true
   frame.setAttribute('sandbox', 'allow-scripts')
-  const finish = value => {
+  const finish = (value, code) => {
    clearTimeout(timer)
    window.removeEventListener('message', message)
    frame.remove()
    if (value) resolve(value)
-   else reject(Error())
+   else reject(Error(code))
   }
   function message(event) {
-   if (event.source === frame.contentWindow && event.data?.type === 'checked') finish(event.data.data)
+   if (event.source === frame.contentWindow && event.data?.type === 'checked') finish(event.data.data, event.data.code)
   }
   const timer = setTimeout(() => finish(null), 30000)
   window.addEventListener('message', message)
@@ -134,8 +156,8 @@ picker.onchange = async () => {
   $('remove').hidden = false
   $('remove').open = false
   $('status').textContent = 'تم فتح المشروع وحفظ نسخة بوسائطها'
- } catch {
-  $('status').textContent = 'تعذّر فتح المشروع. اختر ملف JSON أو lantern سليمًا حتى ٢٤ ميجابايت.'
+ } catch (error) {
+  $('status').textContent = explain(error) || 'تعذّر فتح المشروع. اختر ملف JSON أو lantern سليمًا حتى ٢٤ ميجابايت.'
  } finally {
   busy(false)
  }

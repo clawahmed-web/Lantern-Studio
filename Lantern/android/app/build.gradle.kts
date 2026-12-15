@@ -17,8 +17,8 @@ android {
         applicationId = "studio.lantern.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 153
-        versionName = "0.153"
+        versionCode = 154
+        versionName = "0.154"
     }
     sourceSets.getByName("main").assets.srcDir(readerAssets)
     compileOptions {
