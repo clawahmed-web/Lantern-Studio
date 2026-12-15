@@ -3,7 +3,8 @@ const $ = id => document.getElementById(id)
 const lessons = [
  ['المكتبة على هاتفك','افتح فانوس في وضع الطيران. ستجد اسم الحكاية وعدد المشاهد ومقدمة المشهد الأول. هذه النسخة ترافق محرّر الكمبيوتر، وكل حكاية ملف مستقل.'],
  ["انقل مشروعك من الكمبيوتر", "من «حفظ ملف» اختر JSON أو من «التسليم» احفظ حزمة lantern. انقل الملف إلى الهاتف ثم اضغط «افتح مشروعًا» واختره من الملفات. الإلغاء أو تلف الحزمة يترك الحكاية الحالية مفتوحة."],
- ["احتفظ بالحكاية دون الكابل", "بعد فتح مشروع سليم تُحفظ نسخة واحدة بوسائطها داخل التطبيق. افصل الهاتف، ثم أعد فتح فانوس. لاختيار بديل افتح ملفًا آخر. «إزالة النسخة» تعيد حكاية نور وتترك ملف الكمبيوتر كما هو."]
+ ["احتفظ بالحكاية دون الكابل", "بعد فتح مشروع سليم تُحفظ نسخة واحدة بوسائطها داخل التطبيق. افصل الهاتف، ثم أعد فتح فانوس. لاختيار بديل افتح ملفًا آخر. «إزالة النسخة» تعيد حكاية نور وتترك ملف الكمبيوتر كما هو."],
+ ["العب الحكاية", "اضغط «ابدأ الحكاية»، ثم «استمع» واختر قرارك. جرّب «آخر رنّة» لعشرة قرارات تؤدي إلى واحدة من خمس نهايات. زر «المكتبة» يغلق العرض ويعيدك إلى مشروعك."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -36,7 +37,7 @@ async function boot() {
  } catch {
   $('status').textContent = 'تعذّر استرداد النسخة. يمكنك اختيار الملف مجددًا.'
  }
- $('open').disabled = $('forget').disabled = false
+ busy(false)
 }
 boot().catch(() => { $('status').textContent = 'تعذّر فتح المكتبة. راجع نسخة التطبيق.' })
 
@@ -109,7 +110,7 @@ picker.onchange = async () => {
  const file = picker.files[0]
  if (!file || $('open').disabled) return
  picker.value = ''
- $('open').disabled = $('forget').disabled = true
+ busy(true)
  $('status').textContent = 'جارٍ فحص المشروع…'
  try {
   if (!/\.(lantern|json)$/i.test(file.name) || file.size > 24 * 1024 * 1024) throw Error()
@@ -128,7 +129,7 @@ picker.onchange = async () => {
  } catch {
   $('status').textContent = 'تعذّر فتح المشروع. اختر ملف JSON أو lantern سليمًا حتى ٢٤ ميجابايت.'
  } finally {
-  $('open').disabled = $('forget').disabled = false
+  busy(false)
  }
 }
 
@@ -157,7 +158,7 @@ function library(action, value) {
  })
 }
 $('forget').onclick = async () => {
- $('open').disabled = $('forget').disabled = true
+ busy(true)
  try {
   await library('remove')
   $('remove').hidden = true
@@ -167,6 +168,56 @@ $('forget').onclick = async () => {
  } catch {
   $('status').textContent = 'تعذّرت إزالة النسخة. أعد المحاولة.'
  } finally {
-  $('open').disabled = $('forget').disabled = false
+  busy(false)
+ }
+}
+
+function busy(state) {
+ for (const id of ['play','chime','open','forget']) $(id).disabled = state
+}
+const theater = $('theater')
+const libraryPage = document.querySelector('main')
+let stage
+const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
+const mobileStyle = 'body.play #director,body.play #dock,body.play header{display:none!important}'
+function playBook(data) {
+ if (stage) return
+ const content = withBook(data)
+  .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">')
+  .replace('</style>', () => mobileStyle + '</style>')
+ stage = document.createElement('iframe')
+ stage.title = 'عرض الحكاية'
+ stage.name = 'audience'
+ stage.setAttribute('sandbox', 'allow-scripts')
+ stage.srcdoc = content
+ $('now').textContent = data.name
+ libraryPage.hidden = true
+ theater.hidden = false
+ theater.append(stage)
+ $('exit').focus()
+}
+function leaveStage() {
+ if (!stage) return false
+ stage.remove()
+ stage = null
+ theater.hidden = true
+ libraryPage.hidden = false
+ $('play').focus()
+ return true
+}
+$('exit').onclick = leaveStage
+$('play').onclick = () => playBook(book)
+$('chime').onclick = async () => {
+ busy(true)
+ $('status').textContent = 'جارٍ تجهيز العرض…'
+ try {
+  const response = await fetch('LastChime.lantern')
+  const demo = await validate(await response.json())
+  $('status').textContent = ''
+  playBook(demo)
+ } catch {
+  $('status').textContent = 'تعذّر فتح «آخر رنّة». راجع نسخة التطبيق.'
+ } finally {
+  busy(false)
  }
 }

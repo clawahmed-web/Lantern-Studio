@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream
 
 private const val HOME = "https://lantern.invalid/"
 private val assetsByName = mapOf(
+    "LastChime.lantern" to "application/json",
     "index.html" to "text/html", "Story.html" to "text/html",
     "reader.css" to "text/css", "reader.js" to "application/javascript"
 )
@@ -85,8 +86,22 @@ class MainActivity : Activity() {
         }
         root.addView(reader)
         setContentView(root)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) { leaveReader() }
+        }
         reader.loadUrl(HOME + "index.html")
     }
+
+    private fun leaveReader() {
+        reader.evaluateJavascript("typeof leaveStage==='function' && leaveStage()") {
+            if (it != "true" && !isFinishing) finish()
+        }
+    }
+
+    @Deprecated("Back before Android 13")
+    override fun onBackPressed() = leaveReader()
 
     override fun onDestroy() {
         finishChoice(null)

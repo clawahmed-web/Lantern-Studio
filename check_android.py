@@ -14,6 +14,7 @@ def packaged(file):
         assert {'classes.dex', 'AndroidManifest.xml', 'resources.arsc'} <= set(z.namelist())
         assets = {n[7:]: z.read(n) for n in z.namelist() if n.startswith('assets/') and not n.endswith('/')}
     assert assets['Story.html'] == Path('Story.html').read_bytes()
+    assert assets['LastChime.lantern'] == Path('LastChime/LastChime.lantern').read_bytes()
     assert 'Studio.html' not in assets
     for path in Path('android/app/src/main/assets').iterdir():
         assert assets[path.name] == path.read_bytes()
@@ -40,7 +41,7 @@ def run(apk):
             url = route.request.url
             assert url.startswith(HOME), url
             path = url[len(HOME):]
-            mime = {'html':'text/html', 'css':'text/css', 'js':'application/javascript'}[path.split('.')[-1]]
+            mime = {'html':'text/html', 'css':'text/css', 'js':'application/javascript', 'lantern':'application/json'}[path.split('.')[-1]]
             route.fulfill(body=assets[path], content_type=mime+'; charset=utf-8')
         p.route('**/*', serve)
         p.goto(HOME + 'index.html')
@@ -92,6 +93,38 @@ def run(apk):
         restart()
         assert p.inner_text('#title') == reference['name']
         assert p.is_hidden('#remove')
+        def play(button='#play'):
+            p.click(button)
+            p.wait_for_selector('#theater iframe')
+            frame = p.locator('#theater iframe').element_handle().content_frame()
+            frame.wait_for_selector('body.play #actions button')
+            assert not frame.locator('#editor,#loadFile,#saveBundle,#phoneHelp').count()
+            assert frame.is_hidden('#director') and frame.is_hidden('#dock')
+            return frame
+        frame = play()
+        frame.locator('#actions button').first.click()
+        assert frame.evaluate('idx===1 && total===2')
+        p.click('#exit')
+        assert p.is_visible('#title')
+        hostile = json.loads(saved)
+        hostile['name'] = '</script><script>window.injection=true</script>'
+        pick('text.json', json.dumps(hostile).encode())
+        frame = play()
+        assert frame.evaluate('project.name') == hostile['name']
+        assert frame.evaluate('!window.injection')
+        assert p.evaluate('leaveStage()')
+        frame = play('#chime')
+        assert frame.evaluate('project.scenes.length===24 && !!current().sound')
+        frame.click('#bar button[onclick="speak()"]')
+        for _ in range(60):
+            if frame.evaluate('audio && audio.currentTime>0'):
+                break
+            p.wait_for_timeout(100)
+        assert frame.evaluate('audio && audio.currentTime>0')
+        frame.locator('#actions button').first.click()
+        assert frame.evaluate("current().sceneId==='owl' && total===1")
+        p.click('#exit')
+        assert p.inner_text('#title') == hostile['name']
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 
