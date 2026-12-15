@@ -135,6 +135,42 @@ def test_station():
     return data
 
 
+def hints_path(p):
+    choose(p)
+    assert not p.text_content('#puzzleHints') and p.is_hidden('#puzzleHints')
+    solve(p,'111')
+    assert p.is_hidden('#puzzleHints')
+    solve(p,'222')
+    assert p.is_visible('#puzzleHints') and p.locator('#puzzleHints p').count()==1
+    assert '<b>الشمس</b>' in p.inner_text('#puzzleHints')
+    assert not p.locator('#puzzleHints span b').count()
+    assert 'مرساة' not in p.inner_text('#puzzleHints')
+    p.keyboard.press('Escape')
+    choose(p)
+    assert p.is_visible('#puzzleHints')
+    solve(p,'333')
+    assert 'مرساة' in p.inner_text('#puzzleHints')
+    assert p.locator('#puzzleHints p').count()==2
+    solve(p)
+    assert p.evaluate('total===2&&idx===1')
+    p.evaluate('start()')
+    choose(p)
+    assert p.is_hidden('#puzzleHints')
+    p.keyboard.press('Escape')
+
+
+def test_hints():
+    with editor() as (p,_):
+        configure(p)
+        p.select_option('.puzzleLimit','4')
+        p.fill('.puzzleHint2','<b>الشمس</b>')
+        p.fill('.puzzleHint3','مرساة')
+        accept_saved(p)
+        assert p.evaluate("!validPuzzle({...current().puzzles[0],hint2:'x'.repeat(161)})")
+        play_both(p,hints_path)
+    print('PASS hints • delayed text, extra clue, cancel and reset in both players',flush=True)
+
+
 def test_phone(apk,raw,station):
     assets=packaged(apk)
     with editor() as (p,_):
@@ -174,17 +210,32 @@ def test_phone(apk,raw,station):
         solve(frame)
         assert frame.evaluate('idx===1&&total===2')
         p.click('#exit')
-        load(station)
+        extended=json.loads(station)
+        extended['scenes'][2]['puzzles'][0]['hint2']='تذكّر الشمس'
+        load(json.dumps(extended))
         frame=launch()
         enter_cave(frame)
         p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.picked?.length===2")
         frame=restart()
-        station_failure(frame)
-    print('PASS APK assets • attempts and latest station survive restart',flush=True)
+        choose(frame)
+        solve(frame,'111')
+        assert frame.evaluate('idx===1')
+        choose(frame)
+        choose(frame)
+        solve(frame,'111')
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.errors?.[0]?.[1]===2")
+        frame=restart()
+        choose(frame)
+        choose(frame)
+        assert 'تذكّر الشمس' in frame.inner_text('#puzzleHints') and left(frame)==1
+        solve(frame)
+        assert frame.evaluate('idx===3&&total===15')
+    print('PASS APK assets • attempts, station and cumulative hint history survive restart',flush=True)
 
 
 if __name__=='__main__':
     raw=test_limits()
     station=test_station()
+    test_hints()
     if len(sys.argv)>1:
         test_phone(sys.argv[1],raw,station)

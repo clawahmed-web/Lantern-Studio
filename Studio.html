@@ -62,6 +62,10 @@ body.play main{max-width:none;padding:0}
 #actions>[hidden],#sky .zone[hidden]{display:none!important}
 #replyNotice{padding:4px 10px;color:#b1eede;font-size:14px}
 #harborDemo{margin:8px 0;width:100%;background:#19423e;color:#a2f2df;border-color:#3d7b76}
+#gamePuzzle #puzzleHints{display:block;margin:8px 0 14px;padding:6px 12px;background:#173638;border-radius:12px;border:1px solid #396a62;font-size:14px;overflow-wrap:anywhere}
+#gamePuzzle #puzzleHints[hidden]{display:none}
+#gamePuzzle #puzzleHints p{margin:4px 0;color:#e2fffa;background:none;border:0;padding:2px}
+#puzzleHints b{color:#88f0d6}
 #gamePuzzle{color:#f2f6ff;background:#131f33;border:1px solid #667892;box-shadow:0 16px 60px #020912aa;border-radius:20px;padding:20px;width:min(440px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
 #gamePuzzle::backdrop{background:#04081ace;backdrop-filter:blur(4px)}
 #gamePuzzle h2{color:#ffe1a6}
@@ -8509,19 +8513,21 @@ function returnToStation(){
  return true
 }
 const puzzleMisses=new Map()
+// Hints reflect all wrong submissions this round, including earlier attempts at a station.
+const puzzleHistory=new Map()
 function puzzleSlot(scene,option){return scene+'/'+option}
 function taskAt(slot){
  if(typeof slot!=='string'||!/^(0|[1-9][0-9]*)\/(0|[1-9][0-9]*)$/.test(slot))return
  const [i,j]=slot.split('/')
  return project.scenes[i]?.puzzles?.[j]
 }
-function readMisses(entries){
+function readMisses(entries,cumulative=false){
  if(!Array.isArray(entries))return null
  const map=new Map()
  for(const pair of entries){
   if(!Array.isArray(pair)||pair.length!==2)return null
   const [slot,count]=pair,task=taskAt(slot)
-  if(!task||map.has(slot)||!Number.isSafeInteger(count)||count<1||task.limit&&count>task.limit)return null
+  if(!task||map.has(slot)||!Number.isSafeInteger(count)||count<1||!cumulative&&task.limit&&count>task.limit)return null
   map.set(slot,count)
  }
  return map
@@ -8531,7 +8537,8 @@ function setMisses(map){
  for(const [slot,count] of map)puzzleMisses.set(slot,count)
 }
 function validPuzzle(task){
- return (task.limit==null||Number.isInteger(task.limit)&&inRange(task.limit,1,9))&&
+ return [task.hint2,task.hint3].every(value=>value==null||typeof value==='string'&&value.length<=160)&&
+  (task.limit==null||Number.isInteger(task.limit)&&inRange(task.limit,1,9))&&
   typeof task.prompt==='string'&&task.prompt.length<=180&&
   typeof task.goal==='string'&&/^[1-4]{2,8}$/.test(task.goal)
 }
@@ -8552,6 +8559,7 @@ function openPuzzle(s,index,task,accept){
  const slot=puzzleSlot(idx,index)
  let misses=playing?puzzleMisses.get(slot)||0:0
  const remaining=()=>task.limit?Math.max(0,task.limit-misses):Infinity
+ let history=playing?puzzleHistory.get(slot)||0:0
  const meter=el('p',box)
  meter.id='puzzleMeter'
  meter.setAttribute('role','status')
@@ -8565,6 +8573,21 @@ function openPuzzle(s,index,task,accept){
  const feedback=el('p',box)
  feedback.id='puzzleFeedback'
  feedback.setAttribute('role','status')
+ const hints=el('div',box)
+ hints.id='puzzleHints'
+ hints.setAttribute('aria-live','polite')
+ function updateHints(){
+  hints.replaceChildren()
+  for(const n of [2,3]){
+   const text=task['hint'+n]?.trim()
+   if(history<n||!text)continue
+   const message=el('p',hints)
+   el('b',message,n===2?'تلميح • ':'تلميح إضافي • ')
+   el('span',message,text)
+  }
+  hints.hidden=!hints.childElementCount
+ }
+ updateHints()
  const controls=el('div',box)
  controls.className='row'
  const back=el('button',controls,'تراجع')
@@ -8614,6 +8637,9 @@ function openPuzzle(s,index,task,accept){
   if(!remaining()||answer.length!==task.goal.length||!box.isConnected)return
   if(answer===task.goal)return finish(true)
   misses++
+  history++
+  if(playing)puzzleHistory.set(slot,history)
+  updateHints()
   if(!remaining()&&returnToStation())return
   if(playing){
    puzzleMisses.set(slot,misses)
@@ -8667,6 +8693,19 @@ function puzzlePanel(parent,s,i){
   else delete task.limit
   persist()
  }
+ for(const n of [2,3]){
+  const hint=el('input',el('label',box,n===2?'تلميح بعد خطأين • اختياري':'تلميح بعد ثلاثة أخطاء • اختياري'))
+  const field='hint'+n
+  hint.className='puzzleHint'+n
+  hint.maxLength=160
+  hint.value=task[field]||''
+  hint.oninput=()=>{
+   if(hint.value.trim())task[field]=hint.value
+   else delete task[field]
+   scheduleSave()
+  }
+ }
+ el('small',box,'وفّر محاولة بعد كل تلميح أو فعّل نقطة عودة. التلميحات تتراكم حتى بدء جولة جديدة.')
  const goal=el('input',el('label',box,'الحل من اليسار • من رقمين إلى ٨ أرقام'))
  goal.dir='ltr'
  goal.inputMode='numeric'
@@ -8731,7 +8770,7 @@ function harborGame(){
   [['أُريه البوصلة',5,2],['أرجع إلى الميناء',0,0]]])
  Object.assign(guard,{gameCheckpoint:true,world:'cave',param:70,x:42,y:75,size:40,
   tools:[{mode:'need',name:'بوصلة',reveal:true}],winFx:['bell'],once:[true],
-  puzzles:[{goal:'142',limit:4,prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
+  puzzles:[{goal:'142',limit:4,hint2:'ابدأ بالرمز الذي يضيء النهار.',hint3:'البحّار يرفع المرساة قبل حلول الليل.',prompt:'على ظهر البوصلة نقش. أشرقت الشمس، فرفع البحّار المرساة، ثم أبحر تحت ضوء القمر. رتّب الرموز من اليسار.'}]})
  const end=scene(['ضوء تحت الماء','تحرّكت إبرة البوصلة نحو القاع. هناك وجدت نور سفينة الليل تضيء طريق السمك الصغير إلى بيته.',2])
  Object.assign(end,{world:'sea',param:64,x:64,y:66,size:32})
  return {name:'بوصلة الميناء',scenes:[shore,guard,end]}
@@ -8968,7 +9007,8 @@ const gameGuide=[
  ["لغز قبل القرار", "من إعدادات القرار افتح «لغز قبل تنفيذ القرار» واضغط «إضافة لغز رموز». اكتب دليلًا والحل ١٤٢ لتطلب الشمس ثم المرساة ثم القمر من اليسار. جرّب العكس ولاحظ ثبات الرصيد ثم أدخل الحل واضغط «تحقّق»."],
  ["ردّ الحارس", "جرّب «بوصلة الميناء» من «اللعب في المشهد» في نسخة منفصلة. قابل الحارس قبل جمع البوصلة ثم بعدها وقارن الردود. لعمل رد مشابه، اكتب اسم الأداة في القرار واختر اشتراطها وفعّل «إظهار الرد فقط لمن يحمل الأداة». اترك طريق عودة."],
  ["محاولات التحدّي", "من «لغز قبل تنفيذ القرار» اختَر عدد المحاولات. جرّب إجابة خاطئة ثم أغلِق اللوحة وافتحها مجددًا. ينقص العدد عند تأكيد ترتيب خاطئ مكتمل فقط. عند النفاد جرّب طريقًا آخر أو ابدأ جولة جديدة. تظل الألغاز القديمة مفتوحة المحاولات."],
- ["نقطة العودة", "في «اللعب في المشهد» علّم مشهدًا قبل اللغز كنقطة عودة. تُحفظ الحقيبة والمفتاح والرصيد عند دخوله بنجاح. لو انتهت المحاولات ترجع تلقائيًا لآخر محطة، وتقدر تجمع الأدوات اللي كانت بعد المحطة مرة تانية. «البداية» تمسح تقدم الجولة."]
+ ["نقطة العودة", "في «اللعب في المشهد» علّم مشهدًا قبل اللغز كنقطة عودة. تُحفظ الحقيبة والمفتاح والرصيد عند دخوله بنجاح. لو انتهت المحاولات ترجع تلقائيًا لآخر محطة، وتقدر تجمع الأدوات اللي كانت بعد المحطة مرة تانية. «البداية» تمسح تقدم الجولة."],
+ ["تلميحات بعد المحاولة", "في إعدادات اللغز اكتب تلميحًا بعد الخطأ الثاني وتلميحًا أوضح بعد الثالث. لا تضع الحل كاملًا. جرّب «بوصلة الميناء» واختر ترتيبًا غلط مرتين. التلميحات تظل متاحة بعد الرجوع للمحطة خلال الجولة. اسمح بأربع محاولات أو أضف محطة حتى يقدر اللاعب يستفيد من التلميحين."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9018,6 +9058,7 @@ function gamePanel(p,s){
 let bag=new Set(),hasKey=false,claimed=new Set()
 function start(resetTrace=true){
  gameStation=null
+ puzzleHistory.clear()
  puzzleMisses.clear()
  takenLoot.clear()
  if(resetTrace)rehearsal.length=0
