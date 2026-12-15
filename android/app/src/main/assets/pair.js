@@ -282,7 +282,10 @@ class LanternPair {
    const make = this.node('pairMake')
    make.disabled = !this.address
    const live = !!this.node('pairRefresh')
-   if(live)make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
+   if(live){
+    LanternLink.scopePicker(make)
+    make.textContent='فتح دعوة ربط على الشبكة لدقيقتين'
+   }
    make.onclick = () => {
     if(live)return LanternLink.start(this)
     if (this.enabled && this.address) this.accept(LanternPair.invite(this.address))

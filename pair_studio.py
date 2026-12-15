@@ -85,7 +85,7 @@ class Editor(BaseHTTPRequestHandler):
                 if not isinstance(ip,str) or not private_addresses([('',ip)]):
                     raise Refused()
                 # bind() only succeeds on an address assigned to this computer.
-                reply = self.server.pairing.start(ip,data.get('token'))
+                reply = self.server.pairing.start(ip,data.get('token'),data.get('scope','view'))
             else:
                 reply = self.server.pairing.dispatch(data)
         except ImportError:
