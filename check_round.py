@@ -73,7 +73,69 @@ def test_limits():
     return raw
 
 
-def test_phone(apk,raw):
+def station_setup(p):
+    p.evaluate("""()=>{
+        project.name='محطتان'
+        project.scenes=[
+          Object.assign(scene(['مدخل','',0,[['تقدم',3,1]]]),{gameCheckpoint:true,
+              pickups:[{name:'خريطة',icon:'book',x:55,y:40}],once:[true],keyModes:['give']}),
+          Object.assign(scene(['المخيم','',0,[['معبر',7,2]]]),{
+              tools:[{name:'خريطة',mode:'use'}],keyModes:['use']}),
+          Object.assign(scene(['المغارة','',0,[['لغز',5,3]]]),{
+              puzzles:[{goal:'142',limit:1,prompt:'دليل'}],
+              pickups:[{name:'نجمة',icon:'star',x:45,y:45}]}),
+          scene(['المنارة'])]
+        idx=1;render();openTab(3)
+    }""")
+    p.click('#gamePanel summary')
+    p.check('#gameCheckpoint')
+    assert p.evaluate("current().gameCheckpoint===true")
+    raw=p.evaluate('JSON.stringify(encodeProject(project))')
+    p.evaluate("data=>{project=readProject(data);idx=0;render()}",raw)
+    return raw
+
+
+def enter_cave(p):
+    p.click('.loot')
+    choose(p)
+    assert p.evaluate("idx===1&&bag.has('خريطة')&&gameStation.at===1&&hasKey&&total===3")
+    choose(p)
+    p.click('.loot')
+    assert p.evaluate('idx===2&&!hasKey&&total===10&&bag.size===1')
+
+
+def station_failure(p):
+    choose(p)
+    assert 'المخيم' in p.inner_text('#puzzleMeter')
+    solve(p,'141')
+    assert p.is_visible('#stationStatus')
+    assert p.evaluate("""idx===1&&gameStation.at===1&&total===3&&hasKey&&bag.has('خريطة')&&
+          !bag.has('نجمة')&&claimed.has(project.scenes[0].choices[0])&&takenLoot.size===1""")
+    choose(p)
+    assert p.is_visible('.loot')
+    choose(p)
+    assert left(p)==1
+    solve(p)
+    assert p.evaluate('idx===3&&total===15')
+    p.evaluate('start()')
+    assert p.evaluate('gameStation.at===0&&total===0&&!hasKey&&!bag.size')
+
+
+def test_station():
+    with editor() as (p,_):
+        data=station_setup(p)
+        def verify(p):
+            before=p.evaluate('JSON.stringify(project)')
+            enter_cave(p)
+            station_failure(p)
+            assert p.evaluate('JSON.stringify(project)')==before
+            assert p.evaluate("!validStation({...gameStation,at:99})")
+        play_both(p,verify)
+    print('PASS station • latest safe scene, score, key, tools, spent rewards, restart, export',flush=True)
+    return data
+
+
+def test_phone(apk,raw,station):
     assets=packaged(apk)
     with editor() as (p,_):
         p.set_viewport_size({'width':360,'height':740})
@@ -86,10 +148,12 @@ def test_phone(apk,raw):
         p.route('**/*',serve)
         p.goto(HOME+'index.html')
         p.wait_for_selector('#open:enabled')
-        with p.expect_file_chooser() as f:
-            p.click('#open')
-        f.value.set_files({'name':'round.json','mimeType':'application/json','buffer':raw.encode()})
-        p.wait_for_function("document.querySelector('#status').textContent.includes('تم فتح')")
+        def load(raw):
+            with p.expect_file_chooser() as f:
+                p.click('#open')
+            f.value.set_files({'name':'round.json','mimeType':'application/json','buffer':raw.encode()})
+            p.wait_for_function("document.querySelector('#status').textContent.includes('تم فتح')")
+        load(raw)
         def launch():
             p.click('#play')
             frame=p.locator('#theater iframe').element_handle().content_frame()
@@ -109,10 +173,18 @@ def test_phone(apk,raw):
         assert left(frame)==1
         solve(frame)
         assert frame.evaluate('idx===1&&total===2')
-    print('PASS APK assets • remaining attempts survive restart',flush=True)
+        p.click('#exit')
+        load(station)
+        frame=launch()
+        enter_cave(frame)
+        p.wait_for_function("JSON.parse(localStorage.getItem(markKey('project')))?.point.picked?.length===2")
+        frame=restart()
+        station_failure(frame)
+    print('PASS APK assets • attempts and latest station survive restart',flush=True)
 
 
 if __name__=='__main__':
     raw=test_limits()
+    station=test_station()
     if len(sys.argv)>1:
-        test_phone(sys.argv[1],raw)
+        test_phone(sys.argv[1],raw,station)
