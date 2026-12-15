@@ -218,8 +218,85 @@ def test_puzzle():
     print('PASS puzzle • reversed order, correction, escape, keyboard, touch controls, export',flush=True)
 
 
+def harbor_path(p):
+    keyboard=(p.page if hasattr(p,"page") else p).keyboard
+    go=p.locator('#actions button')
+    assert p.locator('#gamePad').count()==1 and p.is_visible('.loot')
+    go.first.click()
+    assert p.evaluate('idx===1&&!bag.size')
+    assert go.first.is_hidden() and go.last.is_visible()
+    p.evaluate('chooseScene(current(),current().choices[0])')
+    assert p.evaluate('idx===1&&!document.querySelector("#gamePuzzle")')
+    go.last.click()
+    keyboard.down('ArrowRight')
+    p.wait_for_function('idx===1')
+    keyboard.up('ArrowRight')
+    assert p.evaluate('idx===1&&bag.has("بوصلة")')
+    assert go.first.is_visible()
+    go.first.click()
+    for k in '142':
+        keyboard.press(k)
+    p.click('#tryPuzzle')
+    assert p.evaluate('idx===2&&total===5')
+    p.evaluate('start()')
+    assert p.evaluate('!bag.size&&total===0&&idx===0')
+
+
+def test_replies():
+    with editor() as (p,_):
+        enable(p)
+        p.click('#lootPanel summary')
+        p.fill('#lootName','بوصلة')
+        p.click('#addLoot')
+        p.locator('.toolName').first.fill('بوصلة')
+        p.locator('.toolAction').first.select_option('need')
+        p.locator('.revealReply').first.check()
+        p.locator('.zoneToggle').first.click()
+        accept_saved(p)
+        def verify(p):
+            first=p.locator('#actions button').first
+            assert first.is_hidden() and p.is_hidden('.zone')
+            p.click('.loot')
+            assert first.is_visible() and p.is_visible('.zone')
+            first.click()
+            assert p.evaluate('idx===1&&total===2')
+            p.evaluate('start()')
+            assert first.is_hidden()
+        play_both(p,verify)
+    with editor() as (p,_):
+        unlock_panel(p)
+        saved=p.evaluate('JSON.stringify(project)')
+        p.click('#harborDemo')
+        f=p.locator('#practiceModal iframe').element_handle().content_frame()
+        f.wait_for_selector('#gamePanel')
+        f.evaluate('play(true)')
+        harbor_path(f)
+        f.evaluate('play(false)')
+        p.click('#exitPractice')
+        assert p.evaluate('JSON.stringify(project)')==saved
+        p.evaluate('project=harborGame();idx=0;render()')
+        html=player(p)
+        assert 'function harborGame' not in html
+        harbor_path(p)
+    print('PASS replies • hidden paths, inventory, isolated practice and playable export',flush=True)
+
+
+def export_harbor():
+    private=Path('private')
+    private.mkdir(exist_ok=True)
+    with editor() as (p,_):
+        p.evaluate('project=harborGame();idx=0;render()')
+        with p.expect_download() as d:
+            p.evaluate('saveFile()')
+        (private/'Harbor.json').write_bytes(Path(d.value.path()).read_bytes())
+        html=player(p)
+        harbor_path(p)
+        (private/'Harbor.html').write_text(html)
+        p.set_viewport_size({'width':1152,'height':680})
+        p.screenshot(path=str(private/'Harbor.png'))
 if __name__=='__main__':
     test_movement()
     test_portal()
     test_pickups()
     test_puzzle()
+    test_replies()
