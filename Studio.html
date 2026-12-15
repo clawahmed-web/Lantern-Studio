@@ -4844,8 +4844,8 @@ function mouthPanel(p,s){
  const enabled=el('input',el('label',p,'تحريك فم الشخصية الأساسية • صورة مسطحة وتسجيل فقط'))
  enabled.type='checkbox';enabled.id='enableLip';enabled.checked=!!s.lips
  enabled.onchange=()=>{stop();s.lips=enabled.checked;persist();edit();placeMouth(s,.5)}
- if(!s.lips)return
  mouthTable(p,s)
+ if(!s.lips)return
  for(const [key,title,val] of [['lipX','أفقي',50],['lipY','رأسي',38],['lipWidth','عرض الفم',15]]){
   const slider=el('input',el('label',p,title))
   slider.id=key;slider.type='range';slider.value=s[key]??val
@@ -4955,7 +4955,8 @@ function voicesFor(s){
 const speechGuide=[
  ['صوت عربي على الكمبيوتر','افتح المحرّر عبر voice_studio.py على جهازك. بعد كتابة النص اضغط «أنشئ تسجيلًا محليًا»، ثم «استمع» واحفظ القصة. تعمل نسخة العرض بالصوت المرفق دون تثبيت المحرّك. إذا فتحت Studio.html مباشرة اختر صوت الجهاز أو سجّل بنفسك.'],
  ['حوار بلغتين','أضف سطرًا بالعربية وآخر بالإنجليزية. حدّد لغة كل جملة بجوار نصها. «لغة الراوي» تتبع إعداد المشهد. عند إنشاء تسجيل جديد من المحرّر المحلي تُحدَّث توقيتات السطور الناطقة وفق الصوت الناتج. الترجمة تبقى للقراءة.'],
- ['جدول الفم','أنشئ تسجيلًا محليًا أو أضف ملفًا. فعّل تحريك الفم على الصورة الأساسية المسطّحة. افتح «جدول الفم» لتجربة وضع أو إضافة توقيت يدوي. تُحوّل رموز النطق المتاحة من المحرّك إلى أوضاع تقريبية. وقت الصمت يغلق الفم حتى لو طلب الجدول فتحه.']
+ ['جدول الفم','أنشئ تسجيلًا محليًا أو أضف ملفًا. فعّل تحريك الفم على الصورة الأساسية المسطّحة. افتح «جدول الفم» لتجربة وضع أو إضافة توقيت يدوي. تُحوّل رموز النطق المتاحة من المحرّك إلى أوضاع تقريبية. وقت الصمت يغلق الفم حتى لو طلب الجدول فتحه.'],
+ ['مراجعة النتيجة','من «التسليم» افتح «مراجعة المفاصل والنطق». اختر الحد واضغط على سطر لفتح المفصل أو وضع الفم في توقيته. الدرجات استرشادية من اتساق حدود الصورة أو دقة التحويل الصوتي، وليست نسب نجاح مقاسة. الصفر يعني نقطة مفقودة بين الإطارات. بعد التصحيح ارجع للتسليم وأعد الفحص.']
 ]
 function localVoice(p,s){
  const token=document.querySelector('meta[name="local-narration"]')?.content
@@ -7067,6 +7068,7 @@ if(tab===3){
  el('hr',p);button('＋ قرار',()=>{s.choices.push(['متابعة',0,(idx+1)%names.length]);persist();render()})
 }
 if(tab===4){
+ reviewPanel(p)
  offlinePanel(p)
  recoveryPanel(p)
  audioAudit(p)
@@ -7088,6 +7090,86 @@ if(tab===4){
  button('حفظ المشروع JSON',saveFile);button('تصدير القصة HTML',exportStory)
  el('small',p,'الحفظ التلقائي يخص هذا المتصفح. الوسائط الكبيرة تُحفظ محليًا مرة واحدة. نزّل JSON لنقل المشروع. العرض يشمل الصور والصوت ويعمل دون اتصال.')
 }
+}
+function phoneScore(cue){
+ if(cue.unit==='يدوي')return 1
+ const symbol=cue.unit.replace(/^['%,:]+/,'')
+ if(!symbol||symbol.includes('�'))return .2
+ if(symbol[0]==='_')return 1
+ // Viseme groups are approximate. Consonants mapped to a generic
+ // intermediate position receive a lower reliability flag.
+ return cue.form==='teeth'?.55:.9
+}
+function reviewItems(scenes,limit){
+ const result=[]
+ scenes.forEach((s,i)=>{
+  const low=(score,at,item)=>{if(score<limit)result.push({i,at,score,...item})}
+  for(const owner of [s,...s.cast||[]]){
+   const r=owner.rigging
+   if(!r)continue
+   const exists=jointNames.map((_,j)=>r.frames.some(f=>f[j]))
+   r.frames.forEach((f,k)=>f.forEach((p,j)=>{
+    if(!exists[j])return
+    const name=owner===s?'الشخصية الأساسية':owner.name
+    const at=(s.syncAudio&&s.sound?s.clipFrom||0:0)+k*(r.gap||500)/1000
+    low(p?.score||0,at,{owner,k,j,label:name+' • '+jointNames[j]+(p?'':' • غائب')})
+   }))
+  }
+  for(const [k,cue] of (s.phones||[]).entries()){
+   low(phoneScore(cue),cue.at,{k,label:'صوت '+cue.unit+' • '+mouthLabels[cue.form]})
+  }
+ })
+ return result.sort((a,b)=>a.i-b.i||a.at-b.at)
+}
+function reviewPanel(p){
+ const details=el('details',p);details.id='humanReview'
+ el('summary',details,'مراجعة المفاصل والنطق')
+ el('small',details,speechGuide[3][1])
+ const threshold=el('select',el('label',details,'راجع الدرجات الأقل من'))
+ threshold.id='reviewLimit'
+ for(const n of [60,80,95,100])threshold.add(new Option(n+'%',n))
+ threshold.value='80'
+ const results=el('p',details);results.role='status';results.id='reviewCount'
+ const list=el('div',details);list.id='reviewRows'
+ const more=el('button',details,'عرض ٢٥ موضعًا آخر')
+ const open=async item=>{
+  const {i,k,j,owner}=item,s=project.scenes[i]
+  if(owner){
+   const img=new Image()
+   img.src=owner===s?s.hero:owner.src
+   try{await img.decode()}catch{results.textContent='تعذّر فتح الصورة.';return}
+   if(!details.isConnected||s!==project.scenes[i]||document.querySelector('#jointSheet'))return
+   idx=i;render();openTab(1)
+   jointSheet(owner,img,k,j)
+  }else{
+   idx=i;render();openTab(2)
+   const panel=$('phoneTable')
+   if(!panel)return
+   panel.open=true
+   const select=$('phoneList')
+   select.selectedIndex=k;select.onchange()
+   select.scrollIntoView({block:'center'});select.focus()
+  }
+ }
+ let rows=[],shown=0
+ function batch(){
+  const end=Math.min(shown+25,rows.length)
+  for(;shown<end;shown++){
+   const row=rows[shown],name=project.scenes[row.i].name
+   const btn=el('button',list,(row.i+1)+' • '+name+' • '+row.at.toFixed(3)+' ث • '+row.label+' • '+Math.round(row.score*100)+'%')
+   btn.style.cssText='display:block;text-align:right;width:100%;white-space:normal'
+   btn.onclick=()=>open(row)
+  }
+  more.hidden=shown>=rows.length
+ }
+ function scan(){
+  if(!details.open)return
+  rows=reviewItems(project.scenes,+threshold.value/100)
+  shown=0;list.replaceChildren()
+  results.textContent=rows.length?'مواضع للمراجعة • '+rows.length:'لا توجد تقديرات تحت الحد المحدد.'
+  batch()
+ }
+ threshold.onchange=details.ontoggle=scan;more.onclick=batch
 }
 function offlinePanel(p){
  const run=el('button',p,'فحص العرض دون إنترنت')
@@ -8017,7 +8099,7 @@ function transferRig(source,target,base,chains){
  if(!complete)throw Error('لم نجد طرفًا كامل القياس في المصدر.')
  return {...target,frames,gap:source.gap||500,smooth:0}
 }
-function jointSheet(owner,img){
+function jointSheet(owner,img,initialFrame=0,joint=0){
  const dialog=el('dialog',document.body);dialog.id='jointSheet'
  dialog.setAttribute('aria-label','مفاصل الصورة')
  const bar=el('div',dialog);bar.className='row boardBar'
@@ -8044,7 +8126,8 @@ function jointSheet(owner,img){
  const show=el('input',el('label',controls,'إظهار المفاصل في العرض المسطّح'))
  show.type='checkbox';show.id='jointShow'
  let rig=structuredClone(owner.rigging||{aspect:ratio,show:false,frames:[Array(13).fill(null)]})
- let cursor=0,dragId=null
+ choose.value=String(joint)
+ let cursor=initialFrame,dragId=null
  const frame=()=>rig.frames[cursor]
  show.checked=rig.show
  const track=el('div',controls)
