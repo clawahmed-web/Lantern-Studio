@@ -1,6 +1,7 @@
 package studio.lantern.reader
 
 import android.app.Activity
+import org.json.JSONObject
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -17,6 +18,7 @@ private val assetsByName = mapOf(
     "LastChime.lantern" to "application/json",
     "index.html" to "text/html", "Story.html" to "text/html",
     "jsQR.js" to "application/javascript",
+    "link.js" to "application/javascript",
     "pair.js" to "application/javascript",
     "audience.css" to "text/css",
     "reader.css" to "text/css", "reader.js" to "application/javascript"
@@ -24,6 +26,45 @@ private val assetsByName = mapOf(
 
 class MainActivity : Activity() {
     private lateinit var reader: WebView
+    // The port is sent only to the local top-level page, never to the story frame.
+    private var channel: WebMessagePort? = null
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun attachPort(view: WebView) {
+        channel?.close()
+        val ports = view.createWebMessageChannel()
+        val local = ports[0]
+        channel = local
+        local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+            override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                val raw = message.data ?: return
+                if (raw.length > 10000 || channel !== local || view.url != HOME + "index.html") return
+                val packet = try { JSONObject(raw) } catch (_: Exception) { return }
+                val id = packet.optInt("id", -1)
+                if (id < 0) return
+                io.execute {
+                    val result = try {
+                        JSONObject(PairWire.exchange(packet.getString("ip"), packet.getString("pin"),
+                            packet.getJSONObject("request").toString()))
+                    } catch (_: javax.net.ssl.SSLException) {
+                        JSONObject().put("error", "identity")
+                    } catch (_: java.io.IOException) {
+                        JSONObject().put("error", "network")
+                    } catch (_: Exception) {
+                        JSONObject().put("error", "refused")
+                    }
+                    runOnUiThread {
+                        if (channel === local && !isDestroyed) {
+                            val reply = JSONObject().put("id", id).put("result", result)
+                            local.postMessage(WebMessage(reply.toString()))
+                        }
+                    }
+                }
+            }
+        })
+        view.postWebMessage(WebMessage("lantern-link", arrayOf(ports[1])), Uri.parse(HOME))
+    }
+
     private val speech by lazy { DeviceSpeech(this) }
     private var cameraRequest: PermissionRequest? = null
     private var waitingForCamera = false
@@ -78,6 +119,7 @@ class MainActivity : Activity() {
         with(reader.settings) {
             allowFileAccess = false
             allowContentAccess = false
+            blockNetworkLoads = true
             javaScriptEnabled = true
             domStorageEnabled = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -86,6 +128,7 @@ class MainActivity : Activity() {
         reader.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (url != HOME + "index.html" || view.url != url) return
+                attachPort(view)
                 val voices = view.createWebMessageChannel()
                 speech.attach(voices[0])
                 view.postWebMessage(WebMessage("lantern-speech", arrayOf(voices[1])), Uri.parse(HOME))
@@ -172,6 +215,9 @@ class MainActivity : Activity() {
     override fun onBackPressed() = leaveReader()
 
     override fun onDestroy() {
+        channel?.close()
+        channel = null
+        io.shutdownNow()
         cameraRequest?.deny()
         cameraRequest = null
         finishChoice(null)

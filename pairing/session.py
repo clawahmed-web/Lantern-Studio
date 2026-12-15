@@ -1,0 +1,195 @@
+"""One short-lived local pairing, bound only to the host's selected interface."""
+from datetime import datetime, timedelta, timezone
+from ipaddress import IPv4Address
+from pathlib import Path
+from socketserver import BaseRequestHandler, ThreadingTCPServer
+from tempfile import TemporaryDirectory
+from threading import Lock, Thread, BoundedSemaphore
+import json
+import re
+import secrets
+import ssl
+import struct
+import time
+
+
+class Refused(Exception):
+    pass
+
+
+def same(value, expected):
+    return bool(expected and isinstance(value, str) and value.isascii() and
+                secrets.compare_digest(value, expected))
+
+
+def identity(ip):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization as ser
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, 'Lantern local')])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=2)).not_valid_after(now + timedelta(minutes=12))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(IPv4Address(ip))]), False)
+            .sign(key, hashes.SHA256()))
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    with TemporaryDirectory() as tmp:
+        pem = Path(tmp) / 'local.pem'
+        pem.touch(mode=0o600)
+        pem.write_bytes(cert.public_bytes(ser.Encoding.PEM) +
+                        key.private_bytes(ser.Encoding.PEM,ser.PrivateFormat.PKCS8,ser.NoEncryption()))
+        ctx.load_cert_chain(pem)
+    return ctx, cert.fingerprint(hashes.SHA256()).hex()
+
+
+class Meeting:
+    def __init__(self, owner):
+        self.owner = owner
+        self.invite = secrets.token_hex(16)
+        self.guest = None
+        self.code = None
+        self.accepted = set()
+        self.lock = Lock()
+        self.closed = False
+        self.start = self.seen = time.monotonic()
+        self.expires = int(time.time()) + 120
+
+    @property
+    def paired(self):
+        return self.accepted == {'computer', 'phone'}
+
+    def expired(self):
+        now = time.monotonic()
+        return (self.closed or now-self.start >= 600 or now-self.seen >= 30 or
+                (not self.paired and (now-self.start >= 120 or time.time() >= self.expires)))
+
+    def close(self):
+        self.closed = True
+        self.invite = self.guest = self.code = None
+        self.accepted.clear()
+
+    def request(self, role, data):
+        with self.lock:
+            if self.expired() or not isinstance(data, dict):
+                raise Refused()
+            action = data.get('action')
+            token = data.get('token')
+            if role == 'computer':
+                if not same(token, self.owner):
+                    raise Refused()
+                self.seen = time.monotonic()
+            elif role == 'phone' and action == 'join' and self.guest is None:
+                if not same(data.get('invite'), self.invite) or not isinstance(token,str) or not re.fullmatch('[0-9a-f]{64}',token):
+                    raise Refused()
+                self.guest = token
+                self.invite = None
+                self.code = str(secrets.randbelow(1000000)).zfill(6)
+            elif role != 'phone' or not same(token, self.guest):
+                raise Refused()
+
+            if action == 'close':
+                self.close()
+                return {'state':'closed'}
+            if action == 'confirm':
+                if not same(data.get('code'), self.code):
+                    self.close()
+                    raise Refused()
+                self.accepted.add(role)
+            elif action not in ('join','status'):
+                raise Refused()
+            if self.guest is None:
+                return {'state':'waiting'}
+            if self.paired:
+                return {'state':'paired'}
+            return {'state':'compare', 'code':self.code, 'approved':role in self.accepted}
+
+
+class PeerHandler(BaseRequestHandler):
+    def handle(self):
+        self.request.settimeout(4)
+        try:
+            with self.server.ctx.wrap_socket(self.request, server_side=True) as conn:
+                with conn.makefile('rb') as stream:
+                    length, = struct.unpack('!I', stream.read(4))
+                    if not 0 < length <= 8192:
+                        return
+                    raw = stream.read(length)
+                    if len(raw) != length:
+                        return
+                    try:
+                        reply = self.server.meeting.request('phone',json.loads(raw))
+                    except (ValueError,Refused,RecursionError):
+                        reply = {'error':'refused'}
+                    body = json.dumps(reply).encode()
+                    conn.sendall(struct.pack('!I',len(body))+body)
+        except (OSError,struct.error):
+            return
+
+
+class LocalPeer(ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def __init__(self, ip, owner):
+        self.ctx, self.pin = identity(ip)
+        self.meeting = Meeting(owner)
+        self.slots = BoundedSemaphore(8)
+        super().__init__((ip,3216),PeerHandler)
+        self.timeout = .25
+
+    def process_request(self, request, address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request,address)
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request,address)
+        finally:
+            self.slots.release()
+
+    def listen(self):
+        try:
+            while not self.meeting.expired():
+                self.handle_request()
+        finally:
+            self.server_close()
+
+
+class Pairing:
+    def __init__(self):
+        self.guard = Lock()
+        self.peer = None
+
+    def stop(self):
+        if self.peer:
+            with self.peer.meeting.lock:
+                self.peer.meeting.close()
+            self.thread.join(1)
+            self.peer = None
+
+    def start(self, ip, owner):
+        with self.guard:
+            if not isinstance(owner,str) or not re.fullmatch('[0-9a-f]{64}',owner):
+                raise Refused()
+            if self.peer:
+                if not self.peer.meeting.expired() and not same(owner,self.peer.meeting.owner):
+                    raise Refused()
+                self.stop()
+            peer = self.peer = LocalPeer(ip,owner)
+            self.thread = Thread(target=peer.listen,daemon=True)
+            self.thread.start()
+            return {'invitation':f'F2:{ip}:{peer.meeting.expires}:{peer.meeting.invite}:{peer.pin}'}
+
+    def dispatch(self, data):
+        with self.guard:
+            if not self.peer:
+                raise Refused()
+            reply = self.peer.meeting.request('computer',data)
+            if self.peer.meeting.closed:
+                self.stop()
+            return reply

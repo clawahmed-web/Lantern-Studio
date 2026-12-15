@@ -7,7 +7,7 @@ START, END = '// BEGIN LOCAL PAIR\n', '// END LOCAL PAIR\n'
 
 def embed(source):
     assert source.count(START) == source.count(END) == 1
-    shared = (ASSETS / 'pair.js').read_text(encoding='utf-8')
+    shared = ''.join((ASSETS / name).read_text(encoding='utf-8') for name in ('link.js','pair.js'))
     # Only the editor needs the QR encoder.
     vendor = ROOT / 'pairing'
     notice = (vendor / 'LICENSE-qrcode.txt').read_text(encoding='utf-8')

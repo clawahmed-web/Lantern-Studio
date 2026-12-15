@@ -1,0 +1,150 @@
+"""Two Chromium pages, packaged APK, real Python and Kotlin TLS on loopback only."""
+import io
+import json
+import os
+from socketserver import TCPServer
+import subprocess
+import sys
+from threading import Thread
+from unittest.mock import patch
+from PIL import Image
+import zxingcpp
+from check_android import HOME, packaged
+from check_cutout import editor
+from check_joints import player
+from pair_studio import local_server
+from pairing.session import LocalPeer, Meeting, Refused
+
+IP = '10.1.2.3'
+
+def loopback(server):
+    server.server_address = ('127.0.0.1', 0)
+    TCPServer.server_bind(server)
+
+def denied(meeting, role, **data):
+    try:
+        meeting.request(role, data)
+    except Refused:
+        return
+    raise AssertionError('Unexpected consent')
+
+def policy():
+    owner, guest = 'a'*64, 'b'*64
+    m = Meeting(owner)
+    invite = m.invite
+    denied(m, 'phone', token=guest, action='status')
+    denied(m, 'computer', token=guest, action='status')
+    denied(m, 'phone', token=guest, action='join', invite='wrong')
+    m.request('phone', dict(token=guest, action='join', invite=invite))
+    denied(m, 'phone', token='c'*64, action='join', invite=invite)
+    assert not m.paired
+    denied(m, 'phone', token=guest, action='confirm', code='wrong')
+    assert m.closed
+    denied(m, 'computer', token=owner, action='status')
+    m = Meeting(owner)
+    m.start -= 121
+    denied(m, 'phone', token=guest, action='join', invite=m.invite)
+    m = Meeting(owner)
+    m.seen -= 31
+    denied(m, 'computer', token=owner, action='status')
+
+def install_phone(p, assets, wire):
+    phone = p.context.browser.new_page()
+    phone.set_viewport_size({'width':390, 'height':844})
+    phone.set_default_timeout(10000)
+    def serve(route):
+        url = route.request.url
+        assert url.startswith(HOME)
+        name = url[len(HOME):]
+        mime = {'css':'text/css','js':'application/javascript','html':'text/html','lantern':'application/json'}
+        route.fulfill(body=assets[name],content_type=mime[name.split('.')[-1]]+';charset=utf-8')
+    phone.route('**/*', serve)
+    phone.expose_function('testNative', wire)
+    phone.goto(HOME+'index.html')
+    phone.wait_for_selector('#openPair:enabled')
+    phone.evaluate("""()=>{
+      const {port1,port2}=new MessageChannel()
+      port1.onmessage=async e=>{
+        const packet=JSON.parse(e.data)
+        const result=await testNative(packet)
+        port1.postMessage(JSON.stringify({id:packet.id,result}))
+      }
+      window.dispatchEvent(new MessageEvent('message',{data:'lantern-link',ports:[port2]}))
+    }""")
+    phone.click('#openPair')
+    phone.click('#pairSwitch')
+    return phone
+
+def exercise(p, server, assets):
+    p.context.set_offline(False)
+    p.goto('http://'+server.authority+'/')
+    p.evaluate('openTab(4)')
+    before = p.evaluate('JSON.stringify(project)')
+    p.click('#openPair')
+    p.click('#pairSwitch')
+    p.fill('#pairIP', IP)
+    p.click('#pairMake')
+    p.wait_for_selector('#pairCode')
+    text = p.input_value('#pairCode')
+    snap = p.locator('#pairQR').screenshot()
+    qr = zxingcpp.read_barcode(Image.open(io.BytesIO(snap)))
+    assert qr and qr.text == text and text.startswith('F2:')
+    peer = server.pairing.peer
+    meeting = peer.meeting
+    command = ['java','-cp',os.environ['LANTERN_PROBE_CP'], 'studio.lantern.reader.ProbeKt',
+               str(peer.server_address[1])]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True, encoding='utf-8') as jvm:
+        def wire(packet):
+            jvm.stdin.write(packet['ip']+' '+packet['pin']+' '+json.dumps(packet['request'])+'\n')
+            jvm.stdin.flush()
+            return json.loads(jvm.stdout.readline())
+        attempt = dict(action='join', invite=meeting.invite, token='b'*64)
+        for ip,pin in [(IP,'0'*64), ('10.1.2.4',peer.pin)]:
+            assert wire(dict(ip=ip, pin=pin, request=attempt)).get('error') == 'identity'
+        assert meeting.guest is None
+        phone = install_phone(p, assets, wire)
+        phone.fill('#pairPaste', text)
+        phone.click('#pairRead')
+        assert meeting.guest is None
+        phone.click('#pairConnect')
+        for page in (p,phone):
+            page.wait_for_selector('#pairDigits')
+        code = p.inner_text('#pairDigits')
+        assert code == phone.inner_text('#pairDigits') and len(code)==6
+        assert wire(dict(ip=IP, pin=peer.pin, request=attempt)).get('error')=='refused'
+        phone.click('#pairApprove')
+        phone.wait_for_function("document.querySelector('#pairNotice').textContent.includes('انتظر')")
+        assert not meeting.paired and not p.locator('#pairEnd').count()
+        p.click('#pairApprove')
+        for page in (p,phone):
+            page.wait_for_selector('#pairEnd')
+        assert meeting.paired
+        phone.click('#pairEnd')
+        p.wait_for_selector('#pairEnd', state='detached')
+        assert meeting.closed and not meeting.paired
+        phone.close()
+    p.click('#pairClose')
+    assert before == p.evaluate('JSON.stringify(project)')
+    html = player(p)
+    assert all(x not in html for x in ('LanternLink', 'pair/session', 'local-pair', text, peer.pin))
+    p.locator('#actions button').first.click()
+    assert p.evaluate('idx===1 && total===2')
+
+def run(apk):
+    policy()
+    assets = packaged(apk)
+    with patch.object(LocalPeer,'server_bind',loopback), local_server(rows=lambda:[('WiFi',IP)]) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with editor() as (p,_):
+                exercise(p, server, assets)
+        finally:
+            server.shutdown()
+            server.pairing.stop()
+            thread.join()
+    print('PASS link • Kotlin TLS, wrong identity, mutual approval, clean export')
+
+if __name__ == '__main__':
+    run(sys.argv[1])
