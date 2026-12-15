@@ -144,6 +144,25 @@ def run(apk):
         frame.locator('#actions button').last.click()
         assert frame.evaluate('idx===2 && total===0 && scrollY===0')
         p.click('#exit')
+        pick('rotate.json', saved)
+        frame = play()
+        frame.locator('#actions button').first.click()
+        assert frame.evaluate('idx===1 && total===2')
+        for width,height in [(844,390),(568,320),(1024,460)]:
+            p.set_viewport_size({'width':width,'height':height})
+            frame.locator('#actions button').last.scroll_into_view_if_needed()
+            assert frame.evaluate("""()=>{
+             const box=id=>document.getElementById(id).getBoundingClientRect()
+             return box('sky').left>=box('dialog').right-1 && box('sky').top>=-1 &&
+              box('sky').bottom<=innerHeight+1 && box('sky').width>=innerWidth*.58 &&
+              document.querySelector('section').scrollWidth<=document.querySelector('section').clientWidth &&
+              idx===1 && total===2
+            }""")
+        p.set_viewport_size({'width':390,'height':844})
+        assert frame.evaluate('idx===1 && total===2')
+        frame.locator('#actions button').first.click()
+        assert frame.evaluate('idx===3 && total===3')
+        p.click('#exit')
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 
