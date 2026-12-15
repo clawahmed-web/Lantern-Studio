@@ -137,6 +137,15 @@ body:not(.play) #sky .loot{cursor:move}
 }
 @keyframes drawAside{from{transform:translateX(0)}to{transform:translateX(var(--away))}}
 @keyframes actPlaque{from{opacity:0;transform:translateY(-10%)}to{opacity:1;transform:translateY(0)}}
+#mirrorLab{position:absolute;inset:0;margin:0;padding:0;display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:stretch;overflow:hidden;direction:ltr;background:radial-gradient(ellipse at 50% 80%,#19414b,#0b1d2c);container-type:inline-size}
+#mirrorLab>svg{position:static;width:100%;height:100%;min-height:0}
+#mirrorLab>div{display:flex;align-items:center;gap:2cqw;padding:1.1cqw 4cqw 1.6cqw;background:#081626;color:#f2edcd}
+#mirrorLab input{direction:ltr;min-width:0;width:100%;flex:1;accent-color:#ffbd6b;height:clamp(25px,5cqw,46px);margin:0;padding:0}
+#mirrorLab output,#mirrorLab button{direction:rtl;white-space:nowrap;font-size:clamp(12px,2.5cqw,22px);line-height:1.4}
+#mirrorLab button{min-height:28px;padding:1cqw 2cqw}
+.play #sky:has(#mirrorLab){width:min(94vw,112dvh);border-radius:12px}
+.play:has(#mirrorLab) #actions button:disabled{opacity:.5}
+@media(max-height:520px){.play #sky:has(#mirrorLab){width:min(75vw,104dvh);transform:translateY(-2dvh)}}
 #sky{view-transition-name:stage}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
 ::view-transition-old(stage),::view-transition-new(stage){animation-duration:var(--blend,450ms)}
@@ -5893,6 +5902,7 @@ for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة'
 if(!s.choices.length)endActions(s)
 if(s.circuit===true)circuitView(s)
 if(s.roomGuide===true)roomExercise(s)
+if(s.mirrorAngle!=null)mirrorLab(s)
 showEndings(s)
 drawLoot(s)
 refreshReplies(s)
@@ -5916,6 +5926,62 @@ function practiceTone(hz){
  return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...bytes))
 }
 
+function mirrorLab(s){
+ const panel=el('div',$('sky'))
+ panel.id='mirrorLab'
+ panel.setAttribute('aria-label','تجربة انعكاس الضوء')
+ panel.innerHTML='<svg viewBox="0 0 900 385" role="img" aria-label="شعاعان بينهما العمود المقام على مرآة مستوية">'+
+ '<defs><pattern id="mirrorGraph" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" fill="none" stroke="#7ecacc" opacity=".14"/></pattern>'+
+ '<linearGradient id="mirrorGlass" x2="0" y2="1"><stop stop-color="#e9ffff"/><stop offset="1" stop-color="#5087a6"/></linearGradient></defs>'+
+ '<rect width="900" height="385" fill="url(#mirrorGraph)"/>'+
+ '<g fill="none"><path d="M168 326A282 282 0 0 1 732 326" stroke="#528189" stroke-width="7" stroke-dasharray="2 14.4"/>'+
+ '<path d="M450 35V326" stroke="#eeeee0" stroke-dasharray="7 7" stroke-width="3"/>'+
+ '<rect x="74" y="326" width="752" height="16" rx="3" fill="url(#mirrorGlass)"/>'+
+ '<path id="inSector" fill="#ffba6330" stroke="#ffbd6b" stroke-width="2"/><path id="outSector" fill="#5dffe22b" stroke="#52eed6" stroke-width="2"/>'+
+ '<g stroke-linecap="round" stroke-width="6"><path id="inBeam" stroke="#ffbc65"/><path id="outBeam" stroke="#59eed8"/></g></g>'+
+ '<g id="inTip" fill="#ffbc65"><path d="M-11 -13L22 0L-11 13Z"/></g><g id="outTip" fill="#59eed8"><path d="M-11 -13L22 0L-11 13Z"/></g>'+
+ '<circle cx="450" cy="326" r="7" fill="white"/>'+
+ '<g font-family="sans-serif" text-anchor="middle" fill="#eef8ef" font-size="25">'+
+ '<text x="450" y="30">العمود</text><text x="450" y="375">مرآة مستوية</text>'+
+ '<g fill="#ffbd6b"><text x="117" y="68">السقوط</text><text id="inDegrees" x="117" y="122" font-size="48" font-weight="bold"/></g>'+
+ '<g fill="#59eed8"><text x="783" y="68">الانعكاس</text><text id="outDegrees" x="783" y="122" font-size="48" font-weight="bold"/></g></g></svg>'
+ const tools=el('div',panel)
+ const range=el('input',tools)
+ range.type='range';range.min=0;range.max=80;range.value=s.mirrorAngle
+ range.id='mirrorRange'
+ range.setAttribute('aria-label','زاوية السقوط من العمود بالدرجات')
+ const info=el('output',tools)
+ info.id='mirrorGoal'
+ info.setAttribute('for',range.id)
+ const reset=el('button',tools,'إعادة')
+ const set=(id,attr,value)=>panel.querySelector('#'+id).setAttribute(attr,value)
+ const next=$('actions').firstElementChild
+ function trace(){
+  const angle=+range.value,t=angle*Math.PI/180
+  // Coordinates are in the drawing plane. The surface normal is (0,-1).
+  const dx=Math.sin(t),dy=Math.cos(t),dot=-dy
+  const rx=dx,ry=dy+2*dot
+  const reflected=Math.round(Math.atan2(Math.abs(rx),-ry)*180/Math.PI)
+  const pos=(x,y,r)=>(450+x*r)+' '+(326+y*r)
+  set('inBeam','d','M'+pos(-dx,-dy,282)+'L450 326')
+  set('outBeam','d','M450 326L'+pos(rx,ry,282))
+  set('inTip','transform','translate('+pos(-dx,-dy,198)+') rotate('+(90-angle)+')')
+  set('outTip','transform','translate('+pos(rx,ry,153)+') rotate('+(reflected-90)+')')
+  // At normal incidence the paths coincide. Alternate the two colours on that path.
+  set('outBeam','stroke-dasharray',angle===0?'15 12':'none')
+  set('inSector','d','M450 326V238A88 88 0 0 0 '+pos(-dx,-dy,88)+'Z')
+  set('outSector','d','M450 326V238A88 88 0 0 1 '+pos(rx,ry,88)+'Z')
+  $('inDegrees').textContent=angle+'°'
+  $('outDegrees').textContent=reflected+'°'
+  range.setAttribute('aria-valuetext',angle+' درجة')
+  const ok=angle===s.mirrorTarget
+  info.textContent=ok?'✓ وصلت للهدف':'الهدف '+s.mirrorTarget+'°'
+  if(next&&s.choices.length)next.disabled=!ok
+ }
+ range.oninput=trace
+ reset.onclick=()=>{range.value=s.mirrorAngle;trace();range.focus()}
+ trace()
+}
 function circuitView(s){
  const lab=el('div',$('sky'))
  lab.id='ohmLab'
@@ -6269,7 +6335,7 @@ function ringDecision(kind){
 }
 function chooseScene(s,choice,solved=false){
  if(current()!==s||pendingScene||!choice||$('gamePuzzle'))return
- if((s.circuit===true||s.roomGuide===true)&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
+ if((s.circuit===true||s.roomGuide===true||s.mirrorAngle!=null)&&s.choices[0]===choice&&$('actions').firstElementChild?.disabled)return
  const decisionIndex=s.choices.indexOf(choice)
  if(!canReply(s,decisionIndex))return
  const effect=success=>ringDecision((success?s.winFx:s.failFx)?.[decisionIndex])
@@ -6741,6 +6807,8 @@ function validateProject(x){
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
   if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
+  if((s.mirrorAngle!=null||s.mirrorTarget!=null)&&
+   (s.circuit||s.roomGuide||![s.mirrorAngle,s.mirrorTarget].every(v=>Number.isInteger(v)&&inRange(v,0,80))))fail('زوايا المرآة')
   if(!allowed(s.curtain,['open','closed']))fail('ستارة المسرح')
   if(!validGlossary(s.glossary))fail('معاني الكلمات')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')

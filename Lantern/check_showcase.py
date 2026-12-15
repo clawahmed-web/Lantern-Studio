@@ -70,9 +70,72 @@ def theatre(p):
         p.evaluate('start()')
 
 
+def mirror_settings():
+    with editor() as (p,_):
+        p.evaluate("project=mirrorLesson();idx=0;render();openTab(3)")
+        p.fill('#mirrorAngleSetting','18')
+        p.fill('#mirrorTargetSetting','48')
+        raw=download(p,p,'saveFile()')
+        p.evaluate("raw=>{project=readProject(raw);play(true)}",raw.decode())
+        assert p.input_value('#mirrorRange')=='18'
+        p.fill('#mirrorRange','48')
+        assert p.is_enabled('#actions button')
+        assert p.evaluate("""()=>{
+          const bad=structuredClone(project)
+          bad.scenes[0].mirrorTarget=95
+          try{validateProject(bad);return false}catch{return true}
+        }""")
+        with p.expect_download() as ready:
+            p.evaluate('exportStory()')
+        html=Path(ready.value.path()).read_text()
+        assert 'function mirrorLesson(' not in html
+        p.goto('about:blank')
+        p.set_content(html)
+        assert p.input_value('#mirrorRange')=='18'
+        assert '48°' in p.inner_text('#mirrorGoal')
+    print('PASS saved mirror configuration, validation and export',flush=True)
+
+
+def mirror(p):
+    assert p.is_disabled('#actions button')
+    p.evaluate('chooseScene(current(),current().choices[0])')
+    assert p.evaluate('idx===0')
+    assert p.evaluate("""()=>{
+      const range=$('mirrorRange')
+      for(let i=0;i<=80;i++){
+        range.value=i;range.dispatchEvent(new Event('input'))
+        const a=$('inBeam').getPointAtLength(0)
+        const b=$('outBeam').getPointAtLength($('outBeam').getTotalLength())
+        const measure=v=>Math.atan2(Math.abs(v.x-450),326-v.y)*180/Math.PI
+        if(Math.abs(measure(a)-i)>.001||Math.abs(measure(b)-i)>.001||
+           a.x>450||b.x<450||$('inDegrees').textContent!==i+'°'||
+           $('outDegrees').textContent!==i+'°'||$('actions').firstElementChild.disabled===(i===45))return false
+      }
+      return current().mirrorAngle===25
+    }""")
+    p.click('#mirrorLab button')
+    assert p.input_value('#mirrorRange')=='25'
+    p.fill('#mirrorRange','44')
+    p.press('#mirrorRange','ArrowRight')
+    assert p.is_enabled('#actions button')
+    choose(p)
+    choose(p,2)
+    assert p.input_value('#mirrorRange')=='25'
+    p.fill('#mirrorRange','45')
+    choose(p)
+    choose(p,0)
+    assert p.evaluate('idx===2&&total===0')
+    choose(p)
+    choose(p,1)
+    assert p.evaluate('idx===3&&total===1')
+
+
 if __name__=='__main__':
     options=(next((a for a in sys.argv if a.endswith('.apk')),None),WRITE)
     patch=next((int(a) for a in sys.argv if a.isdigit()),None)
     if patch in (None,221):
         curtain_editor()
         template('theatre','Theatre','آخر فانوس',theatre,*options)
+    if patch in (None,222):
+        mirror_settings()
+        template('mirror','Mirror','معمل الضوء',mirror,*options)
