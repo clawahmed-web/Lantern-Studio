@@ -137,6 +137,10 @@ body:not(.play) .zone{touch-action:none;cursor:move}
 .branchLine{border-inline-start:2px solid #736049;padding-inline-start:9px}
 .branchLine button{color:#75e4d2;text-align:start}
 .branchLine button[data-path="بديل"]{color:#ffd18a}
+#dialog .wordLink{display:inline;font:inherit;color:#ffda88;border:0;background:transparent;text-decoration:underline dotted;text-underline-offset:.25em;min-height:0;padding:0 2px;overflow-wrap:anywhere}
+#wordCard{max-width:min(90vw,28rem);max-height:80dvh;border:1px solid #a88055;border-radius:18px;padding:22px;background:#19182b;color:#fff;overflow-wrap:anywhere}
+#wordCard::backdrop{background:#0e0d1b99}
+#wordCard h3{color:#ffda88;margin:0}
 #dialog{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 #actions button{unicode-bidi:plaintext}.lineRow{padding:8px;border-inline-start:2px solid #ffd18a;margin-block:8px}#timeline:not([hidden]){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
 #timelineSeek{flex:1;width:80px;padding:0;accent-color:#ffd18a}
@@ -4807,7 +4811,7 @@ function syncCaption(s,seconds){
  const timed=(s.lines||[]).filter(l=>l.text.trim()&&Number.isFinite(l.at)&&l.at>=0)
  if(!timed.length)return
  const line=timed.filter(l=>l.at<=seconds).sort((a,b)=>b.at-a.at)[0]
- $('dialog').textContent=line?caption(s,line):''
+ writeDialogue(s,line?caption(s,line):'')
 }
 let clipTimer
 let music=null, speakingNow=false, soundSession=0
@@ -4980,8 +4984,115 @@ function stop(){
  speakingNow=false
  clearTimeout(clipTimer)
  if(audio){audio.ontimeupdate=null;audio.onplaying=null;audio.onended=null;audio.pause()}
- if(current())$('dialog').textContent=dialogueText(current())
+ if(current())writeDialogue(current())
 speechEngine()?.cancel()}
+function wordKey(word){
+ return word.normalize('NFC').replace(/[\u0640\u064b-\u0652\u0670]/gu,'').toLowerCase()
+}
+function validGlossary(list){
+ if(list==null)return true
+ if(!Array.isArray(list)||list.length>40)return false
+ const words=new Set()
+ for(const pair of list){
+  if(!Array.isArray(pair)||pair.length!==2)return false
+  const [term,meaning]=pair
+  if(typeof term!=='string'||term.length>50||!/^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*$/u.test(term)||
+   typeof meaning!=='string'||!meaning.trim()||meaning.length>400)return false
+  const key=wordKey(term)
+  if(!key||words.has(key))return false
+  words.add(key)
+ }
+ return true
+}
+function lookUpWord(term,meaning){
+ // Native close events are asynchronous. Allow an immediate second lookup.
+ const old=$('wordCard')
+ if(old?.open)return
+ old?.remove()
+ const stamp=renderId,box=el('dialog',document.body)
+ box.id='wordCard'
+ box.setAttribute('aria-labelledby','wordTitle')
+ el('h3',box,term).id='wordTitle'
+ el('p',box,meaning)
+ el('button',box,'العودة للقراءة').onclick=()=>box.close()
+ clearTimeout(autoTimer)
+ box.onclose=()=>{
+  box.remove()
+  if(playing&&stamp===renderId)scheduleScene()
+ }
+ box.showModal()
+}
+function writeDialogue(s,text=dialogueText(s)){
+ const node=$('dialog')
+ if(!s.glossary?.length){node.textContent=text;return}
+ const glossary=new Map(s.glossary.map(([term,meaning])=>[wordKey(term),meaning]))
+ const body=document.createDocumentFragment()
+ let start=0
+ for(const match of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)){
+  const word=match[0],meaning=glossary.get(wordKey(word))
+  if(!meaning)continue
+  body.append(text.slice(start,match.index))
+  const tag=el('button',body,word)
+  tag.className='wordLink'
+  tag.setAttribute('aria-haspopup','dialog')
+  tag.setAttribute('aria-label','معنى '+word)
+  tag.onclick=()=>lookUpWord(word,meaning)
+  start=match.index+word.length
+ }
+ body.append(text.slice(start))
+ node.replaceChildren(body)
+}
+/*author*/
+function glossaryPanel(parent,s){
+ const panel=el('details',parent)
+ panel.id='glossaryPanel'
+ el('summary',panel,'معاني الكلمات • الكتاب الحي')
+ el('small',panel,'اكتب كلمة واحدة بنفس صيغتها في النص أو الحوار. التشكيل اختياري. لكل مشهد قاموسه الخاص، حتى ٤٠ كلمة.')
+ const term=el('input',el('label',panel,'الكلمة'))
+ term.id='wordTerm';term.maxLength=50
+ const meaning=el('textarea',el('label',panel,'المعنى'))
+ meaning.id='wordMeaning';meaning.maxLength=400
+ const save=el('button',panel,'حفظ المعنى')
+ save.id='wordSave'
+ const status=el('small',panel)
+ status.role='status'
+ const list=el('div',panel)
+ function refresh(){
+  list.replaceChildren()
+  for(const [i,[word,value]] of (s.glossary||[]).entries()){
+   const row=el('div',list)
+   row.className='row'
+   el('button',row,word).onclick=()=>{
+    term.value=word;meaning.value=value;meaning.focus()
+    status.textContent='غيّر المعنى واحفظه. تغيير الكلمة يضيف مدخلًا جديدًا.'
+   }
+   el('button',row,'حذف '+word).onclick=()=>{
+    s.glossary.splice(i,1)
+    if(!s.glossary.length)delete s.glossary
+    update('اتحذف المعنى.')
+   }
+  }
+ }
+ function update(message){
+  status.textContent=message
+  term.value='';meaning.value=''
+  persist();writeDialogue(s);refresh()
+ }
+ save.onclick=()=>{
+  const pair=[term.value.trim(),meaning.value.trim()]
+  if(!validGlossary([pair])){status.textContent='اكتب كلمة واحدة بدون علامات ترقيم ومعنى غير فارغ.';return}
+  const entries=(s.glossary||[]).slice(),key=wordKey(pair[0])
+  const i=entries.findIndex(([word])=>wordKey(word)===key)
+  if(i<0)entries.push(pair)
+  else entries[i]=pair
+  if(!validGlossary(entries)){status.textContent='وصلت إلى ٤٠ كلمة. احذف كلمة لإضافة واحدة جديدة.';return}
+  s.glossary=entries
+  const found=Array.from(dialogueText(s).matchAll(/[\p{L}\p{M}\p{N}]+/gu),m=>wordKey(m[0])).includes(key)
+  update(found?'اضغط الكلمة الملوّنة لقراءة المعنى.':'اتحفظ المعنى. أضف الكلمة بنفس الصيغة إلى نص المشهد عشان تظهر.')
+ }
+ refresh()
+}
+/*/author*/
 function dialogueText(s){
  const lines=(s.lines||[]).filter(l=>l.text.trim()).map(l=>caption(s,l))
  return lines.length?lines.join(String.fromCharCode(10)):s.text
@@ -8442,7 +8553,7 @@ function monitor(){
 track.ontimeupdate=monitor
 track.volume=(prefs.voiceVolume??100)/100
 track.onplaying=()=>{musicLevel(true);monitor()}
-track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;$('dialog').textContent=dialogueText(sceneNow)}
+track.onended=()=>{unlinkRecording(true);closeMouth();musicLevel(false);track.ontimeupdate=null;writeDialogue(sceneNow)}
 linkRecording(sceneNow,track)
 followVoice(sceneNow,track)
 track.play().catch(()=>{if(session===soundSession){unlinkRecording();closeMouth();$('msg').textContent='تعذر تشغيل الصوت'}});return}
@@ -8468,8 +8579,8 @@ function read(i){
  const {line,lang,voice}=queue[i]
  const text=line.lang?line.text.trim():[line.speaker.trim(),line.text.trim()].filter(Boolean).join(' — ')
  const u=utterance(text,voice,prefs)
- u.onstart=()=>{if(session===soundSession){musicLevel(true);$('dialog').textContent=caption(s,line)}}
- function done(){musicLevel(false);$('dialog').textContent=dialogueText(s)}
+ u.onstart=()=>{if(session===soundSession){musicLevel(true);writeDialogue(s,caption(s,line))}}
+ function done(){musicLevel(false);writeDialogue(s)}
  u.onend=()=>{
   if(session!==soundSession||s!==current())return
   if(i+1<queue.length)read(i+1)
@@ -8964,6 +9075,42 @@ function classroomGame(){
  }
  return {name:'فصل الكسور',gameResults:true,scenes}
 }
+function bookArt(page){
+ const moon=page===1?'#ffcc7d':'#ffedba'
+ const stars=Array.from({length:26},(_,i)=>'<circle cx="'+(130+i*137%260)+'" cy="'+(110+i*27%96)+'" r="'+(1+i%3*.7)+'"/>').join('')
+ const words=['رسالة من البحر','ضوء في الضباب','سرّ الورقة','عودة إلى المرفأ']
+ const jacket='<rect width="900" height="480" fill="#3a2638"/><rect x="62" y="65" width="776" height="339" rx="16" fill="#006366" stroke="#152733" stroke-width="7"/>'+
+  '<rect x="75" y="79" width="750" height="311" rx="9" fill="none" stroke="#ceaa6d" stroke-width="3"/>'+
+  '<path d="M93 85Q276 36 450 88Q624 36 807 85V377Q628 334 450 388Q274 334 93 377Z" fill="#e8c292" stroke="#9b6d4f" stroke-width="3"/>'+
+  '<path d="M93 74Q276 25 450 77Q624 25 807 74V360Q628 318 450 370Q274 318 93 360Z" fill="#ffedc3"/>'+
+  '<path d="M450 77V368" stroke="#d3ac81" stroke-width="7"/><path d="M739 60V149L760 131L781 149V66Z" fill="#af3e37"/>'
+ const illustration='<rect x="113" y="88" width="294" height="229" rx="19" fill="#153953"/><g fill="#ffda83">'+stars+'</g>'+
+  '<circle cx="194" cy="159" r="33" fill="'+moon+'"/><path d="M113 241Q202 216 273 236T407 227V298Q407 317 388 317H132Q113 317 113 298Z" fill="#248185"/>'+
+  '<path d="M126 266h65M245 284h49M150 296h67M345 262h43" stroke="#78cfba" stroke-width="5" stroke-linecap="round"/>'+
+  '<path d="M292 218L357 218L334 131Z" fill="#ebd7a1"/><path d="M320 153L342 153L347 174H312ZM303 195H352L357 218H295Z" fill="#c55243"/>'+
+  '<path d="M335 133L117 126V197Z" fill="#ffe69e" opacity="'+(page===1 ? .6 : .19)+'"/><path d="M308 128L333 109L357 128Z" fill="#e26545"/>'+
+  '<rect x="321" y="128" width="25" height="16" fill="#ffe890"/><path d="M257 235L304 210H352L398 235Z" fill="#26364a"/>'+
+  '<g transform="translate('+(page*23)+' 0)"><path d="M149 248H229L213 264H163Z" fill="#773846"/><path d="M190 185V243H155Z" fill="#fff4cf"/><path d="M195 202V243H222Z" fill="#f4a65b"/></g>'
+ return lessonImage(jacket+illustration+
+  '<g fill="#a2693d"><path d="M625 107L632 137L662 145L632 152L625 182L617 152L587 145L617 137Z"/><circle cx="625" cy="145" r="10" fill="#163e45"/></g>'+
+  '<text x="625" y="237" text-anchor="middle" font-family="serif" font-weight="bold" font-size="34" fill="#173f45">'+words[page]+'</text>'+
+  '<path d="M540 269H710M580 277H670" stroke="#be9054" stroke-width="2"/>')
+}
+function livingBook(){
+ const page=(i,name,text,choices,glossary)=>Object.assign(scene([name,text,0,choices]),
+  {glossary,bg:bookArt(i),hide:true,motion:0})
+ const scenes=[
+  page(0,'الصفحة الأولى','وجدت يارا رُقعةً عند المرفأ. كُتب عليها «اتّبعي النور». اضغط الكلمات الملوّنة لمعرفة معناها.',
+   [['أتبع الضوء',0,1],['أفحص الورقة',0,2]],[['رقعة','قطعة صغيرة من الورق.'],['المرفأ','مكان ترسو فيه السفن بأمان.']]),
+  page(1,'عند البرج','لاح ضوء المنارة بين الغيوم. لوّحت يارا للبحّار، فأشار إلى القارب العائد.',
+   [['أستقبل القارب',0,3]],[['لاح','ظهر من بعيد.'],['المنارة','برج يرسل ضوءًا يرشد السفن.']]),
+  page(2,'خريطة صغيرة','على ظهر الورقة رسمٌ لشِراع أخضر. لمحت يارا القارب نفسه خلف الصخور.',
+   [['ألوّح للبحّار',0,3]],[['لشراع','لقطعة قماش تلتقط الريح لتحرّك القارب.']]),
+  page(3,'هدية البحّار','رسا القارب. ناول البحّار يارا كتابًا عن النجوم وقال «دلّتني النجوم إلى بيتي، وها هي قصصها بين يديكِ».',
+   [],[['رسا','توقّف واستقرّ عند الشاطئ.']])
+ ]
+ return {name:'رسالة من البحر',scenes}
+}
 function museumGame(){
  const exhibits=[
   ['المنشور','الضوء الأبيض فيه ألوان كتير. كل لون بينكسر بزاوية مختلفة في المنشور، عشان كده بنشوف الطيف.'],
@@ -9235,7 +9382,8 @@ const gameGuide=[
  ["مكافأة أول حل", "اربط لغزًا بقرار يرجع لنفس المشهد وضع له خمس شرارات. جرّب إجابة خاطئة ثم حلّه مرتين. تكسب خمس شرارات فقط، وتظهر رسالة عند إعادة اللغز. لكل لغز مكافأته حتى لو كان لهما نفس الحل. تظل تكاليف القرارات السالبة سارية كل مرة."],
  ["نتيجة الجولة", "من «اللعب في المشهد» اختر ظهور النتيجة للألعاب تلقائيًا أو لكل النهايات أو أخفها. عند الوصول للنهاية افتح «نتيجة الجولة» لمراجعة الرصيد والأخطاء والقرارات وأثر كل خطوة. تعرض القائمة آخر ٢٠٠ خطوة. «ابدأ جولة جديدة» يمسح السجل السابق."],
  ["جولة متحف الضوء", "من القرارات افتح «اللعب في المشهد» ثم «تجربة متحف الضوء». اضغط «عرض القصة» وزُر المرآة مرتين وافتح الحقيبة. هتلاقي ختم واحد. زُر المنشور والعدسة واضغط «أكمّل الجولة» عشان تشوف النتيجة. للتعديل غيّر شرح قطعة في نسختك واحفظ ملفًا قبل الخروج. كل قطعة بتدي نقطة مرة واحدة وقرار الرجوع بيفتح النهاية عند ٣ نقاط."],
- ["فصل الكسور", "افتح «تجربة فصل الكسور» في اللعب في المشهد. اضغط «عرض القصة» واختَر من السبورة. جرّب «نصف» ثم راجع التلميح وعدّل إجابتك. كل سؤال صحيح بيفتح المثال التالي. لتغيير الدرس بدّل صورة السبورة ونص السؤال، ثم اربط كل إجابة خاطئة بتلميح يرجع لنفس السؤال. شخصية أبلة سلمى مستقلة عن السبورة وتقدر تحرّكها أو تستبدلها."]
+ ["فصل الكسور", "افتح «تجربة فصل الكسور» في اللعب في المشهد. اضغط «عرض القصة» واختَر من السبورة. جرّب «نصف» ثم راجع التلميح وعدّل إجابتك. كل سؤال صحيح بيفتح المثال التالي. لتغيير الدرس بدّل صورة السبورة ونص السؤال، ثم اربط كل إجابة خاطئة بتلميح يرجع لنفس السؤال. شخصية أبلة سلمى مستقلة عن السبورة وتقدر تحرّكها أو تستبدلها."],
+ ["الكتاب الحي • رسالة من البحر", "من اللعب في المشهد افتح «تجربة رسالة من البحر» واختر عرض القصة. اضغط «رُقعةً» في النص لقراءة معناها. ارجع واختر مسار يارا. لعمل كتابك، افتح المشهد ثم «معاني الكلمات» تحت النص. اكتب كلمة واحدة ومعناها واحفظها. كرّرها بمعنى جديد لتعديله. اكتب الكلمة بالصيغة اللي في النص، والتشكيل اختياري. الكلمة العادية مش هتغيّر الصفحة."]
 ]
 function gamePanel(p,s){
  const panel=el('details',p)
@@ -9282,7 +9430,8 @@ function gamePanel(p,s){
   for(const [id,title,make] of [
    ['harbor','بوصلة الميناء',harborGame],
    ['museum','متحف الضوء',museumGame],
-   ['class','فصل الكسور',classroomGame]
+   ['class','فصل الكسور',classroomGame],
+   ['book','رسالة من البحر',livingBook]
   ]){
    const demo=el('button',panel,'تجربة '+title+' • تدريب منفصل')
    demo.id=id+'Demo'
@@ -9585,7 +9734,7 @@ h.onclick=()=>tapHero(s)
 h.onpointerdown=e=>{if(playing)return;h.setPointerCapture(e.pointerId);drag=true;h.className=''}
 h.onpointermove=e=>{if(!drag)return;let r=$('sky').getBoundingClientRect();s.x=Math.max(5,Math.min(95,100*(e.clientX-r.left)/r.width));s.y=Math.max(15,Math.min(100,100*(e.clientY-r.top)/r.height+s.size/2));position()}
 showCast(s);layerView(s,1);showZones(s);showTimeline(s);if(playing&&!hasTimeline(s))runTrack(s);h.onlostpointercapture=()=>{drag=false;persist();inspector()}
-$('dialog').textContent=dialogueText(s)
+writeDialogue(s)
 if(hasTimeline(s)&&!linkedAudio)poseAt(s,s.clipFrom??0,s.clipFrom??0)
 $('actions').replaceChildren()
 for(const choice of s.choices)el('button',$('actions'),choice[0]||'متابعة').onclick=()=>chooseScene(s,choice)
@@ -11146,7 +11295,7 @@ function field(name,obj,key,type='text'){
  a.value=obj[key];a.oninput=()=>{
   obj[key]=list||type==='number'||type==='range'?Number(a.value)||0:a.value
   scheduleSave()
-  if(obj===s&&key==='text'){$('dialog').textContent=dialogueText(s);return}
+  if(obj===s&&key==='text'){writeDialogue(s);return}
   if(key==='name'&&(obj===project||obj===s)){
    $('title').textContent=project.name+'   /   '+s.name
    if(obj===s)strip()
@@ -11193,6 +11342,7 @@ if(tab===0){
  auto.onchange=()=>{s.autoSeconds=+auto.value;persist()}
  blend.onchange=()=>{s.blend=+blend.value;persist()}
  field('عنوان المشروع',project,'name');field('اسم المشهد',s,'name');field('النص والحوار',s,'text','long')
+ glossaryPanel(p,s)
  const add=x=>{x.sceneId=newSceneId();idx=project.scenes.push(x)-1;persist();render()}
  briefPanel(p,add)
  scriptPanel(p)
@@ -11612,8 +11762,9 @@ function scheduleScene(){
  const pause=$('pauseFlow')
  pause.hidden=!enabled
  pause.textContent=autoPaused?'استئناف':'إيقاف مؤقت'
- if(!enabled||autoPaused)return
+ if(!enabled||autoPaused||$('wordCard'))return
  const arm=()=>{
+  if($('wordCard'))return
   if(stamp!==renderId||autoPaused||!playing)return
   clearTimeout(autoTimer)
   const end=performance.now()+1000*(timed?s.choiceTime:s.autoSeconds)
@@ -11773,7 +11924,7 @@ function chooseScene(s,choice,solved=false){
   effect(false)
   logChoice(s,choice,reason,idx,total)
   if(!playing&&tab===4)edit()
-  $('dialog').textContent=dialogueText(s)+' • '+reason
+  writeDialogue(s,dialogueText(s)+' • '+reason)
   return
  }
  const task=s.puzzles?.[decisionIndex]
@@ -11811,6 +11962,7 @@ function chooseScene(s,choice,solved=false){
  transition.finished.finally(()=>{if(pendingScene===transition)pendingScene=null})
 }
 function render(){
+ $('wordCard')?.close()
  renderId++;stop();draw();scheduleScene()
  if(!playing){
   edit();strip();beginHistory()
@@ -13059,6 +13211,7 @@ function validateProject(x){
   if(!validPosition(s)||!validAngles(s)||!mediaValue(s.hero,'image')||!validCast(s.cast))fail('الشخصيات والحركة')
   if(!validRig(s.rigging)||s.cast?.some(a=>!validRig(a.rigging)))fail('مفاصل الصورة')
   if(!validSet(s))fail('المكان والطبقات والكاميرا')
+  if(!validGlossary(s.glossary))fail('معاني الكلمات')
   if(!validSound(s))fail('الصوت والحوار والتوقيت')
   if(!validLoot(s.pickups))fail('أدوات اللعب')
   if(!allowed(s.walkSpeed,[0,12,24,40]))fail('سرعة اللاعب')
