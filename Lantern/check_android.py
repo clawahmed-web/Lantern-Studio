@@ -125,6 +125,25 @@ def run(apk):
         assert frame.evaluate("current().sceneId==='owl' && total===1")
         p.click('#exit')
         assert p.inner_text('#title') == hostile['name']
+        long_book = json.loads(saved)
+        first = long_book['scenes'][0]
+        first['text'] = ('كيف نعيد النور إلى المدينة؟\n' * 14).strip()
+        long_book['scenes'][2]['text'] = first['text']
+        first['choices'][1][0] = 'أحمل النجمة ' * 12
+        pick('long.json', json.dumps(long_book).encode())
+        frame = play()
+        for width in (320,390,600):
+            p.set_viewport_size({'width':width,'height':width+350})
+            frame.locator('#actions button').last.scroll_into_view_if_needed()
+            assert frame.evaluate("""()=>{
+             const box=id=>document.getElementById(id).getBoundingClientRect()
+             const last=document.querySelector('#actions button:last-child').getBoundingClientRect()
+             return box('dialog').top>=box('sky').bottom && box('actions').top>=box('dialog').bottom &&
+              last.bottom<=innerHeight+1 && last.top>=0 && document.body.scrollWidth<=innerWidth
+            }""")
+        frame.locator('#actions button').last.click()
+        assert frame.evaluate('idx===2 && total===0 && scrollY===0')
+        p.click('#exit')
         # Reader scenarios
     print('PASS Android assets, offline library, guide, editor and standalone choices')
 

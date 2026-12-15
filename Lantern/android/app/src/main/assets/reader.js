@@ -4,7 +4,8 @@ const lessons = [
  ['المكتبة على هاتفك','افتح فانوس في وضع الطيران. ستجد اسم الحكاية وعدد المشاهد ومقدمة المشهد الأول. هذه النسخة ترافق محرّر الكمبيوتر، وكل حكاية ملف مستقل.'],
  ["انقل مشروعك من الكمبيوتر", "من «حفظ ملف» اختر JSON أو من «التسليم» احفظ حزمة lantern. انقل الملف إلى الهاتف ثم اضغط «افتح مشروعًا» واختره من الملفات. الإلغاء أو تلف الحزمة يترك الحكاية الحالية مفتوحة."],
  ["احتفظ بالحكاية دون الكابل", "بعد فتح مشروع سليم تُحفظ نسخة واحدة بوسائطها داخل التطبيق. افصل الهاتف، ثم أعد فتح فانوس. لاختيار بديل افتح ملفًا آخر. «إزالة النسخة» تعيد حكاية نور وتترك ملف الكمبيوتر كما هو."],
- ["العب الحكاية", "اضغط «ابدأ الحكاية»، ثم «استمع» واختر قرارك. جرّب «آخر رنّة» لعشرة قرارات تؤدي إلى واحدة من خمس نهايات. زر «المكتبة» يغلق العرض ويعيدك إلى مشروعك."]
+ ["العب الحكاية", "اضغط «ابدأ الحكاية»، ثم «استمع» واختر قرارك. جرّب «آخر رنّة» لعشرة قرارات تؤدي إلى واحدة من خمس نهايات. زر «المكتبة» يغلق العرض ويعيدك إلى مشروعك."],
+ ["القراءة بالطول", "ضع الهاتف بالطول. تظهر الجملة تحت صورة المسرح وتحتها القرارات كاملة. اسحب الصفحة لأعلى لقراءة النص الطويل والوصول إلى آخر قرار."]
 ]
 for (const [label, text] of lessons) {
  const heading = document.createElement('b'), detail = document.createElement('p')
@@ -12,7 +13,7 @@ for (const [label, text] of lessons) {
  detail.textContent = text
  $('guide').append(heading, detail)
 }
-let template, book, original
+let template, book, original, mobileStyle
 function showBook(data, source) {
  book = data
  $('title').textContent = data.name || 'حكاية بلا عنوان'
@@ -21,6 +22,9 @@ function showBook(data, source) {
  $('source').textContent = source
 }
 async function boot() {
+ const style = await fetch('audience.css')
+ if (!style.ok) throw Error()
+ mobileStyle = await style.text()
  const response = await fetch('Story.html')
  if (!response.ok) throw Error()
  template = await response.text()
@@ -179,12 +183,19 @@ const theater = $('theater')
 const libraryPage = document.querySelector('main')
 let stage
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
-const mobileStyle = 'body.play #director,body.play #dock,body.play header{display:none!important}'
+function audienceBehavior() {
+ const decisions = document.getElementById('actions')
+ new MutationObserver(() => {
+  window.scrollTo(0, 0)
+  document.querySelector('section').scrollTop = 0
+ }).observe(decisions, {childList:true})
+}
 function playBook(data) {
  if (stage) return
  const content = withBook(data)
   .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">')
   .replace('</style>', () => mobileStyle + '</style>')
+  .replace(/<\/html>\s*$/, () => '<script>(' + audienceBehavior.toString() + ')()</script></html>')
  stage = document.createElement('iframe')
  stage.title = 'عرض الحكاية'
  stage.name = 'audience'
