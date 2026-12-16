@@ -1,0 +1,98 @@
+name: Verify Patch 233 emulator installation and publish
+on:
+  push:
+    branches: ['qa/patch-233']
+    paths:
+      - '.github/workflows/qa-233-install-retry.yml'
+      - 'check_android_install.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lantern-test-upgrade-apks
+          run-id: 49772549058
+          github-token: ${{ github.token }}
+          path: qa-output
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual install and update (one shell)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash check_android_install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lantern-emulator-evidence
+          path: qa-evidence/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: lantern-test-upgrade-apks
+          run-id: 49772549058
+          github-token: ${{ github.token }}
+          path: /tmp/lantern-verified
+      - name: Publish only verified source and generated documents as one patch commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=31f06888b6d32e511d4cb446d0b0da402c9d5022
+          candidate=e9cd8321513c1ef14c8b25085da2c7366cc6e718
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$base"
+          test "$(git rev-parse HEAD~1)" = "$candidate"
+          git switch --detach "$base"
+          git restore --source="$candidate" -- Studio.html android/README.md android_build.py android_sign.py android_template.py android_upgrade.py check_android_upgrade.py check_android_upgrade_real.py check_bundle.py check_format.py check_offline.py check_player.py check_player_export.py check_templates.py test_download.py
+          git restore --source="${{ github.sha }}" -- check_android_install.sh
+          cp /tmp/lantern-verified/generated/Story.html Story.html
+          cp /tmp/lantern-verified/generated/Tutorial.pdf Tutorial.pdf
+          python -B - <<'PY'
+          from pathlib import Path
+          from subprocess import check_output
+          from build_story import payload
+          old=check_output(['git','show','HEAD:Story.html']).decode('utf-8')
+          assert payload(old)==payload(Path('Story.html').read_text(encoding='utf-8'))
+          path=Path('PATCHES.md')
+          text=path.read_text(encoding='utf-8')
+          assert '\n## 233 ' not in text
+          path.write_text(text+'\n## 233 — تحديث التطبيق\n\nيحفظ المحرر رقم الإصدار مع هوية القصة ويمنع الخفض؛ يفحص البناء APK السابق فعليًا ويرفض هوية أو شهادة مختلفة أو إصدارًا مساويًا أو أقل. يراجع الملف الناتج والتوقيع ورقم الإصدار، ويحتفظ بالتقرير محليًا. استخدم --previous مع ملف APK السابق ومفتاح التوقيع نفسه.\n\nنجحت اختبارات المحرر والتصدير وإعادة فتح الملفات والحزمة وفحص الحمولة دون تغيير (49772549133)، وبناء APK حقيقي من الإصدار 1 إلى 2 ورفض الحالات غير المطابقة، وفحص قارئ حديث وcheck_showcase.py وcheck_player_export.py وتوليد الدليل (49772549058)، باستخدام JDK 17.0.21.1 وGradle 8.9 وSDK 35 وBuild Tools 35.0.0. نجح التثبيت والتحديث دون إزالة التطبيق على محاكي API 35 في Run ${{ github.run_id }}. لم يجر اختبار هاتف مادي أو فصل كمبيوتر ويندوز؛ مطلوب في 234. للرجوع استخدم نسخة 232 في مجلد مستقل مع نسخ مشروعك وحزمك القديمة، ولا تخفض تطبيقًا مثبتًا بالقوة.\n\nالتالي • 234 اختبار التطبيق على هاتف حقيقي. بعدها حسب الترتيب المعتمد. المنجز 173 من 260 والمتبقي 87.\n',encoding='utf-8')
+          path=Path('PRIORITIES.md')
+          path.write_text(path.read_text(encoding='utf-8')+'- 233 تحديث التطبيق بنفس الهوية والشهادة ورقم إصدار أعلى؛ التالي 234 اختبار الهاتف الحقيقي.\n',encoding='utf-8')
+          path=Path('android/README.md')
+          path.write_text(path.read_text(encoding='utf-8').replace('تحديث تطبيق قصة مستقل (مرشح 233)','تحديث تطبيق قصة مستقل • 233'),encoding='utf-8')
+          PY
+          python -B handoff/next.py --check | tee /tmp/lantern-next.txt
+          grep -F 'Recorded: 173/260 | Remaining: 87' /tmp/lantern-next.txt
+          grep -F 'Next: 234 handoff/234.md' /tmp/lantern-next.txt
+          git add -- Studio.html Story.html Tutorial.pdf PATCHES.md PRIORITIES.md android/README.md android_build.py android_sign.py android_template.py android_upgrade.py check_android_upgrade.py check_android_upgrade_real.py check_bundle.py check_format.py check_offline.py check_player.py check_player_export.py check_templates.py test_download.py check_android_install.sh
+          git diff --cached --check
+          git diff --cached --stat
+          git config user.name 'Lantern QA'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m '233 تحديث التطبيق'
+          git push origin HEAD:refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          git rev-parse HEAD
