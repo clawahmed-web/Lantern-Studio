@@ -1,0 +1,45 @@
+name: QA 233 Android real packages
+on:
+  push:
+    branches: ['qa/patch-233']
+    paths:
+      - 'check_android_upgrade_real.py'
+      - '.github/workflows/qa-233-android.yml'
+      - 'android_upgrade.py'
+      - 'android_build.py'
+      - 'android_sign.py'
+      - 'android_template.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install exact Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          python -m pip install Pillow
+          java -version
+          gradle --version
+          python -B android_tools.py
+      - name: Real signed version upgrade
+        run: python -B check_android_upgrade_real.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lantern-test-upgrade-apks
+          path: qa-output/
+          if-no-files-found: error
