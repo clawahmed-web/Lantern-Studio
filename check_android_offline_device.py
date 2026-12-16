@@ -20,20 +20,34 @@ def screen(name):
     (OUT/(name+'.png')).write_bytes(subprocess.check_output(['adb','exec-out','screencap','-p'],timeout=20))
 
 def nodes():
-    adb('shell','uiautomator','dump','/sdcard/lantern-qa.xml')
-    xml=adb('shell','cat','/sdcard/lantern-qa.xml')
+    path='/sdcard/lantern-qa.xml'
+    adb('shell','rm','-f',path)
+    result=adb('shell','uiautomator','dump',path)
+    if 'dumped to' not in result.lower():
+        raise RuntimeError('UI hierarchy unavailable: '+result)
+    xml=adb('shell','cat',path)
     return ET.fromstring(xml)
 
 def find(text, name):
-    for _ in range(10):
-        root=nodes()
+    # WebView may not expose an accessibility root immediately after launch.
+    # Do not reuse stale dumps, and retain screenshots and logs on failure.
+    deadline=time.monotonic()+100
+    last=None
+    while time.monotonic()<deadline:
+        try:
+            root=nodes()
+        except (RuntimeError,subprocess.CalledProcessError,subprocess.TimeoutExpired,ET.ParseError) as exc:
+            last=str(exc)
+            time.sleep(2)
+            continue
         for node in root.iter('node'):
             if text in (node.get('text',''),node.get('content-desc','')):
                 (OUT/(name+'.xml')).write_text(ET.tostring(root,encoding='unicode'),encoding='utf-8')
                 return node
-        time.sleep(1)
+        (OUT/(name+'-last.xml')).write_text(ET.tostring(root,encoding='unicode'),encoding='utf-8')
+        time.sleep(2)
     screen('failure-'+name)
-    raise AssertionError('Expected visible text: '+text)
+    raise AssertionError('Expected visible text: '+text+'; last dump error: '+str(last))
 
 def tap(text,name):
     node=find(text,name)
@@ -43,6 +57,8 @@ def tap(text,name):
 
 def start():
     assert 'Status: ok' in adb('shell','am','start','-W','-n',ACTIVITY)
+    time.sleep(4)
+    assert adb('shell','pidof',PACKAGE)
 
 def reopen():
     adb('shell','am','force-stop',PACKAGE)
@@ -79,6 +95,14 @@ def main():
     screen('moon-ending')
     adb('shell','settings','put','system','accelerometer_rotation','0')
     adb('shell','settings','put','system','user_rotation','1')
+    # Assert an actual display rotation rather than only a changed setting.
+    for _ in range(15):
+        display=adb('shell','dumpsys','input')
+        if re.search(r'SurfaceOrientation:\s*1\b',display) or re.search(r'orientation=1\b',display):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError('Display rotation was not confirmed')
     find('نهاية القمر','rotated-moon')
     screen('rotated-moon')
     adb('shell','input','keyevent','4')
@@ -98,4 +122,16 @@ def main():
     print('PASS emulator offline choices, restart, rotation, back, in-place upgrade')
 
 if __name__=='__main__':
-    main()
+    try:
+        main()
+    except BaseException:
+        for name,args in [('activity',('shell','dumpsys','activity','activities')),('logcat',('logcat','-d','-t','500')),('display',('shell','dumpsys','input'))]:
+            try:
+                (OUT/(name+'.txt')).write_text(adb(*args),encoding='utf-8')
+            except Exception as exc:
+                (OUT/(name+'.txt')).write_text(str(exc),encoding='utf-8')
+        try:
+            screen('failure-final')
+        except Exception:
+            pass
+        raise
