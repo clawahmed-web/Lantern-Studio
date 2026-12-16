@@ -34,7 +34,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           python -m pip install Pillow
           java -version
-          gradle --version
+          gradle_bin="$(readlink -f "$(command -v gradle)")"
+          gradle_home="$(dirname "$(dirname "$gradle_bin")")"
+          export GRADLE_HOME="$gradle_home"
+          "$GRADLE_HOME/bin/gradle" --version
+          echo "GRADLE_HOME=$GRADLE_HOME" >> "$GITHUB_ENV"
+          python -B -c "import android_tools; v=android_tools.inspect()['versions']; print(v); assert v['gradle']=='8.9', v"
           python -B android_tools.py
       - name: Real signed version upgrade
         run: python -B check_android_upgrade_real.py
