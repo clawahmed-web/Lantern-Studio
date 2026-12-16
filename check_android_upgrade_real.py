@@ -6,7 +6,9 @@ import tempfile
 from android_build import BuildError, toolchain
 from android_sign import build_release
 from android_upgrade import apk_identity, require_upgrade
-from build_story import payload
+from copy import deepcopy
+from check_android_build import CONFIG
+from android_template import validate_story
 
 def reject(fn):
     try:
@@ -17,8 +19,15 @@ def reject(fn):
 
 def main():
     tools=toolchain()
+    story=deepcopy(CONFIG['story'])
+    story['name']='تحديث فانوس'
+    start=story['scenes'][0]
+    start.update(name='البداية',text='اختر طريقك',choices=[['الشمس',0,'sun'],['القمر',0,'moon']])
+    for scene_id,title in [('sun','نهاية الشمس'),('moon','نهاية القمر')]:
+        story['scenes'].append(dict(start,sceneId=scene_id,name=title,text=title,choices=[]))
+    validate_story(story)
     cfg={'format':'LanternAndroid/1','applicationId':'org.example.lantern.upgrade',
-         'label':'تحديث فانوس','story':json.loads(payload(Path('Story.html').read_text(encoding='utf-8')))}
+         'label':'تحديث فانوس','story':story}
     with tempfile.TemporaryDirectory(prefix='lantern-qa-') as folder:
         root=Path(folder)
         keys=[root/'test-a.p12',root/'test-b.p12']
@@ -30,7 +39,7 @@ def main():
                             '-storepass',password,'-keypass',password],check=True,capture_output=True)
         out=root/'output'
         def build(config,key=keys[0],previous=None):
-            return build_release(config,out,key,'qa',ask=lambda _:password,previous=previous)
+            return build_release(config,out,key,'qa',offline=previous is not None,ask=lambda _:password,previous=previous)
         first=build(cfg)
         original=apk_identity(first,tools)
         assert original[:2]==(cfg['applicationId'],1)
