@@ -5,6 +5,8 @@ on:
     paths:
       - 'android/standalone/**'
       - 'check_android_upgrade_real.py'
+      - 'check_android_compile_qa.py'
+      - 'check_android_offline_device.py'
       - '.github/workflows/qa-234.yml'
   workflow_dispatch:
 permissions:
@@ -34,6 +36,7 @@ jobs:
           python -B check_android_upgrade.py
           python -B check_android_build.py
           python -B check_android_sign.py
+          python -B check_android_compile_qa.py
           python -B check_android_upgrade_real.py
       - uses: actions/upload-artifact@v4
         with:

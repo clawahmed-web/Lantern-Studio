@@ -8,7 +8,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE='org.example.lantern.phoneqa'
+PACKAGE='org.example.lantern.phoneqa5'
 ACTIVITY=PACKAGE+'/studio.lantern.player.PlayerActivity'
 OUT=Path('qa-evidence')
 OUT.mkdir(exist_ok=True)
