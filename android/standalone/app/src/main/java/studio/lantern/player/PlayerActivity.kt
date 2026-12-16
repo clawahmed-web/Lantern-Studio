@@ -46,7 +46,7 @@ class PlayerActivity : Activity() {
         val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         restart = Button(this).apply {
             text = "إعادة البداية"
-            setOnClickListener { loadStory() }
+            setOnClickListener { restartStory() }
         }
         controls = Button(this).apply {
             text = "إظهار التحكم"
@@ -99,13 +99,48 @@ class PlayerActivity : Activity() {
         controls.isEnabled = false
         status.visibility = View.VISIBLE
         status.text = "جارٍ فتح القصة…"
-        player.loadUrl(entry)
+        if (player.url == entry) player.reload() else player.loadUrl(entry)
         val token = generation
         player.postDelayed({
             if (!destroyed && generation == token && !ready) {
                 status.text = "لم تكتمل القصة. حدّث Android System WebView ثم اضغط إعادة البداية."
             }
         }, 20000)
+    }
+
+    private fun restartStory() {
+        if (destroyed) return
+        if (!ready) {
+            loadStory()
+            return
+        }
+        val token = generation
+        val reset = "(function(){try{if(typeof start!=='function')return false;" +
+            "if(typeof stop==='function')stop();" +
+            "if(typeof cleanView==='function')cleanView(false);" +
+            "document.body.classList.remove('controls');start();window.scrollTo(0,0);" +
+            "return typeof idx!=='undefined'&&idx===0;}catch(e){return false;}})()"
+        player.evaluateJavascript(reset) { value ->
+            if (!destroyed && token == generation && value != "true") loadStory()
+        }
+    }
+
+    // Back from an ending or another scene returns to the first scene;
+    // Back at the beginning leaves the player normally.
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!ready) {
+            finish()
+            return
+        }
+        val token = generation
+        player.evaluateJavascript(
+            "(function(){try{return idx!==0||document.body.classList.contains('clean');}catch(e){return false;}})()"
+        ) { value ->
+            if (!destroyed && token == generation) {
+                if (value == "true") restartStory() else finish()
+            }
+        }
     }
 
     private fun probe(token: Int, attempt: Int) {

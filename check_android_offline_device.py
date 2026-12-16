@@ -51,7 +51,12 @@ def find(text, name):
 
 def tap(text,name):
     node=find(text,name)
-    assert node.get('enabled')=='true', 'Disabled control: '+text
+    if node.get('enabled')!='true':
+        for _ in range(15):
+            time.sleep(1)
+            node=find(text,name)
+            if node.get('enabled')=='true': break
+        else: raise AssertionError('Disabled control: '+text)
     coords=list(map(int,re.findall(r'\d+',node.attrib['bounds'])))
     assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
     adb('shell','input','tap',str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
@@ -110,13 +115,16 @@ def main():
     find('نهاية القمر','rotated-moon')
     screen('rotated-moon')
     adb('shell','input','keyevent','4')
-    start()
-    # Android 12+ can background the root launcher activity instead of destroying it.
-    # The explicit native restart must reset the story, independent of back-stack behavior.
-    find('إعادة البداية','after-back')
-    tap('إعادة البداية','restart-after-back')
+    find('الشمس','after-back')
+    tap('الشمس','before-native-restart')
+    find('نهاية الشمس','before-native-restart-ending')
+    tap('إعادة البداية','restart-from-ending')
     find('الشمس','after-native-restart')
     screen('after-native-restart')
+    adb('shell','input','keyevent','4')
+    time.sleep(2)
+    start()
+    find('الشمس','reopen-after-exit')
     assert 'Success' in adb('install','-r',str(folder/'lantern-v2.apk'))
     assert re.search(r'versionCode=2(?:\s|$)',adb('shell','dumpsys','package',PACKAGE))
     reopen()
@@ -128,7 +136,7 @@ def main():
     tap('القمر','updated-moon-choice')
     find('نهاية القمر','updated-moon-ending')
     screen('updated-moon-ending')
-    result=dict(cleanInstall=True,airplaneMode=True,bothEndings=True,reopened=True,rotation=True,noReader=True,
+    result=dict(nativeRestart=True,backToStart=True,cleanInstall=True,airplaneMode=True,bothEndings=True,reopened=True,rotation=True,noReader=True,
                 environment='Android emulator; physical phone not verified',android=adb('shell','getprop','ro.build.version.release'),
                 sdk=adb('shell','getprop','ro.build.version.sdk'))
     assert verify(result)
