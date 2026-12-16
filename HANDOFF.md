@@ -1,6 +1,8 @@
 # تسليم فانوس لمطوّر جديد
 
-[افتح الفرع الصحيح](https://github.com/clawahmed-web/abshdy/tree/lantern-studio/Lantern) · [الخريطة والبرومبتات](handoff/README.md) · [ما نُفِّذ](PATCHES.md) · [ترتيب العمل](PRIORITIES.md)
+انتقل المشروع إلى مستودع Lantern-Studio المستقل. الفرع main هو وجهة التطوير الوحيدة وجميع ملفات المشروع في الجذر. التاريخ الأصلي محفوظ في الفرع legacy-lantern-studio للرجوع فقط. نُقلت الشجرة الأصلية كاملة (265 ملفًا) وتحقق تطابقها في GitHub Actions run 49739030795. لا ترفع إلى abshdy أو فرع الأرشيف. لا تغيّر أرقام الباتشات أو ترتيبها بسبب النقل.
+
+[افتح الفرع الصحيح](https://github.com/clawahmed-web/Lantern-Studio/tree/main) · [الخريطة والبرومبتات](handoff/README.md) · [ما نُفِّذ](PATCHES.md) · [ترتيب العمل](PRIORITIES.md)
 
 ## أول عشر دقايق
 
@@ -10,17 +12,17 @@
 4. احتفظ بنسخة منفصلة من مشروعاتك. «جرّب الدرس» يفتح تدريبًا مؤقتًا. عند الخروج افحص رجوع المشروع الأصلي. الحفظ التلقائي يخص المتصفح وقد تمتلئ مساحته.
 
 ```sh
-git clone --branch lantern-studio --single-branch https://github.com/clawahmed-web/abshdy.git
-cd abshdy/Lantern
+git clone --branch main --single-branch https://github.com/clawahmed-web/Lantern-Studio.git
+cd Lantern-Studio
 git status --short --branch
-git fetch origin lantern-studio
-git merge --ff-only origin/lantern-studio
+git fetch origin main
+git merge --ff-only origin/main
 git rev-parse HEAD
-git ls-remote origin refs/heads/lantern-studio
+git ls-remote origin refs/heads/main
 python -B handoff/next.py --check
 ```
 
-نفّذ الدمج في نسخة نظيفة فقط. لو نسختك والفرع متفرّعين، توقّف عن الرفع، وافحص `git log --oneline --left-right HEAD...origin/lantern-studio`. انقل التغييرات المطلوبة إلى نسخة منفصلة من الرأس الجديد وكرّر الاختبارات. لا تستبدل شغل حد ولا تستخدم force. لو GitHub غير متاح، سجّل معرّف النسخة المحلية والعائق. اختبر محليًا واحتفظ بالعمل ولمّا يرجع الاتصال راجع السجل من جديد.
+نفّذ الدمج في نسخة نظيفة فقط. لو نسختك والفرع متفرّعين، توقّف عن الرفع، وافحص `git log --oneline --left-right HEAD...origin/main`. انقل التغييرات المطلوبة إلى نسخة منفصلة من الرأس الجديد وكرّر الاختبارات. لا تستبدل شغل حد ولا تستخدم force. لو GitHub غير متاح، سجّل معرّف النسخة المحلية والعائق. اختبر محليًا واحتفظ بالعمل ولمّا يرجع الاتصال راجع السجل من جديد.
 
 ## اقرأ الأرقام صح
 
@@ -40,7 +42,7 @@ python -B handoff/next.py --check
 
 ## برومبت انسخه للمطوّر أو المساعد البرمجي
 
-> اشتغل في Lantern فقط من clawahmed-web/abshdy على فرع lantern-studio. ابدأ بقراءة HANDOFF.md وPRIORITIES.md وآخر PATCHES.md وقارن SHA المحلي برأس GitHub. شغّل python -B handoff/next.py --check. افتح handoff/NNN.md للرقم الناتج واقرأ الخطوات العشرين ومعيار القبول والحالة السلبية. افحص سورس النسخة الحالية قبل اتخاذ قرار تقني. نفّذ تعديلًا واحدًا قابلًا للاستخدام حسب الرقم. اكتب اختبار فشل قبل الإصلاح، ثم اختبر النجاح، والحفظ وإعادة الفتح، والتشغيل في المحرّر وفي HTML مصدّر دون اتصال. حافظ على ملفات المستخدم القديمة والهوية والتأليف اليدوي والتدريب المعزول. حدّث التوتوريال وأعد توليد Story.html من Studio.html بنفس الحمولة حرفيًا. نفّذ اختبارات هذا الدليل، وسجّل نتائج الأجهزة الفعلية منفصلة عن المحاكاة. لا تضع علامة نجاح على فحص مؤجل. لو تعذّر شرط القبول الأساسي، اترك الرقم مفتوحًا. أضف وصفًا في PATCHES.md لما تغيّر وما تبقّى وطريقة الرجوع، وحدّث PRIORITIES.md. راجع قائمة الملفات وانشر مصدر هذا الرقم وحده في commit واحد بلا force، وطابق SHA مع GitHub. اكتب للمستخدم بالمصري رابط التغيير وما اتجرّب وأي نقص. أعد قراءة الفرع قبل الرقم التالي. استكمل بعد 260 بالترتيب الموثق هنا، ولا تغلق المهمة حتى اكتمال 260 رقمًا ونجاح التكامل المؤجل.
+> اشتغل في جذر المستودع فقط من clawahmed-web/Lantern-Studio على فرع main. ابدأ بقراءة HANDOFF.md وPRIORITIES.md وآخر PATCHES.md وقارن SHA المحلي برأس GitHub. شغّل python -B handoff/next.py --check. افتح handoff/NNN.md للرقم الناتج واقرأ الخطوات العشرين ومعيار القبول والحالة السلبية. افحص سورس النسخة الحالية قبل اتخاذ قرار تقني. نفّذ تعديلًا واحدًا قابلًا للاستخدام حسب الرقم. اكتب اختبار فشل قبل الإصلاح، ثم اختبر النجاح، والحفظ وإعادة الفتح، والتشغيل في المحرّر وفي HTML مصدّر دون اتصال. حافظ على ملفات المستخدم القديمة والهوية والتأليف اليدوي والتدريب المعزول. حدّث التوتوريال وأعد توليد Story.html من Studio.html بنفس الحمولة حرفيًا. نفّذ اختبارات هذا الدليل، وسجّل نتائج الأجهزة الفعلية منفصلة عن المحاكاة. لا تضع علامة نجاح على فحص مؤجل. لو تعذّر شرط القبول الأساسي، اترك الرقم مفتوحًا. أضف وصفًا في PATCHES.md لما تغيّر وما تبقّى وطريقة الرجوع، وحدّث PRIORITIES.md. راجع قائمة الملفات وانشر مصدر هذا الرقم وحده في commit واحد بلا force، وطابق SHA مع GitHub. اكتب للمستخدم بالمصري رابط التغيير وما اتجرّب وأي نقص. أعد قراءة الفرع قبل الرقم التالي. استكمل بعد 260 بالترتيب الموثق هنا، ولا تغلق المهمة حتى اكتمال 260 رقمًا ونجاح التكامل المؤجل.
 
 أرفق مع البرومبت محتوى ملف الرقم المطلوب. أمثلة JavaScript في الخطة توضّح قاعدة منطقية واحدة وتحتاج تعريف مدخلاتها واختبارها في لغة المكوّن الفعلية. لا تنسخ تعبيرًا داخل كود مولّد. التصميم المقترح قابل للتعديل إذا اتضح تعارضه مع بنية النسخة الجديدة، مع توثيق السبب.
 
@@ -59,7 +61,7 @@ python -B handoff/next.py --check
 
 حافظ على `An Abo Rawya App` في «عن التطبيق»، واتجاه العربية مع النص المختلط. قارِن الأصوات المتاحة على الجهاز قبل اختيار اللهجة. وجود اختيار «مصري» لا يضمن وجود صوت مصري. افحص استمرار عرض النص بعد تعذّر الصوت. تجنّب إضافة خدمة مدفوعة أو إرسال نصوص المشروع لخارج الجهاز.
 
-## تجهيز وفحص من مجلد Lantern
+## تجهيز وفحص من جذر المستودع
 
 لتشغيل المحرّر مباشرة يكفي المتصفح. لفحوص التطوير استخدم Python 3.10 أو أحدث، وعلى ويندوز يمكن استخدام `py`. الأوامر التالية من بيئة لينكس مع Chromium في PATH وبعض الفحوص تعتمد على `/usr/bin/chromium`. توفر خطوط Noto العربية مهم لطباعة الدليل. ثبّت الاعتمادات في بيئة افتراضية خارج شجرة السورس. استخدم ترميز UTF-8.
 
@@ -84,7 +86,7 @@ git diff --check
 from pathlib import Path
 from subprocess import check_output
 from build_story import audience_source, payload
-old = check_output(['git', 'show', 'HEAD:Lantern/Story.html']).decode('utf-8')
+old = check_output(['git', 'show', 'HEAD:Story.html']).decode('utf-8')
 current = Path('Story.html').read_text(encoding='utf-8')
 source = Path('Studio.html').read_text(encoding='utf-8')
 assert payload(old) == payload(current)
@@ -123,19 +125,19 @@ python -B check_link.py "$apk"
 
 ```sh
 git status --short --branch
-git fetch origin lantern-studio
+git fetch origin main
 git rev-parse HEAD
-git rev-parse origin/lantern-studio
+git rev-parse origin/main
 git add -- Studio.html Story.html PATCHES.md PRIORITIES.md Tutorial.pdf
 git diff --cached --name-only
 git diff --cached --check
 git diff --cached --stat
 git commit -m "NNN وصف دقيق للوظيفة"
-git push origin HEAD:refs/heads/lantern-studio
+git push origin HEAD:refs/heads/main
 git rev-parse HEAD
-git ls-remote origin refs/heads/lantern-studio
+git ls-remote origin refs/heads/main
 ```
 
-قبل الالتزام يجب تطابق الرقمين الأولين. راجع المحتوى الفعلي لكل ملف مضاف. استبعد `private/` وملفات الأسرار والمفاتيح وملفات الإعداد المحلية والمشاريع الشخصية والحزم غير المراجعة. تجنّب «إضافة الكل». تذكّر أن مسارات Git في الفروق تبدأ بـ `Lantern/`. بعد الرفع يجب أن يطابق SHA المحلي رأس الفرع، أو تحقّق من وجوده في تاريخ الفرع إن سبقه تحديث آخر. شارك الرابط `https://github.com/clawahmed-web/abshdy/commit/SHA`. كل commit يحفظ شجرة السورس كاملة. لاسترجاع نسخة قديمة اختبرها في مجلد منفصل مع نسخة من مشروعك. لو احتجت إلغاء تعديل منشور راجع الأثر ونفّذ تراجعًا موثقًا باتفاق الفريق مع إبقاء التاريخ.
+قبل الالتزام يجب تطابق الرقمين الأولين. راجع المحتوى الفعلي لكل ملف مضاف. استبعد `private/` وملفات الأسرار والمفاتيح وملفات الإعداد المحلية والمشاريع الشخصية والحزم غير المراجعة. تجنّب «إضافة الكل». تذكّر أن مسارات Git في الفروق تبدأ من جذر المستودع دون بادئة Lantern/. بعد الرفع يجب أن يطابق SHA المحلي رأس الفرع، أو تحقّق من وجوده في تاريخ الفرع إن سبقه تحديث آخر. شارك الرابط `https://github.com/clawahmed-web/abshdy/commit/SHA`. كل commit يحفظ شجرة السورس كاملة. لاسترجاع نسخة قديمة اختبرها في مجلد منفصل مع نسخة من مشروعك. لو احتجت إلغاء تعديل منشور راجع الأثر ونفّذ تراجعًا موثقًا باتفاق الفريق مع إبقاء التاريخ.
 
 [ارجع للخريطة](handoff/README.md)
