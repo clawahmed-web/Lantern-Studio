@@ -8566,10 +8566,11 @@ function appBrand(parent,changed){
 }
 function apkBuildPanel(parent,ready){
  const panel=el('details',parent);panel.id='apkReview'
- el('summary',panel,'بناء APK تجريبي ومراجعة الملف')
+ el('summary',panel,'بناء APK ومراجعة الملف')
  el('p',panel,'١. احفظ إعدادات التطبيق واضغط «تنزيل القصة للتطبيق».')
  el('p',panel,'٢. على ويندوز افتح Build-Android.cmd من مجلد فانوس واختَر LanternStory.json. أول بناء يحتاج اتصالًا لتنزيل الأدوات.')
  el('p',panel,'٣. بعد النجاح افتح المجلد الجديد داخل private. اختَر ملف APK ومعه build.json هنا لمقارنة البصمة ومعرّف التطبيق.')
+ el('p',panel,'للإصدار الموقّع استخدم Sign-Android.cmd. احتفظ بمفتاح الإصدار ونسخته الاحتياطية خارج المشروع، وأدخِل كلمة السر في نافذة التوقيع على الكمبيوتر فقط.')
  const file=el('input',el('label',panel,'مقارنة الملفين محليًا'))
  file.id='apkFiles';file.type='file';file.multiple=true;file.accept='.apk,.json';file.style.maxWidth='100%'
  const result=el('p',panel);result.id='apkResult';result.setAttribute('role','status')
@@ -8596,12 +8597,20 @@ function apkBuildPanel(parent,ready){
   show('loading','جارٍ فحص الملفين على جهازك…')
   try{
    const report=JSON.parse(await info.text())
-   if(report.format!=='LanternBuild/1'||report.variant!=='debug'||!(/^[0-9a-f]{64}$/.test(report.sha256)))throw Error()
+   const digest=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)
+   if(report.format!=='LanternBuild/1'||!['debug','release'].includes(report.variant)||!digest(report.sha256))throw Error()
+   if(report.variant==='release'&&!digest(report.certificate))throw Error()
    if(report.applicationId!==project.androidExport.applicationId)return show('wrong','التقرير خاص بتطبيق آخر.')
    const bytes=await crypto.subtle.digest('SHA-256',await apk.arrayBuffer())
    const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
    if(hash!==report.sha256)return show('wrong','بصمة التطبيق مختلفة. راجع الملفين قبل التثبيت.')
-   show('match','معرّف التطبيق وبصمة ملف الاختبار مطابقان للتقرير.')
+   if(report.variant==='release'){
+    show('match','معرّف التطبيق وبصمة ملف الإصدار مطابقان للتقرير. بصمة شهادة التوقيع حسب التقرير (SHA-256)')
+    if(request===revision){
+     const cert=el('code',result,report.certificate)
+     cert.dir='ltr';cert.style.overflowWrap='anywhere';cert.style.display='block'
+    }
+   }else show('match','معرّف التطبيق وبصمة ملف الاختبار مطابقان للتقرير.')
   }catch{show('invalid','تعذّر فحص الملفين. راجع التقرير وحجم الملف.')}
  }
  return reset
@@ -8679,7 +8688,8 @@ const androidBuildGuide=[
  ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.'],
  ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.'],
  ['مراجعة أذونات التطبيق','من «تطبيق مستقل للقصة» راجع الأذونات المتوقعة. بعد البناء شغّل python -B android_permissions.py --config LanternStory.json --apk story.apk بمسار ملفك. توقّف عند أي إذن زائد وراجع البيان المدمج.'],
- ['بناء APK تجريبي','نزّل القصة للتطبيق ثم افتح Build-Android.cmd على ويندوز واختر ملف القصة. بعد النجاح اختَر APK وملف build.json معًا في «بناء APK تجريبي ومراجعة الملف». البصمة تخص هذا البناء، ولا تحتاج لنقل المشروع إلى خادم.']
+ ['بناء APK تجريبي','نزّل القصة للتطبيق ثم افتح Build-Android.cmd على ويندوز واختر ملف القصة. بعد النجاح اختَر APK وملف build.json معًا في «بناء APK ومراجعة الملف». البصمة تخص هذا البناء، ولا تحتاج لنقل المشروع إلى خادم.'],
+ ['توقيع الإصدار','افتح Sign-Android.cmd واختر القصة. اكتب مسار مخزن مفاتيح الإصدار المحلي واسم المفتاح ثم كلمتي المرور في الحقلين المخفيين. اضغط Enter في الثاني لو كانتا متطابقتين. قارن حزمة الإصدار بالتقرير في المحرّر وطابق بصمة الشهادة مع سجلك قبل التوزيع.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)

@@ -214,6 +214,12 @@ def check_build_review(p):
     report=dict(format='LanternBuild/1',variant='debug',applicationId=APP_ID,
                 sha256=hashlib.sha256(b'fixture').hexdigest())
     assert compare(report)=='match'
+    release=dict(report,variant='release',certificate='c'*64)
+    assert compare(release)=='match'
+    assert p.inner_text('#apkResult code')==release['certificate']
+    assert compare(dict(release,certificate='bad'))=='invalid'
+    assert not p.locator('#apkResult code').count()
+    assert compare(dict(release,variant='unknown'))=='invalid'
     assert compare(report,b'changed')=='wrong'
     assert compare(dict(report,applicationId='org.another.test'))=='wrong'
     assert compare({})=='invalid'
