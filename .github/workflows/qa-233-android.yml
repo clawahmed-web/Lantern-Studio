@@ -43,8 +43,65 @@ jobs:
           python -B android_tools.py
       - name: Real signed version upgrade
         run: python -B check_android_upgrade_real.py
+      - name: Prepare browser checks for current reader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core
+          python -m pip install playwright==1.55.0 cryptography Pillow zxing-cpp
+          python -m playwright install --with-deps chromium
+          chrome=$(python -c 'from playwright.sync_api import sync_playwright; w=sync_playwright().start(); print(w.chromium.executable_path); w.stop()')
+          test -x "$chrome"
+          sudo ln -sf "$chrome" /usr/bin/chromium
+          python -B build_story.py
+      - name: Build current reader and run regression checks
+        run: |
+          "$GRADLE_HOME/bin/gradle" -p android :app:assembleDebug --no-daemon
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          python -B check_android.py "$apk"
+          python -B check_showcase.py "$apk"
+          python -B check_player_export.py "$apk"
+          python -B print_guide.py
+          mkdir -p qa-output/generated
+          cp Story.html Tutorial.pdf qa-output/generated/
       - uses: actions/upload-artifact@v4
         with:
           name: lantern-test-upgrade-apks
           path: qa-output/
           if-no-files-found: error
+  install-update:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lantern-test-upgrade-apks
+          path: qa-output
+      - name: Enable KVM for test emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install version 1 and upgrade in place to version 2
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -e
+            pkg=org.example.lantern.upgrade
+            adb shell pm list packages | grep -F "package:$pkg" && exit 1 || true
+            adb install qa-output/lantern-v1.apk
+            adb shell dumpsys package "$pkg" | grep -E 'versionCode=1( |$)'
+            adb shell am start -W -n "$pkg/studio.lantern.player.PlayerActivity"
+            before=$(adb shell dumpsys package "$pkg" | grep firstInstallTime | head -1 | tr -d '\r')
+            test -n "$before"
+            adb install -r qa-output/lantern-v2.apk
+            adb shell dumpsys package "$pkg" | grep -E 'versionCode=2( |$)'
+            after=$(adb shell dumpsys package "$pkg" | grep firstInstallTime | head -1 | tr -d '\r')
+            test "$before" = "$after"
+            adb shell am start -W -n "$pkg/studio.lantern.player.PlayerActivity"
+            echo 'PASS Android emulator install and in-place upgrade; first install time retained'
