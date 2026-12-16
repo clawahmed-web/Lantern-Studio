@@ -1,0 +1,81 @@
+name: Build Lantern main Android companion for phone testing
+on:
+  push:
+    branches: ['qa/patch-234']
+    paths:
+      - '.github/workflows/qa-mobile-app.yml'
+      - 'check_mobile_app_device.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c425cf339a7278345942c0e371e2dd1ea8ddcb36
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build main mobile application (not single story)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core
+          python -m pip install playwright==1.55.0 cryptography Pillow zxing-cpp
+          python -m playwright install --with-deps chromium
+          chrome=$(python -c 'from playwright.sync_api import sync_playwright; w=sync_playwright().start(); print(w.chromium.executable_path); w.stop()')
+          sudo ln -sf "$chrome" /usr/bin/chromium
+          python -B build_story.py
+          gradle -p android :app:assembleDebug --no-daemon
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "^package: name='studio.lantern.reader'"
+          python -B check_android.py "$apk"
+          mkdir -p mobile-output
+          cp "$apk" mobile-output/Lantern-Mobile.apk
+          (cd mobile-output && sha256sum Lantern-Mobile.apk > SHA256SUMS.txt)
+          printf 'Source: %s\nApplication: studio.lantern.reader\nDebug test build; Android 8+; current WebView required.\nStory library, import, playback, device pairing; authoring remains on computer.\n' "$(git rev-parse HEAD)" > mobile-output/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lantern-Mobile-Android
+          path: mobile-output/
+          if-no-files-found: error
+  device:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lantern-Mobile-Android
+          path: mobile-output
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: python -B check_mobile_app_device.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Lantern-Mobile-device-evidence
+          path: mobile-evidence/
+          if-no-files-found: warn
