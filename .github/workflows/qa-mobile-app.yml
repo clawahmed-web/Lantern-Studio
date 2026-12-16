@@ -26,6 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Build main mobile application (not single story)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
@@ -37,7 +38,33 @@ jobs:
           chrome=$(python -c 'from playwright.sync_api import sync_playwright; w=sync_playwright().start(); print(w.chromium.executable_path); w.stop()')
           sudo ln -sf "$chrome" /usr/bin/chromium
           python -B build_story.py
-          gradle -p android :app:assembleDebug --no-daemon
+          # Prefer the normal repository. Retry only transient dependency/network failures.
+          # repo1.maven.org is another official Maven Central endpoint.
+          export GRADLE_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v gradle)")")")"
+          "$GRADLE_HOME/bin/gradle" --version
+          built=0
+          for attempt in 1 2 3; do
+            if "$GRADLE_HOME/bin/gradle" -p android :app:assembleDebug --no-daemon --console=plain > /tmp/lantern-gradle.log 2>&1; then
+              cat /tmp/lantern-gradle.log
+              built=1
+              break
+            fi
+            cat /tmp/lantern-gradle.log
+            if ! grep -Ei '429|502|503|504|timed out|connection reset|temporary failure' /tmp/lantern-gradle.log; then
+              exit 1
+            fi
+            if [ "$attempt" = 1 ]; then
+              python - <<'PY'
+          from pathlib import Path
+          p=Path('android/settings.gradle.kts')
+          s=p.read_text()
+          assert s.count('mavenCentral()') == 2
+          p.write_text(s.replace('mavenCentral()', 'maven { url = uri("https://repo1.maven.org/maven2/") }'))
+          PY
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
+          done
+          test "$built" = 1
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "^package: name='studio.lantern.reader'"
