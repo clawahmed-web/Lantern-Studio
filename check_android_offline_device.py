@@ -8,7 +8,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE='org.example.lantern.upgrade'
+PACKAGE='org.example.lantern.phoneqa'
 ACTIVITY=PACKAGE+'/studio.lantern.player.PlayerActivity'
 OUT=Path('qa-evidence')
 OUT.mkdir(exist_ok=True)
@@ -80,6 +80,8 @@ def main():
         assert 'package:'+package not in adb('shell','pm','list','packages',package).splitlines()
     assert 'Success' in adb('install',str(folder/'lantern-v1.apk'))
     start()
+    find('إعادة البداية','native-restart')
+    find('إظهار التحكم','native-controls')
     find('الشمس','initial')
     adb('shell','cmd','connectivity','airplane-mode','enable')
     adb('shell','svc','wifi','disable')
@@ -90,6 +92,7 @@ def main():
     find('نهاية الشمس','sun-ending')
     screen('sun-ending')
     reopen()
+    tap('إظهار التحكم','show-controls')
     tap('القمر','moon-choice')
     find('نهاية القمر','moon-ending')
     screen('moon-ending')

@@ -26,7 +26,7 @@ def main():
     for scene_id,title in [('sun','نهاية الشمس'),('moon','نهاية القمر')]:
         story['scenes'].append(dict(start,sceneId=scene_id,name=title,text=title,choices=[]))
     validate_story(story)
-    cfg={'format':'LanternAndroid/1','applicationId':'org.example.lantern.upgrade',
+    cfg={'format':'LanternAndroid/1','applicationId':'org.example.lantern.phoneqa',
          'label':'تحديث فانوس','story':story}
     with tempfile.TemporaryDirectory(prefix='lantern-qa-') as folder:
         root=Path(folder)

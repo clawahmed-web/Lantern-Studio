@@ -1,29 +1,57 @@
-name: QA 234 standalone offline Android playback
+name: QA 234 physical phone reported static screen
 on:
   push:
     branches: ['qa/patch-234']
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
-  offline-playback:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build two signed QA APKs with native recovery controls
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          export GRADLE_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v gradle)")")")"
+          python -B handoff/next.py --check
+          python -B check_android_upgrade.py
+          python -B check_android_build.py
+          python -B check_android_sign.py
+          python -B check_android_upgrade_real.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lantern-234-phone-recovery-APK
+          path: qa-output/
+          if-no-files-found: error
+  emulator:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: lantern-test-upgrade-apks
-          run-id: 49772549058
-          github-token: ${{ github.token }}
+          name: Lantern-234-phone-recovery-APK
           path: qa-output
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Offline story acceptance on emulator
+      - name: Verify controls and offline story
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -34,6 +62,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lantern-234-emulator-evidence
+          name: lantern-234-phone-recovery-evidence
           path: qa-evidence/
           if-no-files-found: warn
