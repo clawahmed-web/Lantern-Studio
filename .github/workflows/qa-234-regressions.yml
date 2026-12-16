@@ -1,0 +1,64 @@
+name: QA 234 remaining regressions with verified main mobile APK
+on:
+  push:
+    branches: ['qa/patch-234']
+    paths:
+      - '.github/workflows/qa-234-regressions.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Lantern-Mobile-Android
+          run-id: 49917555555
+          github-token: ${{ github.token }}
+          path: mobile-output
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core
+          python -m pip install playwright==1.55.0 cryptography Pillow zxing-cpp
+          python -m playwright install --with-deps chromium
+          chrome=$(python -c 'from playwright.sync_api import sync_playwright; w=sync_playwright().start(); print(w.chromium.executable_path); w.stop()')
+          sudo ln -sf "$chrome" /usr/bin/chromium
+      - name: Verify existing mobile artifact and plan
+        run: |
+          (cd mobile-output && sha256sum -c SHA256SUMS.txt)
+          python -B handoff/next.py --check
+          python -B check_android_template.py
+          python -B check_android_permissions.py
+      - name: Preserve reference payload and test editor and player
+        run: |
+          python -B build_story.py
+          python -B - <<'PY'
+          from pathlib import Path
+          from subprocess import check_output
+          from build_story import audience_source,payload
+          old=check_output(['git','show','c425cf339a7278345942c0e371e2dd1ea8ddcb36:Story.html']).decode('utf-8')
+          current=Path('Story.html').read_text(encoding='utf-8')
+          source=Path('Studio.html').read_text(encoding='utf-8')
+          assert payload(old)==payload(current)
+          assert current==audience_source(source).replace('id="payload">null','id="payload">'+payload(old))
+          print('PASS exact original payload')
+          PY
+          python -B check_player_export.py
+          python -B check_player.py
+          python -B check_format.py
+          python -B check_bundle.py
+          python -B check_offline.py
+          python -B check_mobile.py
+      - name: Fresh mobile reader and showcase regressions
+        run: |
+          python -B check_android.py mobile-output/Lantern-Mobile.apk
+          python -B check_showcase.py mobile-output/Lantern-Mobile.apk
+          git diff --check
