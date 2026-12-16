@@ -1,4 +1,5 @@
 from pathlib import Path
+from test_download import read_download
 import json,threading,http.server
 from playwright.sync_api import sync_playwright
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler)
@@ -20,7 +21,7 @@ with sync_playwright() as w:
   assert messages[-1][0]==kind,messages
  def save():
   with p.expect_download() as d:p.evaluate('saveFile()')
-  return json.loads(Path(d.value.path()).read_text())
+  return json.loads(read_download(d.value).decode('utf-8'))
  old=p.evaluate("()=>{let x=reference();x.name='legacy';return x}")
  art=p.evaluate('avatar')
  pose=dict(x=77.125,y=88,size=40,yaw=-48,lift=2)
@@ -117,7 +118,7 @@ with sync_playwright() as w:
  assert save()==moved and p.locator('#sceneEarlier').is_disabled()
  assert p.evaluate('project.scenes[3].choices[0][4]===5&&project.scenes[3].choices[0][2]===4')
  with p.expect_download() as d:p.evaluate('exportStory()')
- exported=Path(d.value.path()).read_text()
+ exported=read_download(d.value).decode('utf-8')
  p.evaluate('v=>localStorage.lantern1=JSON.stringify(v)',future)
  p.reload()
  assert p.evaluate('()=>{persist();return protectLocal&&JSON.parse(localStorage.lantern1).name==="future"}')

@@ -1,5 +1,6 @@
 """Launch editable lesson copies offline, then replay their exports and APK imports."""
 from pathlib import Path
+from test_download import read_download
 import sys
 
 from check_android import HOME, packaged
@@ -175,7 +176,7 @@ def library(p):
 def download(page,frame,command):
     with page.expect_download() as ready:
         frame.evaluate(command)
-    return Path(ready.value.path()).read_bytes()
+    return read_download(ready.value)
 
 
 def apk_preview(page,apk,name,raw,test):

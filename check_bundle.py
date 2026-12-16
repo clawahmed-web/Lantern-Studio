@@ -1,6 +1,7 @@
 """Exercise the portable package using fully separate browser storage."""
 import http.server,json,threading
 from pathlib import Path
+from test_download import read_download
 from copy import deepcopy
 from playwright.sync_api import sync_playwright
 with http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler) as server:
@@ -30,7 +31,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPReque
   }""")
   with author.expect_download() as d:author.click('#saveBundle')
   assert d.value.suggested_filename=='Project.lantern'
-  bundle=json.loads(Path(d.value.path()).read_text())
+  bundle=json.loads(read_download(d.value).decode('utf-8'))
   assert len(bundle['manifest'])==len(bundle['files'])==3
   assert all(row['path'] in bundle['files'] for row in bundle['manifest'])
   assert 'localHash' not in json.dumps(bundle)
@@ -52,7 +53,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPReque
   p.wait_for_function("project.name==='قصة متنقلة'&&$('bg').naturalWidth>0")
   assert p.evaluate("project.places[0].data.layers[0].src===avatar&&project.scenes[1].cast[0].obj===courseRobot")
   with p.expect_download() as out:p.evaluate('exportStory()')
-  raw=Path(out.value.path()).read_text()
+  raw=read_download(out.value).decode('utf-8')
   assert 'قصة متنقلة' in raw
   screen=b.new_page()
   screen.on('pageerror',lambda e:errors.append(str(e)))

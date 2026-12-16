@@ -2,6 +2,7 @@
 import json
 import sys
 from pathlib import Path
+from test_download import read_download
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from android_template import export_template, stage_player
@@ -92,8 +93,28 @@ def check_identity(p):
 def recipe(p):
     with p.expect_download() as d:
         p.click('#appSave')
-    return json.loads(Path(d.value.path()).read_text())
+    return json.loads(read_download(d.value).decode('utf-8'))
 
+
+def check_version(p):
+    p.fill('#appVersion','2')
+    assert not p.is_disabled('#appApply')
+    p.click('#appApply')
+    cfg=recipe(p)
+    assert cfg['versionCode']==2
+    with stage_player(config=cfg) as staged:
+        assert 'versionCode = 2' in (staged/'app/build.gradle.kts').read_text()
+    check_project(p,dict(applicationId=APP_ID,versionCode=2))
+    assert p.input_value('#appVersion')=='2'
+    p.fill('#appVersion','1')
+    assert p.is_disabled('#appApply') and p.is_disabled('#appSave')
+    p.click('#appRevert')
+    assert p.input_value('#appVersion')=='2'
+    p.fill('#appId','org.example.newstory')
+    p.fill('#appVersion','1')
+    p.once('dialog',lambda dialog:dialog.accept())
+    p.click('#appApply')
+    assert recipe(p)['applicationId']=='org.example.newstory'
 
 def check_brand(p):
     import io
@@ -169,7 +190,7 @@ def check_story(p):
     with p.expect_download() as got:
         p.click('#appStory')
     assert got.value.suggested_filename=='LanternStory.json'
-    cfg=json.loads(Path(got.value.path()).read_text())
+    cfg=json.loads(read_download(got.value).decode('utf-8'))
     assert len(cfg['story']['scenes'])==3
     assert 'DO_NOT_SHIP' not in json.dumps(cfg)
     assert p.evaluate("project.extra==='DO_NOT_SHIP'&&project.places.length===1")
@@ -266,7 +287,12 @@ def check():
     with editor() as (p,_):
         p.evaluate("project.androidExport={applicationId:'org.example.story_2'}")
         check_story(p)
-    print('PASS app identity, duplicate dots, reserved names, cancel, reopen, .lantern, staged Gradle, two offline choices')
+    with editor() as (p,_):
+        p.route('**/Studio.html',lambda r:r.fulfill(content_type='text/html; charset=utf-8',body=Path('Studio.html').read_bytes()))
+        p.goto('https://lantern.invalid/Studio.html')
+        check_identity(p)
+        check_version(p)
+    print('PASS app identity, version, duplicate dots, reserved names, cancel, reopen, .lantern, staged Gradle, two offline choices')
 
 
 if __name__=='__main__':

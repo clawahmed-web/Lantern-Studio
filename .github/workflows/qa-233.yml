@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,12 +17,12 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y chromium-browser fonts-noto-core || sudo apt-get install -y fonts-noto-core
-          python -m pip install playwright cryptography Pillow zxing-cpp
+          sudo apt-get install -y fonts-noto-core
+          python -m pip install playwright==1.55.0 cryptography Pillow zxing-cpp
           python -m playwright install --with-deps chromium
-          if [ ! -x /usr/bin/chromium ]; then
-            sudo ln -s "$(find "$HOME/.cache/ms-playwright" -path '*/chrome-linux*/chrome' -type f | head -1)" /usr/bin/chromium
-          fi
+          chrome=$(python -c 'from playwright.sync_api import sync_playwright; w=sync_playwright().start(); print(w.chromium.executable_path); w.stop()')
+          test -x "$chrome"
+          sudo ln -sf "$chrome" /usr/bin/chromium
       - name: Core upgrade tests and existing Android regressions
         run: |
           python -B handoff/next.py --check
@@ -51,4 +51,5 @@ jobs:
           python -B check_format.py
           python -B check_bundle.py
           python -B check_offline.py
+          python -B print_guide.py
           git diff --check
