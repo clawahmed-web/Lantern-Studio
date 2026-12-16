@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">فانوس</string>
+    <style name="Reader" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B1524</item>
+        <item name="android:statusBarColor">#0B1524</item>
+        <item name="android:navigationBarColor">#0B1524</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

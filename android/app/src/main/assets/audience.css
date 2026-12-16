@@ -1,0 +1,69 @@
+/* Keep control of the story inside the shipped reader, even for imported data. */
+body.play #director,body.play #dock,body.play header{display:none!important}
+body.play{margin:0;background:#0b1524;color:#f5f3eb}
+body.play main{display:block;margin:0;padding:0}
+body.play section{display:flex;flex-direction:column;max-width:900px;margin:auto;padding:0;gap:0}
+body.play article{display:contents;position:static}
+body.play :is(#bar,#dialog,#actions){
+ position:static;inset:auto;max-width:none;width:100%;height:auto;max-height:none;
+ margin:0;padding:12px 16px;background:none;border:0;border-radius:0;
+ overflow:visible;backdrop-filter:none;white-space:normal;overflow-wrap:anywhere;
+}
+body.play #sky{order:0;width:100%;height:auto;aspect-ratio:15/8}
+body.play #bar{order:1;flex-wrap:wrap;gap:8px;background:#132339;justify-content:start}
+body.play #title{width:100%;color:#ffda96;font-size:1rem}
+body.play #points{display:block;margin-inline-end:auto;color:#8ee1ce}
+body.play #bar button{font:inherit;padding:6px 11px;border-color:#36526f;background:#1e364e}
+body.play #dialog{order:2;text-align:start;font-size:1.08rem;line-height:1.95;white-space:pre-wrap}
+body.play #actions{order:3;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:2px;padding-bottom:24px}
+body.play #actions button{
+ font:600 1rem/1.65 system-ui;white-space:normal;overflow-wrap:anywhere;
+ padding:12px 16px;background:#1e354d;color:#f6f6ef;border:1px solid #456380;border-radius:14px
+}
+body.play #actions button:first-child{background:#ffd18a;color:#252034;border-color:transparent}
+body.play #actions button:disabled{opacity:.65}
+body.play :focus-visible{outline:3px solid #9eeddb;outline-offset:2px}
+@media (orientation:landscape) and (min-width:520px){
+ body.play{--rail:clamp(220px,34vw,380px);overflow:hidden}
+ body.play section{
+  width:var(--rail);height:100dvh;margin:0 auto 0 0;
+  overflow:auto;overscroll-behavior:contain;border-right:1px solid #314961
+ }
+ body.play #sky{
+  position:fixed;top:50%;right:max(0px,calc((100vw - var(--rail) - 187.5dvh)/2));
+  transform:translateY(-50%);width:min(calc(100vw - var(--rail)),187.5dvh)
+ }
+ body.play section>:not(article),body.play #dialog,body.play #actions{flex:none}
+ body.play #bar{padding:8px 10px;gap:6px}
+ body.play #points{font-size:.85rem}
+ body.play #dialog{padding:10px 14px;font-size:1rem;line-height:1.8}
+ body.play #actions{padding:2px 12px 14px}
+ body.play #actions button{padding:10px}
+ body.play #timeline{flex-wrap:wrap}
+}
+
+body.play :is(button,input[type=range],summary){
+ min-height:48px!important;min-width:48px!important;touch-action:manipulation
+}
+body.play #timeline{flex-wrap:wrap}
+body.play .zone{
+ left:min(var(--original-x),calc(100% - 48px))!important;
+ top:min(var(--original-y),calc(100% - 48px))!important;
+ line-height:1.25;overflow-wrap:anywhere
+}
+body.play section #sky:has(#roomGuide,#ohmLab,#mirrorLab,#strokeBar){width:100%}
+body.play #sky:has(#ohmLab){aspect-ratio:auto;max-height:none}
+@media (orientation:landscape) and (min-width:520px){
+ body.play section #sky:has(#roomGuide,#ohmLab,#mirrorLab,#strokeBar){width:min(calc(100vw - var(--rail)),187.5dvh)}
+ body.play section #sky:has(#ohmLab){max-height:100dvh}
+}
+#returnToBook{color:#f7f4eb;border:1px solid #456380;border-radius:20px;background:#132339;text-align:center;padding:18px 30px}
+#returnToBook::backdrop{background:#030a16c9}
+#returnToBook button{color:#172639;background:#ffcf82;padding-inline:32px}
+#bar #msg{color:#ffd18a;flex:1 0 100%;white-space:normal}
+#bar #msg:empty{display:none}
+
+/* The reader has its own scrolling dialogue column. Keep the pad outside the picture. */
+body.play #gamePad{display:flex;position:static;order:0;align-self:center;transform:none;gap:4px;padding-block:8px}
+body.play #gamePad button{touch-action:none;flex:none}
+body.play #actions button[hidden]{display:none!important}

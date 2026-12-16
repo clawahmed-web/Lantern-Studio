@@ -1,0 +1,10 @@
+__pycache__/
+private/
+
+LanternApp*.json
+LanternStory*.json
+
+*.jks
+*.p12
+*.pfx
+*.keystore
