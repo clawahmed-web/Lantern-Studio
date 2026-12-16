@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "studio.lantern.player"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = "studio.lantern.player"
         minSdk = 26

@@ -202,6 +202,28 @@ def check_story(p):
     print('PASS Android story, second ending media offline, escaped text, excluded drafts and source art')
 
 
+def check_build_review(p):
+    import hashlib
+    p.click('#apkReview summary')
+    def compare(report, apk=b'fixture'):
+        files=[dict(name='build.json',mimeType='application/json',buffer=json.dumps(report).encode()),
+               dict(name='test.apk',mimeType='application/octet-stream',buffer=apk)]
+        p.set_input_files('#apkFiles',files)
+        p.wait_for_function("['match','wrong','invalid'].includes(document.querySelector('#apkResult').dataset.state)")
+        return p.get_attribute('#apkResult','data-state')
+    report=dict(format='LanternBuild/1',variant='debug',applicationId=APP_ID,
+                sha256=hashlib.sha256(b'fixture').hexdigest())
+    assert compare(report)=='match'
+    assert compare(report,b'changed')=='wrong'
+    assert compare(dict(report,applicationId='org.another.test'))=='wrong'
+    assert compare({})=='invalid'
+    p.fill('#appId','org.other.app')
+    assert not p.inner_text('#apkResult')
+    p.click('#appRevert')
+    p.click('#apkReview summary')
+    print('PASS local report, mismatched digest, other application, invalid report, reset')
+
+
 def check():
     for value in INVALID:
         rejected(dict(format=FORMAT,applicationId=value))
@@ -212,6 +234,7 @@ def check():
                                                    body=Path('Studio.html').read_bytes()))
         p.goto('https://lantern.invalid/Studio.html')
         check_identity(p)
+        check_build_review(p)
         settings=dict(applicationId=APP_ID)
         check_project(p,settings)
         cfg=recipe(p)
@@ -227,7 +250,7 @@ def check():
         exported=download(p,p,'exportStory()').decode()
         assert brand['icon'] not in exported and brand['label'] not in exported
         for html in [exported,Path('Story.html').read_text()]:
-            assert all(key not in html for key in ('androidExport',APP_ID,'appMaker','LanternAndroid/'))
+            assert all(key not in html for key in ('androidExport',APP_ID,'appMaker','LanternAndroid/','apkReview','LanternBuild/'))
             for index in [0,1]:
                 p.goto('about:blank')
                 p.set_content(html)

@@ -8564,6 +8564,48 @@ function appBrand(parent,changed){
   return validAppLabel(name.value.trim())?'':'استخدم اسمًا حتى 60 حرفًا من دون رموز تحكّم.'
  }}
 }
+function apkBuildPanel(parent,ready){
+ const panel=el('details',parent);panel.id='apkReview'
+ el('summary',panel,'بناء APK تجريبي ومراجعة الملف')
+ el('p',panel,'١. احفظ إعدادات التطبيق واضغط «تنزيل القصة للتطبيق».')
+ el('p',panel,'٢. على ويندوز افتح Build-Android.cmd من مجلد فانوس واختَر LanternStory.json. أول بناء يحتاج اتصالًا لتنزيل الأدوات.')
+ el('p',panel,'٣. بعد النجاح افتح المجلد الجديد داخل private. اختَر ملف APK ومعه build.json هنا لمقارنة البصمة ومعرّف التطبيق.')
+ const file=el('input',el('label',panel,'مقارنة الملفين محليًا'))
+ file.id='apkFiles';file.type='file';file.multiple=true;file.accept='.apk,.json';file.style.maxWidth='100%'
+ const result=el('p',panel);result.id='apkResult';result.setAttribute('role','status')
+ el('small',panel,'المقارنة تخص التقرير الذي تختاره. ثبّت فقط تطبيقًا من مصدر موثوق.')
+ let revision=0
+ function reset(){
+  revision++;file.value='';result.replaceChildren()
+  delete result.dataset.state
+ }
+ file.onchange=async()=>{
+  const files=Array.from(file.files)
+  reset()
+  const request=revision
+  const info=files.find(f=>f.name==='build.json')
+  const apk=files.find(f=>f.name.toLowerCase().endsWith('.apk'))
+  function show(state,text){
+   if(request!==revision)return
+   result.textContent=text
+   result.dataset.state=state
+  }
+  if(!ready())return show('missing','احفظ إعدادات التطبيق قبل المقارنة.')
+  if(!info||!apk||files.length!==2||info.size>65536||!apk.size)return show('invalid','اختَر ملف APK واحدًا وملف build.json معًا.')
+  if(!crypto.subtle)return show('invalid','افتح المحرّر محليًا أو عبر HTTPS لتفعيل فحص البصمات.')
+  show('loading','جارٍ فحص الملفين على جهازك…')
+  try{
+   const report=JSON.parse(await info.text())
+   if(report.format!=='LanternBuild/1'||report.variant!=='debug'||!(/^[0-9a-f]{64}$/.test(report.sha256)))throw Error()
+   if(report.applicationId!==project.androidExport.applicationId)return show('wrong','التقرير خاص بتطبيق آخر.')
+   const bytes=await crypto.subtle.digest('SHA-256',await apk.arrayBuffer())
+   const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+   if(hash!==report.sha256)return show('wrong','بصمة التطبيق مختلفة. راجع الملفين قبل التثبيت.')
+   show('match','معرّف التطبيق وبصمة ملف الاختبار مطابقان للتقرير.')
+  }catch{show('invalid','تعذّر فحص الملفين. راجع التقرير وحجم الملف.')}
+ }
+ return reset
+}
 function appMakerPanel(parent){
  const panel=el('details',parent);panel.id='appMaker'
  el('summary',panel,'تطبيق مستقل للقصة')
@@ -8583,6 +8625,7 @@ function appMakerPanel(parent){
  el('small',permissions,'الربط يخص قارئ فانوس فقط. بعد البناء افحص ملف APK باستخدام android_permissions.py للتأكد من النتيجة الفعلية.')
  const full=el('button',panel,'تنزيل القصة للتطبيق');full.id='appStory'
  el('small',panel,'يشمل كل الفروع وصورها وتسجيلاتها. احتفظ بملف LanternStory.json محليًا.')
+ const clearReview=apkBuildPanel(panel,()=>!full.disabled)
  const save=el('button',panel,'تنزيل الإعدادات فقط');save.id='appSave'
  el('small',panel,'احفظ مشروعك أيضًا. استخدم ملف LanternApp.json في أمر تجهيز القالب على الكمبيوتر.')
  const settings=()=>({applicationId:id.value,...brand.values()})
@@ -8594,6 +8637,7 @@ function appMakerPanel(parent){
   id.setAttribute('aria-invalid',String(!!issue))
   apply.disabled=!!error||!changed
   revert.disabled=!changed&&!brand.issue()
+  clearReview()
   full.disabled=save.disabled=!!error||changed
   message.textContent=error||(changed?'المعرّف صالح. احفظ الإعدادات لتطبيقه.':'الإعدادات محفوظة في المشروع.')
  }
@@ -8634,7 +8678,8 @@ const androidBuildGuide=[
  ['هوية تطبيق القصة','من «التسليم» افتح «تطبيق مستقل للقصة». اكتب معرّفًا مثل org.example.story واحفظ الإعدادات ونزّلها. شغّل python -B android_template.py --config LanternApp.json بجوار الملف لإنشاء قالب بنفس الهوية.'],
  ['اسم التطبيق وأيقونته','اكتب الاسم الذي سيظهر تحت الأيقونة، ثم اختر صورة من جهازك. راجعها على الخلفيتين. اضغط «حفظ الإعدادات» ونزّل الملف. عند تخصيص الأيقونة ثبّت Pillow على الكمبيوتر قبل تجهيز القالب.'],
  ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.'],
- ['مراجعة أذونات التطبيق','من «تطبيق مستقل للقصة» راجع الأذونات المتوقعة. بعد البناء شغّل python -B android_permissions.py --config LanternStory.json --apk story.apk بمسار ملفك. توقّف عند أي إذن زائد وراجع البيان المدمج.']
+ ['مراجعة أذونات التطبيق','من «تطبيق مستقل للقصة» راجع الأذونات المتوقعة. بعد البناء شغّل python -B android_permissions.py --config LanternStory.json --apk story.apk بمسار ملفك. توقّف عند أي إذن زائد وراجع البيان المدمج.'],
+ ['بناء APK تجريبي','نزّل القصة للتطبيق ثم افتح Build-Android.cmd على ويندوز واختر ملف القصة. بعد النجاح اختَر APK وملف build.json معًا في «بناء APK تجريبي ومراجعة الملف». البصمة تخص هذا البناء، ولا تحتاج لنقل المشروع إلى خادم.']
 ]
 function buildToolsPanel(parent){
  const panel=el('details',parent)
