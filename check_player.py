@@ -1,5 +1,6 @@
 """Standalone player controls and payload preservation on disk and on export."""
 from pathlib import Path
+from test_download import read_download
 from build_story import audience_source,payload
 from playwright.sync_api import sync_playwright
 import json
@@ -18,7 +19,7 @@ with sync_playwright() as w:
  assert p.locator('#quick').is_visible() and p.locator('#tutorialStart').is_visible(),errors
  def export():
   with p.expect_download() as d:p.evaluate('exportStory()')
-  return Path(d.value.path()).read_text()
+  return read_download(d.value).decode('utf-8')
  regular=export()
  p.evaluate("project=reference();Object.assign(current(),{world:'stage',motion:0,y:81});render()")
  stage=export()

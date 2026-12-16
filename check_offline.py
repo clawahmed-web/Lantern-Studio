@@ -1,5 +1,6 @@
 """Run the editor and real HTML exports offline. No server or saved profile needed."""
 from pathlib import Path
+from test_download import read_download
 from shutil import which
 
 from playwright.sync_api import sync_playwright
@@ -102,7 +103,7 @@ def export(page, name=None):
             exportStory()
         }""", name)
     assert download.value.suggested_filename == 'Story.html'
-    return Path(download.value.path()).read_text(encoding='utf-8')
+    return read_download(download.value).decode('utf-8')
 
 
 def check_preflight(page):

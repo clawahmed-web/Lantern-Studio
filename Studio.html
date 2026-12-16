@@ -8483,7 +8483,8 @@ function validAppLabel(value){
 }
 function validAppSettings(data){
  return data&&typeof data==='object'&&!Array.isArray(data)&&
-  Object.keys(data).every(k=>['applicationId','icon','label'].includes(k))&&!applicationIdIssue(data.applicationId)&&
+  Object.keys(data).every(k=>['applicationId','icon','label','versionCode'].includes(k))&&!applicationIdIssue(data.applicationId)&&
+  (!Object.hasOwn(data,'versionCode')||Number.isInteger(data.versionCode)&&data.versionCode>=1&&data.versionCode<=2100000000)&&
   (!Object.hasOwn(data,'label')||validAppLabel(data.label)&&data.label.trim()===data.label&&!!data.label)&&
   (!Object.hasOwn(data,'icon')||typeof data.icon==='string'&&data.icon.length<=1600000&&
    /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(data.icon))
@@ -8601,6 +8602,7 @@ function apkBuildPanel(parent,ready){
    if(report.format!=='LanternBuild/1'||!['debug','release'].includes(report.variant)||!digest(report.sha256))throw Error()
    if(report.variant==='release'&&!digest(report.certificate))throw Error()
    if(report.applicationId!==project.androidExport.applicationId)return show('wrong','التقرير خاص بتطبيق آخر.')
+   if((report.versionCode??1)!==(project.androidExport.versionCode??1))return show('wrong','رقم إصدار التطبيق مختلف عن الإعدادات المحفوظة.')
    const bytes=await crypto.subtle.digest('SHA-256',await apk.arrayBuffer())
    const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
    if(hash!==report.sha256)return show('wrong','بصمة التطبيق مختلفة. راجع الملفين قبل التثبيت.')
@@ -8623,6 +8625,9 @@ function appMakerPanel(parent){
  id.id='appId';id.dir='ltr';id.placeholder='org.example.story'
  id.autocapitalize='none';id.spellcheck=false;id.autocomplete='off'
  id.setAttribute('aria-describedby','appMessage')
+ const version=el('input',el('label',panel,'رقم الإصدار (versionCode)'))
+ version.id='appVersion';version.type='number';version.min='1';version.max='2100000000';version.step='1';version.value='1';version.dir='ltr'
+ el('small',panel,'عند التحديث احتفظ بنفس الهوية ومفتاح التوقيع وملف APK السابق، وارفع رقم الإصدار. يراجع الكمبيوتر الحزمة السابقة قبل التسليم.')
  const brand=appBrand(panel,refresh)
  const message=el('p',panel);message.id='appMessage';message.setAttribute('role','status')
  const apply=el('button',panel,'حفظ الإعدادات');apply.id='appApply'
@@ -8637,12 +8642,15 @@ function appMakerPanel(parent){
  const clearReview=apkBuildPanel(panel,()=>!full.disabled)
  const save=el('button',panel,'تنزيل الإعدادات فقط');save.id='appSave'
  el('small',panel,'احفظ مشروعك أيضًا. استخدم ملف LanternApp.json في أمر تجهيز القالب على الكمبيوتر.')
- const settings=()=>({applicationId:id.value,...brand.values()})
+ const settings=()=>({applicationId:id.value,...brand.values(),...(Number(version.value)===1?{}:{versionCode:Number(version.value)})})
  function refresh(){
   const issue=applicationIdIssue(id.value)
-  const error=issue||brand.issue()
+  const code=Number(version.value)
+  const versionIssue=!Number.isInteger(code)||code<1||code>2100000000?'رقم الإصدار يجب أن يكون عددًا صحيحًا من 1 إلى 2100000000.':''
+  const downgrade=project.androidExport?.applicationId===id.value&&code<(project.androidExport.versionCode??1)
+  const error=issue||brand.issue()||versionIssue||(downgrade?'لا يمكن خفض رقم إصدار التطبيق نفسه.':'')
   const original=project.androidExport||{},draft=settings()
-  const changed=['applicationId','icon','label'].some(k=>(draft[k]||'')!==(original[k]||''))
+  const changed=['applicationId','icon','label','versionCode'].some(k=>(draft[k]||'')!==(original[k]||''))
   id.setAttribute('aria-invalid',String(!!issue))
   apply.disabled=!!error||!changed
   revert.disabled=!changed&&!brand.issue()
@@ -8652,17 +8660,19 @@ function appMakerPanel(parent){
  }
  revert.onclick=()=>{
   id.value=project.androidExport?.applicationId||''
+  version.value=String(project.androidExport?.versionCode??1)
   brand.load(project.androidExport)
  }
  apply.onclick=()=>{
   const next=settings()
-  if(!validAppSettings(next))return
+  if(!validAppSettings(next)||apply.disabled)return
   if(project.androidExport&&project.androidExport.applicationId!==next.applicationId&&
     !confirm('تغيير المعرّف يجعل القصة تطبيقًا جديدًا على الهاتف. هل تريد تغييره؟'))return
   project.androidExport=next
   persist();refresh()
  }
  id.oninput=refresh
+ version.oninput=refresh
  full.onclick=()=>{
   if(full.disabled||!validAppSettings(project.androidExport))return
   try{
@@ -8689,6 +8699,7 @@ const androidBuildGuide=[
  ['قصة كاملة داخل التطبيق','بعد حفظ الإعدادات اختر «تنزيل القصة للتطبيق». شغّل python -B android_template.py --config LanternStory.json. فكّ الأرشيف وافتح app/src/main/assets/Story.html وجرّب النهايات بدون شبكة قبل البناء.'],
  ['مراجعة أذونات التطبيق','من «تطبيق مستقل للقصة» راجع الأذونات المتوقعة. بعد البناء شغّل python -B android_permissions.py --config LanternStory.json --apk story.apk بمسار ملفك. توقّف عند أي إذن زائد وراجع البيان المدمج.'],
  ['بناء APK تجريبي','نزّل القصة للتطبيق ثم افتح Build-Android.cmd على ويندوز واختر ملف القصة. بعد النجاح اختَر APK وملف build.json معًا في «بناء APK ومراجعة الملف». البصمة تخص هذا البناء، ولا تحتاج لنقل المشروع إلى خادم.'],
+ ['تحديث التطبيق','احتفظ بملف APK السابق ومفتاح توقيعه. ارفع رقم الإصدار مع نفس الهوية، ثم اختر الحزمة السابقة عند البناء. لا يمر تحديث بهوية أو شهادة أخرى أو رقم مساوي أو أقل.'],
  ['توقيع الإصدار','افتح Sign-Android.cmd واختر القصة. اكتب مسار مخزن مفاتيح الإصدار المحلي واسم المفتاح ثم كلمتي المرور في الحقلين المخفيين. اضغط Enter في الثاني لو كانتا متطابقتين. قارن حزمة الإصدار بالتقرير في المحرّر وطابق بصمة الشهادة مع سجلك قبل التوزيع.']
 ]
 function buildToolsPanel(parent){
