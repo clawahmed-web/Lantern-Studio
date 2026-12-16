@@ -2,6 +2,10 @@ name: QA 234 physical phone reported static screen
 on:
   push:
     branches: ['qa/patch-234']
+    paths:
+      - 'android/standalone/**'
+      - 'check_android_upgrade_real.py'
+      - '.github/workflows/qa-234.yml'
   workflow_dispatch:
 permissions:
   contents: read

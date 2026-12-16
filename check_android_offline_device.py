@@ -51,6 +51,7 @@ def find(text, name):
 
 def tap(text,name):
     node=find(text,name)
+    assert node.get('enabled')=='true', 'Disabled control: '+text
     coords=list(map(int,re.findall(r'\d+',node.attrib['bounds'])))
     assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
     adb('shell','input','tap',str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
@@ -110,13 +111,23 @@ def main():
     screen('rotated-moon')
     adb('shell','input','keyevent','4')
     start()
-    find('الشمس','after-back')
+    # Android 12+ can background the root launcher activity instead of destroying it.
+    # The explicit native restart must reset the story, independent of back-stack behavior.
+    find('إعادة البداية','after-back')
+    tap('إعادة البداية','restart-after-back')
+    find('الشمس','after-native-restart')
+    screen('after-native-restart')
     assert 'Success' in adb('install','-r',str(folder/'lantern-v2.apk'))
     assert re.search(r'versionCode=2(?:\s|$)',adb('shell','dumpsys','package',PACKAGE))
     reopen()
     tap('الشمس','updated-choice')
     find('نهاية الشمس','updated-ending')
     screen('updated-ending')
+    tap('إعادة البداية','updated-restart')
+    tap('إظهار التحكم','updated-controls')
+    tap('القمر','updated-moon-choice')
+    find('نهاية القمر','updated-moon-ending')
+    screen('updated-moon-ending')
     result=dict(cleanInstall=True,airplaneMode=True,bothEndings=True,reopened=True,rotation=True,noReader=True,
                 environment='Android emulator; physical phone not verified',android=adb('shell','getprop','ro.build.version.release'),
                 sdk=adb('shell','getprop','ro.build.version.sdk'))
