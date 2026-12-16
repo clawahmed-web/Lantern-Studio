@@ -13,6 +13,7 @@ import tempfile
 from zipfile import BadZipFile, ZipFile
 
 import android_tools
+from android_upgrade import version_code, require_upgrade, check_certificate, check_output
 from android_permissions import audit_apk, audit_manifest
 from android_template import PLAYER, ROOT, stage_player, validate_config
 
@@ -128,7 +129,8 @@ def publish(apk, output, config, certificate, events, variant):
         shutil.copyfile(apk,stage/name)
         digest=sha256((stage/name).read_bytes()).hexdigest()
         report={'format':'LanternBuild/1','variant':variant,'applicationId':config['applicationId'],
-                'sha256':digest,'certificate':certificate,'apk':name,'tasks':events}
+                'sha256':digest,'certificate':certificate,'apk':name,'tasks':events,
+                'versionCode':version_code(config)}
         (stage/'build.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
         destination=output/('Lantern-'+variant+'-'+Path(temp).name.split('-',1)[1])
         if destination.exists():
@@ -137,14 +139,17 @@ def publish(apk, output, config, certificate, events, variant):
     return destination/name
 
 
-def build_debug(config, output, offline=False, timeout=1200):
+def build_debug(config, output, offline=False, timeout=1200, *, previous=None):
     validate_config(config)
     if 'story' not in config:
         raise ValueError('Download the complete story for Android first')
     tools=toolchain()
+    expected=require_upgrade(config,previous,tools)
     events=[]
     with assembled(config,tools,'debug',offline,timeout,events) as (work,apk,story):
         cert=verify_output(work,apk,config['applicationId'],story,tools,'debug')
+        check_certificate(expected,cert)
+        check_output(apk,config,tools,cert)
         return publish(apk,output,config,cert,events,'debug')
 
 
@@ -169,6 +174,7 @@ def choose_story():
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,help='LanternStory.json from the editor')
+    parser.add_argument('--previous',type=Path,help='Previously installed signed APK for an update')
     parser.add_argument('--offline',action='store_true',help='Use already cached Gradle dependencies')
     parser.add_argument('--timeout',type=int,default=1200,help='Build time limit in seconds')
     args=parser.parse_args()
@@ -178,7 +184,10 @@ def main():
         recipe=args.config or choose_story()
         config=json.loads(recipe.read_text(encoding='utf-8-sig'))
         print('Building a test APK. Press Ctrl+C to cancel.',flush=True)
-        result=build_debug(config,ROOT/'private',args.offline,args.timeout)
+        previous=args.previous
+        if version_code(config)>1 and previous is None:
+            previous=Path(input('Previous signed APK path: ').strip().strip('"'))
+        result=build_debug(config,ROOT/'private',args.offline,args.timeout,previous=previous)
         print('Verified test APK:',result)
         print('Build report:',result.with_name('build.json'))
     except KeyboardInterrupt:

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from android_permissions import audit_manifest
 import argparse
+from android_upgrade import version_code
 import base64
 import io
 import json
@@ -24,8 +25,9 @@ RESERVED = set('abstract actual as assert boolean break byte case catch char cla
 
 def validate_config(config):
     if (not isinstance(config, dict) or config.get('format') != 'LanternAndroid/1'
-            or 'applicationId' not in config or set(config) - {'format', 'applicationId', 'label', 'icon', 'story'}):
+            or 'applicationId' not in config or set(config) - {'format', 'applicationId', 'label', 'icon', 'story', 'versionCode'}):
         raise ValueError('Expected a LanternStory.json or LanternApp.json file exported by the editor')
+    version_code(config)
     if 'label' in config:
         label = config['label']
         if (not isinstance(label, str) or not label or label.strip()!=label
@@ -160,7 +162,10 @@ def configure(work, config):
     if text.count(original) != 1:
         raise ValueError('Unexpected Gradle template')
     value = config['applicationId']
-    gradle.write_text(text.replace(original, f'applicationId = "{value}"'), encoding='utf-8')
+    if text.count('versionCode = 1') != 1:
+        raise ValueError('Unexpected Gradle version template')
+    text = text.replace(original, f'applicationId = "{value}"')
+    gradle.write_text(text.replace('versionCode = 1', f'versionCode = {version_code(config)}'), encoding='utf-8')
 
 
 @contextmanager

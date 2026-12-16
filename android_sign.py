@@ -11,6 +11,7 @@ import warnings
 from android_build import BuildError, assembled, choose_story, publish, toolchain, verify_output
 from android_template import ROOT, validate_config
 from android_tools import binary
+from android_upgrade import version_code, require_upgrade, check_certificate, check_output
 
 
 def signing_key(path, alias):
@@ -69,14 +70,16 @@ def sign_package(tools, unsigned, dest, key, alias, store_password, key_password
         raise BuildError('No signed output')
 
 
-def build_release(config, output, keystore, alias, offline=False, timeout=1200, ask=prompt):
+def build_release(config, output, keystore, alias, offline=False, timeout=1200, ask=prompt, *, previous=None):
     validate_config(config)
     if 'story' not in config:
         raise BuildError('Download the complete story for Android first')
     key = signing_key(keystore, alias)
     tools = toolchain()
+    old_certificate = require_upgrade(config, previous, tools)
     store_pw = ask('Keystore password: ')
     expected = selected_certificate(tools, key, alias, store_pw)
+    check_certificate(old_certificate, expected)
     key_pw = ask('Private key password (Enter if identical): ') or store_pw
     events = []
     with assembled(config, tools, 'release', offline, timeout, events) as (work, unsigned, story):
@@ -85,6 +88,7 @@ def build_release(config, output, keystore, alias, offline=False, timeout=1200, 
         actual = verify_output(work, apk, config['applicationId'], story, tools, 'release')
         if actual != expected:
             raise BuildError('The signed APK certificate differs from the selected certificate')
+        check_output(apk, config, tools, actual)
         return publish(apk, output, config, actual, events, 'release')
 
 
@@ -99,13 +103,17 @@ def main():
     parser.add_argument('--config', type=Path)
     parser.add_argument('--keystore', type=Path)
     parser.add_argument('--alias')
+    parser.add_argument('--previous', type=Path)
     parser.add_argument('--offline', action='store_true')
     args = parser.parse_args()
     try:
         config = json.loads((args.config or choose_story()).read_text(encoding='utf-8-sig'))
         path = args.keystore or Path(input('External keystore path: ').strip().strip('"'))
         alias = args.alias or input('Release alias: ').strip()
-        result = build_release(config, ROOT/'private', path, alias, args.offline)
+        previous=args.previous
+        if version_code(config)>1 and previous is None:
+            previous=Path(input('Previous signed APK path: ').strip().strip('"'))
+        result = build_release(config, ROOT/'private', path, alias, args.offline, previous=previous)
         print('Verified release APK:', result)
         print('Build report:', result.with_name('build.json'))
     except (KeyboardInterrupt, EOFError):
