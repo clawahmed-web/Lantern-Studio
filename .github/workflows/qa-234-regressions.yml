@@ -39,6 +39,10 @@ jobs:
           python -B check_android_permissions.py
       - name: Preserve reference payload and test editor and player
         run: |
+          # checkout is shallow; fetch the exact approved baseline before comparing bytes.
+          git fetch --no-tags --depth=1 origin c425cf339a7278345942c0e371e2dd1ea8ddcb36
+          test "$(git rev-parse FETCH_HEAD)" = c425cf339a7278345942c0e371e2dd1ea8ddcb36
+          git cat-file -e 'c425cf339a7278345942c0e371e2dd1ea8ddcb36:Story.html'
           python -B build_story.py
           python -B - <<'PY'
           from pathlib import Path
