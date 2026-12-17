@@ -6,6 +6,6 @@
 
 [دليل المبدع PDF](Tutorial.pdf) · [قارئ أندرويد](android/README.md) · [تعليمات التشغيل](README.txt)
 
-للمطوّر، شغّل `python -B handoff/next.py --check` من جذر المستودع لتحديد الباتش التالي حسب السجل الحالي. افتح تعليماته من الخريطة وراجع آخر رفع على الفرع قبل كتابة الكود.
+للمطوّر، شغّل `python -B handoff/next.py --check` من جذر المستودع لتحديد الباتش التالي حسب السجل الحالي. افتح تعليماته من الخريطة وراجع آخر رفع على [فرع main في Lantern-Studio](https://github.com/clawahmed-web/Lantern-Studio/tree/main) قبل كتابة الكود.
 
 An Abo Rawya App
