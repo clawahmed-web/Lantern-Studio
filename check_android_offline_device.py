@@ -41,6 +41,14 @@ def find(text, name):
             time.sleep(2)
             continue
         for node in root.iter('node'):
+            value=node.get('text','') or node.get('content-desc','')
+            if any(problem in value for problem in (
+                'راجع إحداثيات الشخصيات والطبقات ومناطق القرار',
+                'بيانات الصفحة غير مكتملة',
+                'لم تظهر أدوات القصة'
+            )):
+                (OUT/(name+'-error.xml')).write_text(ET.tostring(root,encoding='unicode'),encoding='utf-8')
+                raise AssertionError('Player page rejected the story: '+value)
             if text in (node.get('text',''),node.get('content-desc','')):
                 (OUT/(name+'.xml')).write_text(ET.tostring(root,encoding='unicode'),encoding='utf-8')
                 return node
