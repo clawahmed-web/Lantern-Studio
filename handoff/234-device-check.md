@@ -80,3 +80,13 @@ Run `50469833398` يبني هذا المرشح ويختبره. لا يُعاد �
 ### Run 50470459513 — تعذر البناء بسبب حد Maven Central
 
 نجح `handoff/next.py --check`، لكن البناء توقف في `:app:lintVitalAnalyzeRelease` بسبب HTTP 429 Too Many Requests من `repo.maven.apache.org` عند تنزيل اعتمادات Groovy وKotlin وApache HttpClient. لم يصل إلى اختبار المحاكي ولم ينتج APK. هذا عطل مؤقت في خدمة الاعتمادات وليس فشلًا في كود Patch 234؛ لا تغيّر إصدارات المكتبات ولا تخفف lint بسببه. انتظر نتيجة Run 50470455694 أو أعد البناء بعد انقضاء rate limit.
+
+
+### Run 50470455694 — بناء ناجح للعينة ذات الإحداثيات الصحيحة
+
+- commit: `caa3059be265c22961f7637ccf1c8d180b051b55`؛ `Plan OK` نجح، ونجح `assembleRelease` و`check_android_compile_qa.py` واختبار التحديث الحقيقي 1→2 بنفس التوقيع مع رفض الحالات غير الصالحة.
+- artifact: `17302713172`، `Lantern-234-phone-recovery-APK`، package `org.example.lantern.phoneqa5`.
+- v1 SHA-256: `abf6d3227be34673e588d671dfe35b222c44a78524ae0bd547612c38c55ba92e`.
+- v2 SHA-256: `0caf68c7f34b84c98e0d06f9a806072cfa25b25ff96155f154be893b6c25902a`.
+- شهادة الاختبار: `be679901b998ed9045587c6b2a96e0c7ecea19250d6e5463951d6025cce9e6ea`.
+- تم فحص الحمولة داخل APK والتأكد من وجود `x=0.26,y=0.69,size=0.32` و`walkSpeed=24`. المحاكي ما زال قيد التنفيذ؛ لا تبدأ تجربة الهاتف قبل نجاحه.
