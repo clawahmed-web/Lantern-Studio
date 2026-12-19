@@ -371,26 +371,6 @@ body.wideStage{overflow:hidden}
 #narratorDialog :is(button,select){min-height:48px;color:#f9f2e8;background:#213850;border:1px solid #49647f;font:inherit;border-radius:12px;padding:8px 12px}
 #narratorDialog button{margin:4px 2px}
 #narratorDialog #applyNarrator{background:#ffcf86;color:#171d2b;font-weight:700}
-
-/* Android / compact-phone audience layout: keep choices and movement controls tappable. */
-@media(max-width:700px){
- .play header{top:calc(env(safe-area-inset-top,0px) + 6px);right:6px;max-width:34vw;padding:5px;font-size:12px}
- .play #bar{top:calc(env(safe-area-inset-top,0px) + 6px);left:6px;max-width:60vw;padding:5px}
- .play #actions{left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:translateX(-50%);width:max-content;max-width:94vw;max-height:24dvh;overflow:auto;flex-wrap:wrap;justify-content:center;gap:6px}
- .play #actions button{min-height:48px;max-width:90vw;white-space:normal;touch-action:manipulation}
- .play #dialog{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);transform:translateX(-50%);width:min(92vw,620px);max-width:92vw;max-height:22dvh;overflow:auto}
- .play #dock{right:6px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-width:40vw;flex-wrap:wrap}
- .play #sky{width:100vw;max-height:100dvh}
- .play #hero{max-width:65vw;max-height:72%;object-fit:contain}
- #gamePad{left:8px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);transform:none}
- #gamePad button{width:44px;height:44px}
-}
-@media(max-width:390px){
- .play #bar{max-width:56vw;font-size:12px}
- .play #actions{max-width:96vw;bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
- .play #actions button{padding:8px 10px;font-size:14px}
- .play #dialog{bottom:calc(env(safe-area-inset-bottom,0px) + 72px);font-size:14px}
-}
 </style>
 <header><strong>✦ فانوس</strong><span id="msg" role="status"></span><!--author--><button id="aboutOpen" class="edit" type="button" aria-haspopup="dialog" aria-controls="aboutApp" onclick="document.getElementById('aboutApp').showModal()">عن التطبيق</button><button class="edit" id="manualOnly" type="button" aria-pressed="false">الوضع اليدوي</button><button class="edit" id="tutorialStart">دليل فانوس • ٣٠ درسًا</button><button class="edit" id="openExamples" onclick="openExamples()">تطبيقات الدليل</button><button class="edit" id="demoStage" onclick="openStage()">جرّب المسرح 3D</button><button class="edit" onclick="fresh()">مشروع جديد</button><button class="edit" onclick="demo()">القصة المرجعية</button><button class="edit" onclick="saveFile()">حفظ ملف</button><button class="edit" onclick="loadFile.click()">فتح</button><input hidden id="loadFile" type="file" accept=".json,.lantern"><button class="gold" id="run" onclick="play(!playing)">▶ عرض القصة</button><!--/author--></header>
 <main><!--author--><aside id="tools"><select id="mode" aria-label="مستوى الأدوات" onchange="setMode(this.value)"><option value="guided">موجّه</option><option value="simple">بسيط</option><option value="pro">متقدم</option></select><b>أدوات القصة</b><nav id="tabs"></nav></aside><aside id="props"><div class="row"><b id="panelName"></b><button id="closePanel" onclick="panel(false)">إغلاق ×</button></div><p id="guide"></p><div id="practiceTools"></div><div id="editor"></div></aside>
@@ -10286,12 +10266,8 @@ function theaterView(s){
   if(lastStageScene!==s){stage3.recall(s.camera);lastStageScene=s}
   }catch(error){sky.replaceChildren(...previous);throw error}
  }catch{
-  // A failed WebGL context must not abort the scene render on mobile.
-  // Drop the failed renderer so draw() continues with the 2D background and actor layers.
-  try{stage3?.canvas?.remove();stage3?.dispose?.()}catch{}
-  stage3=null;lastStageScene=null
   $('director').hidden=true
-  $('msg').textContent='العرض ثلاثي الأبعاد غير متاح على هذا الجهاز؛ تم التحويل تلقائيًا للعرض المسطح.'
+  $('msg').textContent='عرض مسطح • تعذّر تشغيل WebGL2'
  }
 }
 let serial=0

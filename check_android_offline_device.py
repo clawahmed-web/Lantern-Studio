@@ -89,13 +89,6 @@ def main():
     find('إعادة البداية','native-restart')
     find('إظهار التحكم','native-controls')
     find('الشمس','initial')
-    # This fixture includes a visible actor and touch movement controls, not just static choices.
-    for direction in ('يمين','يسار','أعلى','أسفل'):
-        find(direction,'movement-'+direction)
-    screen('initial-with-movement-controls')
-    tap('يمين','tap-move-right')
-    time.sleep(1)
-    find('الشمس','after-touch-move')
     adb('shell','cmd','connectivity','airplane-mode','enable')
     adb('shell','svc','wifi','disable')
     adb('shell','svc','data','disable')

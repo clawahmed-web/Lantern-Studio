@@ -4,6 +4,8 @@ on:
     branches: ['qa/patch-234']
     paths:
       - 'android/standalone/**'
+      - 'Studio.html'
+      - 'android_template.py'
       - 'check_android_upgrade_real.py'
       - 'check_android_compile_qa.py'
       - 'check_android_offline_device.py'
