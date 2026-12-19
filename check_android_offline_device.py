@@ -61,6 +61,27 @@ def tap(text,name):
     assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
     adb('shell','input','tap',str((coords[0]+coords[2])//2),str((coords[1]+coords[3])//2))
 
+def hold(text,name,duration_ms=1000):
+    node=find(text,name)
+    coords=list(map(int,re.findall(r'\\d+',node.attrib['bounds'])))
+    assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
+    x=(coords[0]+coords[2])//2
+    y=(coords[1]+coords[3])//2
+    adb('shell','input','swipe',str(x),str(y),str(x),str(y),str(duration_ms))
+
+def actor_center(name):
+    from PIL import Image
+    image=Image.open(OUT/(name+'.png')).convert('RGB')
+    points=[]
+    for y in range(int(image.height*.30),int(image.height*.80)):
+        for x in range(image.width):
+            r,g,b=image.getpixel((x,y))
+            if r>130 and 35<g<145 and b<100 and r>g*1.15:
+                points.append(x)
+    if len(points)<25:
+        raise AssertionError(f'Visible actor not detected in {name}: {len(points)} orange pixels')
+    return sum(points)/len(points)
+
 def start():
     assert 'Status: ok' in adb('shell','am','start','-W','-n',ACTIVITY)
     time.sleep(4)
@@ -71,10 +92,10 @@ def reopen():
     start()
 
 def verify(values):
-    return all(values.get(k) is True for k in ('cleanInstall','airplaneMode','bothEndings','reopened','rotation','noReader'))
+    return all(values.get(k) is True for k in ('cleanInstall','airplaneMode','bothEndings','reopened','rotation','noReader','touchMovement','directionControls'))
 
 def main():
-    assert verify(dict.fromkeys(('cleanInstall','airplaneMode','bothEndings','reopened','rotation','noReader'),True))
+    assert verify(dict.fromkeys(('cleanInstall','airplaneMode','bothEndings','reopened','rotation','noReader','touchMovement','directionControls'),True))
     assert not verify({'cleanInstall':True})
     folder=Path('qa-output')
     reports=[json.loads((folder/f'build-v{i}.json').read_text()) for i in (1,2)]
@@ -89,6 +110,17 @@ def main():
     find('إعادة البداية','native-restart')
     find('إظهار التحكم','native-controls')
     find('الشمس','initial')
+    # Verify every direction is exposed and that a sustained touch moves the actor.
+    for direction in ('يمين','يسار','أعلى','أسفل'):
+        find(direction,'movement-'+direction)
+    screen('initial-with-movement-controls')
+    before_x=actor_center('initial-with-movement-controls')
+    hold('يمين','tap-move-right',1000)
+    time.sleep(.25)
+    screen('after-touch-move')
+    after_x=actor_center('after-touch-move')
+    assert after_x>before_x+8, f'Touch did not move actor right: {before_x:.1f} -> {after_x:.1f}'
+    find('الشمس','after-touch-move')
     adb('shell','cmd','connectivity','airplane-mode','enable')
     adb('shell','svc','wifi','disable')
     adb('shell','svc','data','disable')
@@ -136,12 +168,12 @@ def main():
     tap('القمر','updated-moon-choice')
     find('نهاية القمر','updated-moon-ending')
     screen('updated-moon-ending')
-    result=dict(nativeRestart=True,backToStart=True,cleanInstall=True,airplaneMode=True,bothEndings=True,reopened=True,rotation=True,noReader=True,
+    result=dict(nativeRestart=True,backToStart=True,cleanInstall=True,airplaneMode=True,bothEndings=True,reopened=True,rotation=True,noReader=True,touchMovement=True,directionControls=True,
                 environment='Android emulator; physical phone not verified',android=adb('shell','getprop','ro.build.version.release'),
                 sdk=adb('shell','getprop','ro.build.version.sdk'))
     assert verify(result)
     (OUT/'result.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
-    print('PASS emulator offline choices, restart, rotation, back, in-place upgrade')
+    print('PASS emulator touch movement, four direction controls, offline choices, restart, rotation, back, in-place upgrade')
 
 if __name__=='__main__':
     try:
