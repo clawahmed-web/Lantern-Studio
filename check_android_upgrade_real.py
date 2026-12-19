@@ -22,7 +22,7 @@ def main():
     story=deepcopy(CONFIG['story'])
     story['name']='تحديث فانوس'
     start=story['scenes'][0]
-    start.update(name='البداية',text='اختر طريقك',choices=[['الشمس',0,'sun'],['القمر',0,'moon']])
+    start.update(name='البداية',text='اختر طريقك',choices=[['الشمس',0,'sun'],['القمر',0,'moon']],hide=False,motion=2,walkSpeed=24)
     for scene_id,title in [('sun','نهاية الشمس'),('moon','نهاية القمر')]:
         story['scenes'].append(dict(start,sceneId=scene_id,name=title,text=title,choices=[]))
     validate_story(story)
