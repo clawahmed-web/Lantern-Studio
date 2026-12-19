@@ -90,3 +90,21 @@ Run `50469833398` يبني هذا المرشح ويختبره. لا يُعاد �
 - v2 SHA-256: `0caf68c7f34b84c98e0d06f9a806072cfa25b25ff96155f154be893b6c25902a`.
 - شهادة الاختبار: `be679901b998ed9045587c6b2a96e0c7ecea19250d6e5463951d6025cce9e6ea`.
 - تم فحص الحمولة داخل APK والتأكد من وجود `x=0.26,y=0.69,size=0.32` و`walkSpeed=24`. المحاكي ما زال قيد التنفيذ؛ لا تبدأ تجربة الهاتف قبل نجاحه.
+
+
+### نتيجة Run 50470455694 — نجاح الحركة واللمس في محاكي Android
+
+- commit المختبر: `caa3059be265c22961f7637ccf1c8d180b051b55` على `qa/patch-234`.
+- نجح البناء: `Plan OK: 260 unique slots`، `assembleRelease`، `check_android_compile_qa.py`، وتجربة التحديث الحقيقية v1→v2 بنفس الشهادة ورفض الهوية الخاطئة والإصدار المساوي/الأقل والتوقيع المختلف.
+- نجح اختبار المحاكي بالكامل، بما في ذلك ظهور الأسهم الأربعة، اللمس المستمر لزر اليمين، إثبات انتقال الشخصية، المسارين والنهايتين، إعادة الفتح، الدوران، Back، إعادة البداية، والتحديث فوق v1.
+- دليل المحاكي: artifact `17302583611`، 38 ملفًا تشمل لقطات الشاشة وملفات UI hierarchy و`result.json`. الرابط: https://github.com/clawahmed-web/Lantern-Studio/actions/runs/50470455694/artifacts/17302583611
+- `result.json`: `touchMovement=true`, `directionControls=true`, `bothEndings=true`, `reopened=true`, `rotation=true`, `backToStart=true`, `nativeRestart=true`, `airplaneMode=true`, `noReader=true`. بيئة التنفيذ Android 15 / SDK 35، ومذكور صراحة `physical phone not verified`.
+- تحليل اللقطات المستقلة: مركز الشخصية البرتقالي انتقل من x=81.32 إلى x=149.80، أي +68.48 px بعد الضغط المستمر. اللقطة الأولى `initial-with-movement-controls.png` والثانية `after-touch-move.png`.
+- APK v1/v2: artifact `17302713172`، رابط التنزيل: https://github.com/clawahmed-web/Lantern-Studio/actions/runs/50470455694/artifacts/17302713172
+  - package: `org.example.lantern.phoneqa5`.
+  - v1 SHA-256: `abf6d3227be34673e588d671dfe35b222c44a78524ae0bd547612c38c55ba92e`، versionCode 1.
+  - v2 SHA-256: `0caf68c7f34b84c98e0d06f9a806072cfa25b25ff96155f154be893b6c25902a`، versionCode 2.
+  - certificate SHA-256: `be679901b998ed9045587c6b2a96e0c7ecea19250d6e5463951d6025cce9e6ea`.
+- تم تنزيل الأرشيف والتحقق من محتوياته وبصمات APK محليًا، وتطابقت مع `build-v1.json` و`build-v2.json`.
+
+**الحكم:** إصلاح حركة الشخصية واللمس ناجح على محاكي Android، وليس على هاتف حقيقي. لا يزال شرط Patch 234 الأصلي غير مكتمل. المطلوب فقط تجربة الحزمة على هاتف فعلي وفق الخطوات أعلاه وإرسال نتيجة الخطوات وإصدار Android؛ لا حاجة لإعادة تشغيل البناء أو المحاكي أو أي فحص ناجح. لا يُدمج 234 ولا يبدأ 235 قبل توثيق نتيجة الهاتف الحقيقي.
