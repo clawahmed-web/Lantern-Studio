@@ -63,7 +63,7 @@ def tap(text,name):
 
 def hold(text,name,duration_ms=1000):
     node=find(text,name)
-    coords=list(map(int,re.findall(r'\\d+',node.attrib['bounds'])))
+    coords=list(map(int,re.findall(r'\d+',node.attrib['bounds'])))
     assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
     x=(coords[0]+coords[2])//2
     y=(coords[1]+coords[3])//2
