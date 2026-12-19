@@ -67,7 +67,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: python -B check_android_offline_device.py
+          script: |
+            python -m pip install --disable-pip-version-check pillow
+            python -B check_android_offline_device.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
